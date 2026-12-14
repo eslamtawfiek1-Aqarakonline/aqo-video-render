@@ -45,7 +45,7 @@ try {
   const props = JSON.stringify(phones ? {phones} : {});
   fs.writeFileSync('out/props.json', props);
   const r = spawnSync('npx', ['remotion', 'render', 'src/index.ts', comp, out, '--scale=0.75', '--crf=28', '--x264-preset=slow',
-    '--concurrency=1', '--gl=swiftshader', '--browser-executable=' + (process.env.CHROME_BIN || '/usr/bin/google-chrome'), '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+    '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'), ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing']), '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
   if (r.status !== 0) {
     const lines = ((r.stderr || '') + '\n' + (r.stdout || '')).split('\n').map((l) => l.trim()).filter(Boolean);
