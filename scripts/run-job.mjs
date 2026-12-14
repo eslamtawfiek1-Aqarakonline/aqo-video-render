@@ -30,9 +30,22 @@ async function getClip(fileId, out) {
 
 try {
   if (!BASE || !KEY) throw new Error('missing N8N_BASE or RENDER_KEY');
-  if (plot !== '98') throw new Error(`plot ${plot} has no map scene yet (only 98 is ready)`);
   if (!['code', 'semi'].includes(line)) throw new Error(`line ${line} is not available yet`);
   let comp = 'Plot98';
+  // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
+  if (line === 'code' && (plot !== '98' || job.force_auto)) {
+    const args = ['scripts/plot/gen_plot.py', plot];
+    if (job.pin) args.push('--pin', String(job.pin));
+    if (job.district) args.push('--district', String(job.district));
+    try {
+      console.log(execFileSync('python3', args, {encoding: 'utf8'}));
+    } catch (err) {
+      const out = String(err.stdout || '');
+      let msg = out; try { msg = JSON.parse(out.trim().split('\n').pop()).error || out; } catch {}
+      throw new Error(msg || 'map step failed');
+    }
+    comp = 'PlotAuto';
+  } else if (plot !== '98') throw new Error(`plot ${plot}: semi line has only the plot 98 template so far`);
   if (line === 'semi') {
     const clips = job.clips || [];
     if (clips.length < 3) throw new Error('semi line needs 3 clips (day, villa, night)');

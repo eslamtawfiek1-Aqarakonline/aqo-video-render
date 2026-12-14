@@ -1,0 +1,19 @@
+// Generic plot map: everything comes from src/auto/plot.json (written by scripts/plot/gen_plot.py).
+// World: x = east, z = -north. Origin = plot label.
+import data from './plot.json';
+export type V2=[number,number];
+const d:any=data;
+const w=(p:number[]):V2=>[p[0],-p[1]];
+export const META:any=d.meta;
+export const PLOT_PTS:V2[]=d.plot.map(w); // [0]->[1] = facade edge
+export const PLOT={cx:PLOT_PTS.reduce((s,p)=>s+p[0],0)/PLOT_PTS.length, cz:PLOT_PTS.reduce((s,p)=>s+p[1],0)/PLOT_PTS.length};
+export const FRONT_MID:V2=[(PLOT_PTS[0][0]+PLOT_PTS[1][0])/2,(PLOT_PTS[0][1]+PLOT_PTS[1][1])/2];
+export const FACE:V2=[d.face[0],-d.face[1]]; // facade outward direction in world
+export const FACE_ROT=Math.atan2(FACE[0],FACE[1]); // rotation-y that turns local +z to the facade
+export const FACE_ANG=Math.atan2(FACE[1],FACE[0]); // angle for orbit (cos->x, sin->z)
+export const DISTRICT:V2[]=(d.district_poly||[]).map(w);
+export const LANDMARKS:any[]=d.landmarks.map((l:any)=>({...l,x:l.x,z:-l.y}));
+export const BUILDINGS=d.buildings.map((b:any)=>({p:b.p.map(w),h:b.h,c:b.c??0.5,rt:b.rt}));
+export const TREES:number[][]=d.trees;
+export const R:number=d.R||2600;
+export const NEAR={x:META.near_center[0],z:-META.near_center[1],half:META.near_half};
