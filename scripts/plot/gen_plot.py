@@ -9,9 +9,9 @@ import gzip, json, math, os, re, sys, random, argparse
 from PIL import Image, ImageDraw, ImageFilter
 
 ap = argparse.ArgumentParser()
-ap.add_argument('plot'); ap.add_argument('--pin', default=''); ap.add_argument('--district', default='')
+ap.add_argument('plot'); ap.add_argument('--pin', default=''); ap.add_argument('--district', default=''); ap.add_argument('--mujawara', default='')
 ap.add_argument('--city', default=os.environ.get('CITY_DIR', 'city')); ap.add_argument('--out', default='.')
-ap.add_argument('--tex', type=int, default=4096)
+ap.add_argument('--tex', type=int, default=4096); ap.add_argument('--choice', type=int, default=0)
 A = ap.parse_args()
 C = A.city
 def load(k):
@@ -52,18 +52,42 @@ cand = [p for p in plots if p[0] == n]
 if not cand: fail(f'رقم القطعة {n} مش موجود على خريطة المدينة')
 pin = parse_pin(A.pin)
 DIST_NAMES = {'الروضة': 1, 'روضة': 1, 'الأشجار': 0, 'الاشجار': 0}
+di = DIST_NAMES.get(A.district.strip().replace('حي ', ''))
+pool = [p for p in cand if di is None or p[4] == di] or cand
 if pin:
+    # the pin is only approximate (the area is usually empty on GPS), so rank by distance
     px, py = pin[0] - OX, pin[1] - OY
-    cand.sort(key=lambda p: math.hypot(p[1] - px, p[2] - py) - (15 if p[5] else 0))
-    d0 = math.hypot(cand[0][1] - px, cand[0][2] - py)
-    if d0 > 400: fail(f'القطعة {n} مش قريبة من اللوكيشن (أقرب واحدة على بعد {round(d0)} م) — راجع الرقم أو اللوكيشن')
-    P0 = cand[0]
-else:
-    di = DIST_NAMES.get(A.district.strip().replace('حي ', ''))
-    c2 = [p for p in cand if di is not None and p[4] == di] or (cand if len(cand) == 1 else [])
-    c2 = [p for p in c2 if p[5]] or c2
-    if len(c2) != 1: fail(f'فيه {len(cand)} قطعة رقمها {n} في المدينة — ابعت لوكيشن القطعة (رابط جوجل ماب) عشان أحدد الصح')
-    P0 = c2[0]
+    pool.sort(key=lambda p: math.hypot(p[1] - px, p[2] - py) - (15 if p[5] else 0))
+    pool = [p for p in pool if math.hypot(p[1] - px, p[2] - py) < 3000]
+    if not pool: fail(f'مفيش قطعة رقمها {n} في حدود 3 كم من اللوكيشن — راجع الرقم أو اللوكيشن')
+elif len(pool) > 1:
+    fail(f'فيه {len(pool)} قطعة رقمها {n} — ابعت لوكيشن تقريبي للمنطقة مع اسم المنطقة والمجاورة')
+# several same-number plots near the rough pin -> let the person pick from a numbered map
+if pin and A.choice == 0 and len(pool) > 1:
+    d1 = math.hypot(pool[0][1] - px, pool[0][2] - py); d2 = math.hypot(pool[1][1] - px, pool[1][2] - py)
+    if d2 < max(1.6 * d1, d1 + 400):
+        top = pool[:4]; os.makedirs(f'{A.out}/public/auto', exist_ok=True)
+        xs = [p[1] for p in top] + [px]; ys = [p[2] for p in top] + [py]
+        mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2; half = max(max(xs) - min(xs), max(ys) - min(ys)) / 2 + 250
+        S = 1080; im = Image.new('RGB', (S, S), (238, 232, 218)); dr = ImageDraw.Draw(im)
+        f = lambda x, y: ((x - mx + half) / (2 * half) * S, (half - (y - my)) / (2 * half) * S)
+        for k in ('parcel', 'road'):
+            for a in load('lines')[k]:
+                P = dq(a)
+                if any(abs(x - mx) < half and abs(y - my) < half for x, y in P[::max(1, len(P) // 4)]):
+                    dr.line([f(*q) for q in P], fill=(170, 160, 140) if k == 'parcel' else (110, 110, 120), width=1)
+        X, Y = f(px, py); dr.ellipse([X - 14, Y - 14, X + 14, Y + 14], outline=(40, 110, 220), width=6)
+        from PIL import ImageFont
+        try: ft = ImageFont.truetype('DejaVuSans-Bold.ttf', 44)
+        except Exception: ft = ImageFont.load_default()
+        for i, p in enumerate(top):
+            dr.polygon([f(*q) for q in dq(p[6])], fill=(230, 60, 50))
+            X, Y = f(p[1], p[2]); dr.ellipse([X - 34, Y - 34, X + 34, Y + 34], fill=(20, 24, 40)); dr.text((X, Y), str(i + 1), fill='white', font=ft, anchor='mm')
+        im.save(f'{A.out}/public/auto/pick.jpg', quality=85)
+        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py))} for i, p in enumerate(top)],
+                          'image': 'public/auto/pick.jpg', 'error': f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن — اختار رقم القطعة الصح من الصورة'}, ensure_ascii=False))
+        sys.exit(3)
+P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0
 loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
@@ -201,7 +225,7 @@ for night, nm in ((0, 'day'), (1, 'night')):
 
 meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_name, 'bearing': round(bearing),
         'corner': corner, 'district': A.district.strip().replace('حي ', '') or None, 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
-        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': 'pin' if pin else 'district'}
+        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'mujawara': A.mujawara or None}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))

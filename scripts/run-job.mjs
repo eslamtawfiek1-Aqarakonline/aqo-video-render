@@ -37,10 +37,21 @@ try {
     const args = ['scripts/plot/gen_plot.py', plot];
     if (job.pin) args.push('--pin', String(job.pin));
     if (job.district) args.push('--district', String(job.district));
+    if (job.mujawara) args.push('--mujawara', String(job.mujawara));
+    if (job.choice) args.push('--choice', String(job.choice));
     try {
       console.log(execFileSync('python3', args, {encoding: 'utf8'}));
     } catch (err) {
       const out = String(err.stdout || '');
+      if (err.status === 3) { // several same-number plots near the rough pin: send a numbered map, the person replies with the right one
+        const info = JSON.parse(out.trim().split('\n').pop());
+        const fd = new FormData();
+        for (const [k, v] of Object.entries({job_id: jobId, plot, line, status: 'choose', error: info.error, choose: JSON.stringify(info.choose)})) fd.append(k, String(v));
+        fd.append('image', new Blob([fs.readFileSync(info.image)], {type: 'image/jpeg'}), `pick_${plot}.jpg`);
+        const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
+        console.log('n8n choose webhook:', r.status);
+        process.exit(0);
+      }
       let msg = out; try { msg = JSON.parse(out.trim().split('\n').pop()).error || out; } catch {}
       throw new Error(msg || 'map step failed');
     }
