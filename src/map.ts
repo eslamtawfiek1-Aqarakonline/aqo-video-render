@@ -17,3 +17,4 @@ export const r3=(a:number,o:number):V2=>{const x=(a+o)/Math.SQRT2, y=(a-o)/Math.
 export const R=2600;
 export const TREES:number[][]=(data as any).trees;
 export const BUILD_C=0;
+export const VILLAS:any[]=(data as any).villas||[];

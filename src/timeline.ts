@@ -5,9 +5,9 @@ export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=
 type V=[number,number,number];
 const P:V=[PLOT.cx,0,PLOT.cz];
 const J:V=[JUNCTION[0],0,JUNCTION[1]];
-function routeView(i:number):{pos:V;tgt:V}{const l=LANDMARKS[i];const dx=l.x-P[0],dz=l.z-P[2];const d=Math.hypot(dx,dz);
-  const ux=dx/d,uz=dz/d; const sx=-uz, sz=ux;
-  return {pos:[P[0]-ux*d*0.45+sx*d*0.06, d*1.05, P[2]-uz*d*0.45+sz*d*0.06], tgt:[P[0]+ux*d*0.72,0,P[2]+uz*d*0.72]};}
+function routeView(i:number):{pos:V;tgt:V}{const l=LANDMARKS[i];const dx=l.x-P[0],dz=l.z-P[2];const d0=Math.hypot(dx,dz);const d=Math.max(d0,480);
+  const ux=dx/d0,uz=dz/d0; const sx=-uz, sz=ux;
+  return {pos:[P[0]-ux*d*0.45+sx*d*0.06, d*1.05, P[2]-uz*d*0.45+sz*d*0.06], tgt:[P[0]+ux*d0*0.55,0,P[2]+uz*d0*0.55]};}
 const push=(v:{pos:V;tgt:V},k:number):{pos:V;tgt:V}=>({pos:[v.pos[0]+(v.tgt[0]-v.pos[0])*k,v.pos[1]*(1-k),v.pos[2]+(v.tgt[2]-v.pos[2])*k],tgt:v.tgt});
 const orbit=(a:number,r=95,h=48):{pos:V;tgt:V}=>({pos:[P[0]+Math.cos(a)*r,h,P[2]+Math.sin(a)*r],tgt:[P[0],6,P[2]]});
 const A0=Math.PI/4; // SE

@@ -17,10 +17,10 @@ const Card:React.FC<{a:number;i:number;icon:string;t:string;v:string;sub?:string
    <div style={{fontSize:76}}>{icon}</div><div style={{flex:1}}><div style={{fontWeight:900,fontSize:46,color:'#fff',lineHeight:1.2}}>{t}</div>{sub&&<div style={{fontWeight:500,fontSize:30,color:'#c9d3e6'}}>{sub}</div>}</div>
    <div style={{fontWeight:900,fontSize:64,color:gold2,whiteSpace:'nowrap'}}>{v}</div></div>;};
 // facade + sun diagram: plot rectangle rotated (front faces SE), sun travels E->S over the facade
-const SunDiagram:React.FC<{a:number}>=({a})=>{const f=useCurrentFrame();const o=cl(f,a,a+15);const t=cl(f,a+10,a+170,Easing.inOut(Easing.sin));
+export const SunDiagram:React.FC<{a:number;top?:number}>=({a,top=1180})=>{const f=useCurrentFrame();const o=cl(f,a,a+15);const t=cl(f,a+10,a+170,Easing.inOut(Easing.sin));
   const ang=(-90+90*t)*Math.PI/180; // screen: east=right(0deg)… we use compass: N up. sun from E(90°) to S(180°)
   const az=90+90*t; const r=230; const sx=Math.sin(az*Math.PI/180)*r, sy=-Math.cos(az*Math.PI/180)*r;
-  return <div style={{position:'absolute',top:1180,left:0,right:0,display:'flex',justifyContent:'center',opacity:o}}>
+  return <div style={{position:'absolute',top,left:0,right:0,display:'flex',justifyContent:'center',opacity:o}}>
    <svg width={640} height={600} viewBox="-320 -300 640 600">
     <circle r={250} fill="rgba(10,18,34,0.72)" stroke="rgba(255,255,255,0.35)" strokeWidth={3}/>
     {[['ش',0],['ق',90],['ج',180],['غ',270]].map(([l,d]:any)=><text key={l} x={Math.sin(d*Math.PI/180)*275} y={-Math.cos(d*Math.PI/180)*275+14} textAnchor="middle" fill="#fff" fontFamily="Cairo" fontWeight={900} fontSize={40}>{l}</text>)}

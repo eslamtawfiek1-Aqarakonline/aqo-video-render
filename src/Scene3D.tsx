@@ -6,29 +6,30 @@ import {TextGeometry} from 'three/examples/jsm/geometries/TextGeometry.js';
 import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
-import {TREES} from './map';
+import {TREES, VILLAS} from './map';
 import {PLOT, PLOT_PTS, FRONT_MID, SE, NE, JUNCTION, P6869, RIYADA, RAWDA, LANDMARKS, BUILDINGS, r3, R} from './map';
 import {radialTexture, labelTexture, pinTexture} from './textures';
 import {T, clamp, camAt} from './timeline';
 
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
+const rng=(seed:number)=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 const font=new FontLoader().parse(fontJson as any);
 
 function loadTex(name:string){const h=delayRender('tex '+name);const t=new THREE.TextureLoader().load(staticFile(name),()=>continueRender(h),undefined,()=>continueRender(h));
   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;return t;}
 const texFar=loadTex('ground_far.png'), texNear=loadTex('ground_near.png');
 const dayFar=loadTex('day_far.png'), dayNear=loadTex('day_near.png');
-export const dusk=(f:number)=>clamp(f,500,760,Easing.inOut(Easing.sin));
-export const night=(f:number)=>clamp(f,740,960,Easing.inOut(Easing.sin));
+export const dusk=(f:number)=>clamp(f,820,960,Easing.inOut(Easing.sin));
+export const night=(f:number)=>clamp(f,940,1060,Easing.inOut(Easing.sin));
 const mixC=(a:string,b:string,c:string,d:number,n:number)=>new THREE.Color(a).lerp(new THREE.Color(b),d).lerp(new THREE.Color(c),n);
 
 function buildingMaterial(){
   const m=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:0.9,metalness:0.0});
-  const u={uGrow:{value:1},uNight:{value:0}};
+  const u={uGrow:{value:1},uNight:{value:0},uF:{value:0}};
   m.onBeforeCompile=(s)=>{
-    s.uniforms.uGrow=u.uGrow;s.uniforms.uNight=u.uNight;
-    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uGrow; attribute float bc; varying float vBC;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n transformed.y*=uGrow;')
+    s.uniforms.uGrow=u.uGrow;s.uniforms.uF=u.uF;s.uniforms.uNight=u.uNight;
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uGrow; uniform float uF; attribute float rt; attribute float bc; varying float vBC;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n float gk=clamp((uF-rt)/26.0,0.0,1.0); float c1=1.9; float gb=1.0+(c1+1.0)*pow(gk-1.0,3.0)+c1*pow(gk-1.0,2.0); transformed.y*=max(0.001,gk<=0.0?0.0:gb);')
       .replace('#include <project_vertex>','#include <project_vertex>\n vec4 wpX = modelMatrix * vec4(transformed,1.0); vWP=wpX.xyz; vWN=normalize(mat3(modelMatrix)*objectNormal); vBC=bc;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP; varying vec3 vWN; varying float vBC; uniform float uNight;\nfloat hh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}')
       .replace('#include <color_fragment>',`#include <color_fragment>
@@ -86,7 +87,7 @@ export const Scene3D:React.FC=()=>{
   const {camera,scene,gl}=useThree();
 
   const bm=useMemo(()=>buildingMaterial(),[]);
-  const buildings=useMemo(()=>{const gs=BUILDINGS.map(b=>{try{const g=extrudeGeo(b.p as any,b.h).toNonIndexed();const n=g.attributes.position.count;g.setAttribute('bc',new THREE.Float32BufferAttribute(new Array(n).fill(b.c),1));return g;}catch(e){return null;}}).filter(Boolean) as THREE.BufferGeometry[];
+  const buildings=useMemo(()=>{const gs=[...BUILDINGS,...VILLAS].map((b:any)=>{try{const g=extrudeGeo(b.p as any,b.h).toNonIndexed();const n=g.attributes.position.count;g.setAttribute('bc',new THREE.Float32BufferAttribute(new Array(n).fill(b.c),1));g.setAttribute('rt',new THREE.Float32BufferAttribute(new Array(n).fill(b.rt??55),1));return g;}catch(e){return null;}}).filter(Boolean) as THREE.BufferGeometry[];
     gs.forEach(g=>{g.deleteAttribute('uv');});const g=mergeGeometries(gs,false)!;g.computeVertexNormals();return g;},[]);
   const trees=useMemo(()=>{
     const col=(g:THREE.BufferGeometry,c:string)=>{const g2=g.toNonIndexed();const cc=new THREE.Color(c);const n=g2.attributes.position.count;const a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([cc.r,cc.g,cc.b],i*3);g2.setAttribute('color',new THREE.BufferAttribute(a,3));g2.deleteAttribute('uv');return g2;};
@@ -107,7 +108,7 @@ export const Scene3D:React.FC=()=>{
   const glow=useMemo(()=>radialTexture('rgba(255,200,80,1)','rgba(255,140,0,0)'),[]);
   const dot=useMemo(()=>radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)'),[]);
   const pin=useMemo(()=>pinTexture('98'),[]);
-  const lmLabels=useMemo(()=>LANDMARKS.map(l=>labelTexture({title:l.name,sub:l.km+' كم',icon:l.icon})),[]);
+  const lmLabels=useMemo(()=>LANDMARKS.map(l=>labelTexture({title:l.name,sub:l.km,icon:l.icon})),[]);
   const roadLabel=useMemo(()=>labelTexture({title:'طريق الأكسدة',accent:'#5ad1ff'}),[]);
   const faceLabel=useMemo(()=>labelTexture({title:'الواجهة جنوبية شرقية',accent:'#ffc83d'}),[]);
   const d20=useMemo(()=>labelTexture({title:'20 م',accent:'#ffffff'}),[]);
@@ -125,14 +126,14 @@ export const Scene3D:React.FC=()=>{
   const numGeo=useMemo(()=>{const g=new TextGeometry('700',{font,size:8,depth:3,curveSegments:6,bevelEnabled:true,bevelThickness:0.35,bevelSize:0.25,bevelSegments:2});g.computeBoundingBox();const bb=g.boundingBox!;g.translate(-(bb.max.x+bb.min.x)/2,0,-1.5);return g;},[]);
   const mGeo=useMemo(()=>new TextGeometry('m',{font,size:4.6,depth:2.2,curveSegments:6,bevelEnabled:true,bevelThickness:0.25,bevelSize:0.2,bevelSegments:2}),[]);
   const twoGeo=useMemo(()=>new TextGeometry('2',{font,size:2.4,depth:1.5,curveSegments:6,bevelEnabled:false}),[]);
-  const concrete=useMemo(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;g.fillStyle='#c9c2b5';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const v=150+Math.random()*90;g.fillStyle=`rgba(${v},${v-4},${v-10},0.35)`;g.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*2,1+Math.random()*2);}
+  const concrete=useMemo(()=>{const R1=rng(11);const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;g.fillStyle='#c9c2b5';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const v=150+R1()*90;g.fillStyle=`rgba(${v},${v-4},${v-10},0.35)`;g.fillRect(R1()*256,R1()*256,1+R1()*2,1+R1()*2);}
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(0.15,0.15);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshStandardMaterial({map:t,roughness:0.95});},[]);
-  const dust=useMemo(()=>{const N=500;const p=new Float32Array(N*3);const v:number[][]=[];for(let i=0;i<N;i++){const a=Math.random()*Math.PI*2,s=2+Math.random()*9;v.push([Math.cos(a)*s,1+Math.random()*4,Math.sin(a)*s]);}
+  const dust=useMemo(()=>{const R1=rng(22);const N=500;const p=new Float32Array(N*3);const v:number[][]=[];for(let i=0;i<N;i++){const a=R1()*Math.PI*2,s=2+R1()*9;v.push([Math.cos(a)*s,1+R1()*4,Math.sin(a)*s]);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));return {g,v,N};},[]);
   const dustTex=useMemo(()=>radialTexture('rgba(205,180,140,0.9)','rgba(205,180,140,0)'),[]);
   // cars on R3: lanes offsets 18..38 (NE-bound) and 46..66 (SW-bound)
-  const cars=useMemo(()=>{const N=220;const g=new THREE.BufferGeometry();const p=new Float32Array(N*3);const c=new Float32Array(N*3);const meta:number[][]=[];
-    for(let i=0;i<N;i++){const dir=i%2?1:-1;const o=dir>0?18+Math.random()*19:47+Math.random()*19;meta.push([o,Math.random()*5200-2600,dir*(13+Math.random()*8)]);
+  const cars=useMemo(()=>{const R1=rng(33);const N=220;const g=new THREE.BufferGeometry();const p=new Float32Array(N*3);const c=new Float32Array(N*3);const meta:number[][]=[];
+    for(let i=0;i<N;i++){const dir=i%2?1:-1;const o=dir>0?18+R1()*19:47+R1()*19;meta.push([o,R1()*5200-2600,dir*(13+R1()*8)]);
       c.set(dir>0?[1,0.25,0.2]:[1,0.95,0.8],i*3);}
     g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('color',new THREE.BufferAttribute(c,3));return {g,meta,N};},[]);
   const lamps=useMemo(()=>{const pts:number[]=[];for(let a=-2700;a<3600;a+=32){for(const o of [15,42,69]){const q=r3(a,o);pts.push(q[0],8,q[1]);}}
@@ -178,7 +179,7 @@ export const Scene3D:React.FC=()=>{
   const sunI=lerp(lerp(2.6,1.6,D),0.0,N);
 
   const mapIn=clamp(f,0,50);
-  bm.u.uGrow.value=Math.max(0.001,clamp(f,55,135,Easing.out(Easing.back(1.1))));
+  bm.u.uGrow.value=1;bm.u.uF.value=f;
   const rawdaO=clamp(f,T.rawda,T.rawda+30)*(1-clamp(f,T.plotIn-20,T.plotIn+10));
   const cp=cars.g.attributes.position as THREE.BufferAttribute;
   cars.meta.forEach((m,i)=>{let a=m[1]+m[2]*f/30;a=((a+2600)%5200+5200)%5200-2600;const q=r3(a,m[0]);cp.setXYZ(i,q[0],1.2,q[1]);});cp.needsUpdate=true;
@@ -254,7 +255,11 @@ export const Scene3D:React.FC=()=>{
     {/* orbit: facade + road */}
     {f>T.orbit+10&&f<T.junction+20&&<>
       {false&&sprite('face',[fmid[0]+SE[0]*6,16,fmid[2]+SE[1]*6],faceLabel,0.05,clamp(f,T.orbit+10,T.orbit+25))}
-      <mesh position={fmid} rotation-x={-Math.PI/2} rotation-z={arrowRot+Math.PI}><coneGeometry args={[4,9,3]}/><meshBasicMaterial color="#ffc83d" toneMapped={false}/></mesh>
+      <group position={[FRONT_MID[0]+SE[0]*(10+3*Math.sin(f/6)),1.6,FRONT_MID[1]+SE[1]*(10+3*Math.sin(f/6))]} rotation-y={Math.atan2(SE[0],SE[1])} scale={clamp(f,T.orbit+5,T.orbit+25,Easing.out(Easing.back(2)))}>
+        <mesh rotation-x={-Math.PI/2} position={[0,0,4]}><planeGeometry args={[6,12]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>
+        <mesh rotation-x={-Math.PI/2} position={[0,0.05,14]}><shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-8,0),new THREE.Vector2(8,0),new THREE.Vector2(0,-11)])]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>
+        <mesh rotation-x={-Math.PI/2} position={[0,-0.05,8]}><planeGeometry args={[30,34]}/><meshBasicMaterial map={glow} transparent opacity={0.8} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
+      </group>
       {f>T.orbit+50&&sprite('road',[r3(-90,42)[0],6,r3(-90,42)[1]],roadLabel,0.05,clamp(f,T.orbit+50,T.orbit+65))}
     </>}
     {/* junction: 68/69 + Riyada */}

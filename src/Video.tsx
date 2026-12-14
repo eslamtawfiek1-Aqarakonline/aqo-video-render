@@ -1,10 +1,11 @@
 import React, {useEffect, useState} from 'react';
-import {Img, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
+import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {Scene3D} from './Scene3D';
 import {T, clamp, camAt} from './timeline';
 import {LANDMARKS} from './map';
 import {PHONES} from './props';
+import {SunDiagram} from './Hybrid';
 
 const gold='#ffc83d';
 const Title:React.FC<{a:number;b:number;text:string;sub?:string;top?:number;size?:number}>=({a,b,text,sub,top=170,size=104})=>{
@@ -64,21 +65,22 @@ export const Video:React.FC<{muted?:boolean}>=({muted})=>{
     <AbsoluteFill style={{background:vign,pointerEvents:'none'}}/>
     <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
     <Title a={12} b={135} text="مدينة السادات" sub="من الخريطة الهندسية للمدينة… إلى موقعك"/>
-    <Title a={160} b={290} text="حي الروضة"/>
+    <Title a={160} b={290} text="حي الروضة" sub="تصور توضيحي لمستقبل الحي"/>
     <Title a={T.boxUp+10} b={T.numbers-5} text="قطعة رقم 98" sub="حي الروضة — مدينة السادات"/>
     <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value="700 م²"/>
     <Chip a={T.numbers+60} b={T.orbit} i={1} label="الأبعاد" value="20 × 35 م"/>
-    <Title a={T.orbit} b={T.junction} text="الموقع والواجهة" sub="وقت الغروب على الواجهة" size={88}/>
+    <Title a={T.orbit} b={T.junction} text="الموقع والواجهة" sub="شمس الصبح على واجهتك" size={88}/>
     <Chip a={T.orbit+14} b={T.junction} i={0} label="الواجهة" value="جنوبية شرقية"/>
     <Chip a={T.orbit+54} b={T.junction} i={1} label="على" value="طريق الأكسدة مباشرة"/>
     <Title a={T.junction+10} b={T.routes} text="جامعة الريادة" sub="عند تقاطع الروضة والبنفسج والخدمات" size={88}/>
     <Chip a={T.junction+50} b={T.routes} i={0} label="حتى التقاطع على طريق الأكسدة" value="≈ 430 م" base={1600}/>
-    <Title a={T.routes+10} b={T.outro} text="الخدمات حسب المخطط" sub="المسافات بخط مستقيم من الخريطة" size={80} top={1560}/>
+    <Title a={T.routes+10} b={T.outro} text="خدمات حي الروضة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={1560}/>
     <Flash at={T.numbers+18}/>
     <Compass/>
     <Outro/>
-    {f<T.outro&&<div style={{position:'absolute',top:86,right:60,fontFamily:'Cairo',fontWeight:900,fontSize:44,color:gold,textShadow:'0 2px 10px rgba(0,0,0,0.6)',opacity:clamp(f,20,40)}}>AQO</div>}
-    {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والفيلا للتوضيح</div>}
+    {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
+    {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0}/></Sequence></div>}
+    {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Audio src={staticFile('score.mp3')}/>}
   </AbsoluteFill>;
 };
