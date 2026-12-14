@@ -1,0 +1,25 @@
+version: 2.1
+parameters:
+  plot: {type: string, default: "98"}
+  line: {type: string, default: "code"}
+  job_id: {type: string, default: "manual"}
+jobs:
+  render:
+    docker:
+      - image: cimg/node:22.12-browsers
+    resource_class: large   # 4 vCPU / 8 GB
+    environment:
+      RENDER_PROCS: "4"
+    steps:
+      - checkout
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji libgbm1 libasound2t64 || true
+      - run: npm ci && npx remotion browser ensure --chrome-mode=chrome-for-testing
+      - run:
+          name: Render and send to n8n
+          no_output_timeout: 60m
+          command: |
+            export JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
+            node scripts/run-job.mjs
+workflows:
+  render:
+    jobs: [render]

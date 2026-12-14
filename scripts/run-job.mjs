@@ -1,9 +1,10 @@
 // Render one AQO video job (from a GitHub repository_dispatch payload) and send the MP4 back to n8n.
 import fs from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 
-const ev = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-const job = ev.client_payload || ev.inputs || {};
+const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
+// GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
+const job = ev.client_payload || ev.inputs || {plot: process.env.JOB_PLOT, line: process.env.JOB_LINE, job_id: process.env.JOB_ID};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
@@ -44,8 +45,35 @@ try {
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify(phones ? {phones} : {});
   fs.writeFileSync('out/props.json', props);
-  const r = spawnSync('npx', ['remotion', 'render', 'src/index.ts', comp, out, '--scale=0.75', '--crf=28', '--x264-preset=slow',
-    '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'), ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing']), '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+  const total = {Plot98: 1500, Hybrid98: 1380}[comp];
+  const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
+  const base = ['remotion', 'render', 'src/index.ts', comp];
+  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),
+    ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing']), '--props=out/props.json', '--log=info'];
+  let r;
+  if (procs === 1) r = spawnSync('npx', [...base, out, ...flags], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+  else {
+    // parallel: N processes, each a frame range (concurrency=1 each avoids stale-frame jitter), then concat
+    const per = Math.ceil(total / procs);
+    const jobs = [];
+    for (let i = 0; i < procs; i++) {
+      const a = i * per, b = Math.min(total - 1, a + per - 1);
+      if (a > b) break;
+      jobs.push(new Promise((res) => {
+        const c = spawn('npx', [...base, `out/part${i}.mp4`, ...flags, `--frames=${a}-${b}`]);
+        let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d));
+        c.on('close', (code, signal) => res({code, signal, o}));
+      }));
+    }
+    const rs = await Promise.all(jobs);
+    const bad = rs.find((x) => x.code !== 0);
+    if (bad) r = {status: bad.code, signal: bad.signal, stdout: '', stderr: bad.o};
+    else {
+      fs.writeFileSync('out/list.txt', rs.map((_, i) => `file part${i}.mp4`).join('\n'));
+      // re-encode audio only (continuous), copy video
+      r = spawnSync('npx', ['remotion', 'ffmpeg', '-y', '-f', 'concat', '-i', 'out/list.txt', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', out], {encoding: 'utf8'});
+    }
+  }
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
   if (r.status !== 0) {
     const lines = ((r.stderr || '') + '\n' + (r.stdout || '')).split('\n').map((l) => l.trim()).filter(Boolean);
