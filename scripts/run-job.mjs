@@ -6,7 +6,7 @@ const ev = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 const job = ev.client_payload || ev.inputs || {};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
-if (KEY) console.log(`::add-mask::${KEY}`);
+if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
 const jobId = String(job.job_id || Date.now());
 const plot = String(job.plot || '').trim();
 const line = String(job.line || 'code');
@@ -45,7 +45,7 @@ try {
   const props = JSON.stringify(phones ? {phones} : {});
   fs.writeFileSync('out/props.json', props);
   const r = spawnSync('npx', ['remotion', 'render', 'src/index.ts', comp, out, '--scale=0.75', '--crf=28', '--x264-preset=slow',
-    '--concurrency=1', '--gl=swiftshader', '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+    '--concurrency=1', '--gl=swiftshader', '--browser-executable=' + (process.env.CHROME_BIN || '/usr/bin/google-chrome'), '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
   if (r.status !== 0) {
     const tail = ((r.stderr || '') + '\n' + (r.stdout || '')).trim().split('\n').slice(-6).join(' | ');
