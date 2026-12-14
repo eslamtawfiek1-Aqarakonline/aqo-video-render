@@ -48,7 +48,9 @@ try {
     '--concurrency=1', '--gl=swiftshader', '--browser-executable=' + (process.env.CHROME_BIN || '/usr/bin/google-chrome'), '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
   if (r.status !== 0) {
-    const tail = ((r.stderr || '') + '\n' + (r.stdout || '')).trim().split('\n').slice(-6).join(' | ');
+    const lines = ((r.stderr || '') + '\n' + (r.stdout || '')).split('\n').map((l) => l.trim()).filter(Boolean);
+    const errs = [...new Set(lines.filter((l) => /error|webgl|fail|cannot|not found|enomem|killed/i.test(l) && !/^at /.test(l)).map((l) => l.slice(0, 160)))].slice(0, 4);
+    const tail = (errs.length ? errs : lines.slice(-4)).join(' | ');
     throw new Error(`render failed (code ${r.status}${r.signal ? ', signal ' + r.signal : ''}): ${tail}`);
   }
   const mb = fs.statSync(out).size / 1e6;

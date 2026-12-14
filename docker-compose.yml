@@ -2,6 +2,8 @@
 services:
   aqo-render:
     build: https://github.com/eslamtawfiek1-Aqarakonline/aqo-video-render.git#main
+    pull_policy: build
+    shm_size: 1gb
     restart: unless-stopped
     environment:
       - RENDER_KEY=${RENDER_KEY}
