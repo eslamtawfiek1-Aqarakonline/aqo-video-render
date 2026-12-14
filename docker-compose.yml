@@ -7,6 +7,6 @@ services:
       - RENDER_KEY=${RENDER_KEY}
       - N8N_BASE=https://n8n.srv1958282.hstgr.cloud
     ports:
-      - "127.0.0.1:8090:8080"
+      - "8090:8080"
     cpus: 0.8
-    mem_limit: 3g
+    mem_limit: 2g
