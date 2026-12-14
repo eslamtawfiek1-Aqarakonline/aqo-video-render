@@ -1,6 +1,6 @@
 // Render one AQO video job (from a GitHub repository_dispatch payload) and send the MP4 back to n8n.
 import fs from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 
 const ev = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
 const job = ev.client_payload || ev.inputs || {};
@@ -43,13 +43,19 @@ try {
   const out = `out/AQO_plot${plot}_${line}.mp4`;
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify(phones ? {phones} : {});
-  execFileSync('npx', ['remotion', 'render', 'src/index.ts', comp, out, '--scale=0.75', '--crf=28', '--x264-preset=slow',
-    '--concurrency=1', '--gl=swiftshader', `--props=${props}`, '--log=info'], {stdio: 'inherit'});
+  fs.writeFileSync('out/props.json', props);
+  const r = spawnSync('npx', ['remotion', 'render', 'src/index.ts', comp, out, '--scale=0.75', '--crf=28', '--x264-preset=slow',
+    '--concurrency=1', '--gl=swiftshader', '--props=out/props.json', '--log=info'], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
+  process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
+  if (r.status !== 0) {
+    const tail = ((r.stderr || '') + '\n' + (r.stdout || '')).trim().split('\n').slice(-6).join(' | ');
+    throw new Error(`render failed (code ${r.status}${r.signal ? ', signal ' + r.signal : ''}): ${tail}`);
+  }
   const mb = fs.statSync(out).size / 1e6;
   console.log('rendered', out, mb.toFixed(1), 'MB');
   await done({status: 'ok', size_mb: mb.toFixed(1)}, out);
 } catch (e) {
   console.error(e);
-  await done({status: 'error', error: String(e.message || e).slice(0, 300)}).catch(() => {});
+  await done({status: 'error', error: String(e.message || e).slice(0, 700)}).catch(() => {});
   process.exit(1);
 }
