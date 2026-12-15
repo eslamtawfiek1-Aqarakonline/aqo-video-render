@@ -43,7 +43,7 @@ try {
     if (job.mujawara) args.push('--mujawara', String(job.mujawara));
     if (job.choice) args.push('--choice', String(job.choice));
     try {
-      console.log(execFileSync('python3', args, {encoding: 'utf8'}));
+      console.log(execFileSync(process.env.PYTHON || 'python3', args, {encoding: 'utf8'}));
     } catch (err) {
       const out = String(err.stdout || '');
       if (err.status === 3) { // several same-number plots near the rough pin: send a numbered map, the person replies with the right one
