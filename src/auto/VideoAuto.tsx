@@ -24,7 +24,7 @@ const Chip:React.FC<{a:number;b:number;i:number;label:string;value:string;base?:
   const f=useCurrentFrame();const t=clamp(f,a,a+14,Easing.out(Easing.back(1.6)));const o=1-clamp(f,b-12,b);if(f<a||f>b)return null;
   return <div style={{position:'absolute',top:base+i*118,right:70,left:70,display:'flex',justifyContent:'center',opacity:Math.min(1,t)*o,transform:`translateX(${(1-t)*-120}px) scale(${0.9+0.1*t})`}}>
     <div style={{direction:'rtl',display:'flex',gap:22,alignItems:'center',padding:'14px 40px',borderRadius:22,background:'rgba(8,14,28,0.78)',border:`3px solid ${gold}`,boxShadow:'0 10px 40px rgba(0,0,0,0.45)',fontFamily:'Cairo'}}>
-      <span style={{fontWeight:700,fontSize:44,color:'#cfd8ea'}}>{label}</span><span style={{fontWeight:900,fontSize:54,color:'#fff'}}>{value}</span></div></div>;};
+      <span style={{fontWeight:700,fontSize:44,color:'#cfd8ea'}}>{label}</span><span style={{fontWeight:900,fontSize:value.length>14?44:54,color:'#fff',whiteSpace:'nowrap'}}>{value}</span></div></div>;};
 const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,150,175)*(1-clamp(f,T.outro-10,T.outro+5));
   return <div style={{position:'absolute',top:70,left:60,width:120,height:120,opacity:o}}><svg viewBox="-60 -60 120 120" width={120} height={120}>
     <circle r={54} fill="rgba(8,14,28,0.6)" stroke="rgba(255,255,255,0.5)" strokeWidth={3}/><g transform={`rotate(${-th*180/Math.PI})`}>
