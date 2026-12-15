@@ -134,6 +134,13 @@ DIRS = ['شمالية', 'شمالية شرقية', 'شرقية', 'جنوبية �
 face_name = DIRS[int((bearing + 22.5) // 45) % 8]
 depth = AREA / flen if flen else 0
 corner = sum(1 for e in edges if e['open']) >= 2
+# corner plot: name both street sides (the two longest open edges, different directions)
+face_names = [face_name]
+if corner:
+    for e in sorted([e for e in edges if e['open'] and e['i'] != fi and e['len'] >= 5], key=lambda e: (e['road_d'] - e['len'] * 0.3)):
+        nm = DIRS[int(((math.degrees(math.atan2(e['n'][0], e['n'][1])) + 360) % 360 + 22.5) // 45) % 8]
+        if nm not in face_names: face_names.append(nm); break
+face_label = ' و'.join(face_names)
 
 # ---------- district ----------
 dpoly = []
@@ -223,7 +230,7 @@ for night, nm in ((0, 'day'), (1, 'night')):
     draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
-meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_name, 'bearing': round(bearing),
+meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'district': A.district.strip().replace('حي ', '') or None, 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'mujawara': A.mujawara or None}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
