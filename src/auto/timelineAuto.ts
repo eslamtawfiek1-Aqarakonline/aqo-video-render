@@ -22,7 +22,7 @@ const DM=Math.max(250,...pool.map((l:any)=>l.m||0)); // how far the nearby servi
 // camera "frame" around a ground point: behind it (against HEAD) and up, always the same angle
 const frame=(c:V,back:number,h:number)=>({pos:[c[0]-hx*back,h,c[2]-hz*back] as V,tgt:[c[0],0,c[2]] as V});
 const BASE_BACK=DM*0.95, BASE_H=DM*1.35;
-const sizeFor=(d:number)=>({back:Math.max(BASE_BACK,d*0.75),h:Math.max(BASE_H,d*1.05)});
+const sizeFor=(d:number)=>({back:Math.max(BASE_BACK,d*0.55),h:Math.max(BASE_H,d*0.75)});
 const SVC=(i:number):V=>[LANDMARKS[i].x,0,LANDMARKS[i].z];
 const se=(d:number,h:number):V=>[P[0]+FACE[0]*d,h,P[2]+FACE[1]*d];
 const SD:[number,number]=[-FACE[1],FACE[0]];

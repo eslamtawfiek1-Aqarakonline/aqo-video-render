@@ -218,8 +218,8 @@ export const SceneAuto:React.FC=()=>{
     <group scale={[1,Math.max(0.001,clamp(f,65,145,Easing.out(Easing.back(1.3)))),1]}>{trees.map((t,i)=><primitive key={i} object={t}/>)}</group>
     {/* Rawda highlight */}
     {rawdaO>0.001&&rawdaGeo&&rawdaLine&&<>
-      <mesh geometry={rawdaGeo} position={[0,0.8,0]}><meshBasicMaterial color="#2fb3a0" transparent opacity={0.16*rawdaO} depthWrite={false} toneMapped={false}/></mesh>
-      <line geometry={rawdaLine}><lineBasicMaterial color="#7fe3d2" transparent opacity={rawdaO} toneMapped={false}/></line>
+      <mesh geometry={rawdaGeo} position={[0,0.8,0]}><meshBasicMaterial color="#fff4d6" transparent opacity={0.10*rawdaO} depthWrite={false} toneMapped={false}/></mesh>
+      <line geometry={rawdaLine}><lineBasicMaterial color="#ffd66b" transparent opacity={rawdaO} toneMapped={false}/></line>
       
     </>}
     {/* lights */}

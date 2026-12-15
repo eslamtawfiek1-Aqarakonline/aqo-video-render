@@ -94,7 +94,53 @@ loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
 if len(PLOT) > 3 and PLOT[0] == PLOT[-1]: PLOT = PLOT[:-1]
 cx = sum(p[0] for p in PLOT) / len(PLOT); cy = sum(p[1] for p in PLOT) / len(PLOT)
-R = 2600
+def resolve_place(t):
+    t = t.strip()
+    if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
+        try:
+            import urllib.request
+            t = urllib.request.urlopen(urllib.request.Request(t, method='HEAD'), timeout=15).geturl()
+        except Exception as ex:
+            t = getattr(ex, 'url', '') or t
+    m = re.findall(r'(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})', t)
+    if m:
+        lat, lng = map(float, m[0] if '@' in t else m[-1])
+    else:
+        pc = re.search(r'([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})', t.replace('%2B', '+'))
+        if not pc: return None
+        lat, lng = plus_code(pc.group(1))
+    from pyproj import Transformer
+    X, Y = Transformer.from_crs(4326, 22992, always_xy=True).transform(lng, lat)
+    return X - OX - LX, Y - OY - LY
+def plus_code(code):
+    AL = '23456789CFGHJMPQRVWX'; head, tail = code.split('+')
+    if len(head) < 8:  # short code (e.g. CG5P+856): take the missing leading pairs from the plot's own position
+        from pyproj import Transformer
+        rlng, rlat = Transformer.from_crs(22992, 4326, always_xy=True).transform(LX + OX, LY + OY)
+        pre = AL[int((rlat + 90) // 20)] + AL[int((rlng + 180) // 20)] + AL[int((rlat + 90) % 20)] + AL[int((rlng + 180) % 20)]
+        head = pre[: 8 - len(head)] + head
+    code = head + tail; lat, lng = -90.0, -180.0
+    for i, res in enumerate((20, 1, 0.05, 0.0025, 0.000125)):
+        if 2 * i + 1 >= len(code): break
+        lat += AL.index(code[2 * i]) * res; lng += AL.index(code[2 * i + 1]) * res
+    lat += 0.000125 / 2; lng += 0.000125 / 2
+    if len(code) > 10:
+        g = AL.index(code[10]); lat += (g // 4) * 0.000025 - 0.000125 / 2 + 0.0000125; lng += (g % 4) * 0.00003125 - 0.000125 / 2 + 0.0000156
+    return lat, lng
+EXTRA = []  # places named in the request: (name, kind, x, y, distance)
+CAT_SHORT = {'mosque': 'مسجد', 'school': 'مدرسة', 'health': 'مستشفى', 'services': 'معلم'}
+for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
+    nm, where = part.split('|', 1)
+    xy = resolve_place(where)
+    if not xy: print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
+    x, y = xy; d = math.hypot(x - cx, y - cy)
+    if d > 9000: continue
+    k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
+    nm = nm.strip()
+    if len(nm) > 26: nm = ('جامعة مدينة السادات' if 'السادات' in nm else 'الجامعة') if k == 'uni' else CAT_SHORT[k]
+    EXTRA.append((nm, k, x, y, d))
+# the map must reach the farthest requested place
+R = max(2600, min(6000, max([e[4] for e in EXTRA] or [0]) + 700))
 
 # ---------- neighbours + roads ----------
 neigh = [[loc(x, y) for x, y in dq(p[6])] for p in plots if p is not P0 and abs(p[1] - LX) < 150 and abs(p[2] - LY) < 150]
@@ -209,48 +255,7 @@ for s in svc:
 pick = [as_pick(s, x, y, d) for k in PRIO if k in near_by_cat for d, s, x, y in [near_by_cat[k]]][:MAX_SVC]
 pick.sort(key=lambda p: p['m'])
 # places the person asked for (e.g. the university) always come last, whatever the distance
-def resolve_place(t):
-    t = t.strip()
-    if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
-        try:
-            import urllib.request
-            t = urllib.request.urlopen(urllib.request.Request(t, method='HEAD'), timeout=15).geturl()
-        except Exception as ex:
-            t = getattr(ex, 'url', '') or t
-    m = re.findall(r'(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})', t)
-    if m:
-        lat, lng = map(float, m[0] if '@' in t else m[-1])
-    else:
-        pc = re.search(r'([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})', t.replace('%2B', '+'))
-        if not pc: return None
-        lat, lng = plus_code(pc.group(1))
-    from pyproj import Transformer
-    X, Y = Transformer.from_crs(4326, 22992, always_xy=True).transform(lng, lat)
-    return X - OX - LX, Y - OY - LY
-def plus_code(code):
-    AL = '23456789CFGHJMPQRVWX'; head, tail = code.split('+')
-    if len(head) < 8:  # short code (e.g. CG5P+856): take the missing leading pairs from the plot's own position
-        from pyproj import Transformer
-        rlng, rlat = Transformer.from_crs(22992, 4326, always_xy=True).transform(LX + OX, LY + OY)
-        pre = AL[int((rlat + 90) // 20)] + AL[int((rlng + 180) // 20)] + AL[int((rlat + 90) % 20)] + AL[int((rlng + 180) % 20)]
-        head = pre[: 8 - len(head)] + head
-    code = head + tail; lat, lng = -90.0, -180.0
-    for i, res in enumerate((20, 1, 0.05, 0.0025, 0.000125)):
-        if 2 * i + 1 >= len(code): break
-        lat += AL.index(code[2 * i]) * res; lng += AL.index(code[2 * i + 1]) * res
-    lat += 0.000125 / 2; lng += 0.000125 / 2
-    if len(code) > 10:
-        g = AL.index(code[10]); lat += (g // 4) * 0.000025 - 0.000125 / 2 + 0.0000125; lng += (g % 4) * 0.00003125 - 0.000125 / 2 + 0.0000156
-    return lat, lng
-for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
-    nm, where = part.split('|', 1)
-    xy = resolve_place(where)
-    if not xy: print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
-    x, y = xy; d = math.hypot(x - cx, y - cy)
-    if d > 9000: continue
-    k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
-    nm = nm.strip()
-    if len(nm) > 26: nm = CAT_AR.get(k, nm[:26]) if k != 'uni' else ('جامعة مدينة السادات' if 'السادات' in nm else 'الجامعة')
+for nm, k, x, y, d in EXTRA:
     pick = [p for p in pick if not (p['key'] == k and k == 'uni')]
     pick.append(as_pick({'k': k, 'i': {'uni': '🎓', 'mosque': '🕌', 'school': '🏫', 'health': '🏥'}.get(k, '📍'), 'name': nm, 'src': 'request'}, x, y, d, True))
 
