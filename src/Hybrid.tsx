@@ -17,7 +17,7 @@ const Card:React.FC<{a:number;i:number;icon:string;t:string;v:string;sub?:string
    <div style={{fontSize:76}}>{icon}</div><div style={{flex:1}}><div style={{fontWeight:900,fontSize:46,color:'#fff',lineHeight:1.2}}>{t}</div>{sub&&<div style={{fontWeight:500,fontSize:30,color:'#c9d3e6'}}>{sub}</div>}</div>
    <div style={{fontWeight:900,fontSize:64,color:gold2,whiteSpace:'nowrap'}}>{v}</div></div>;};
 // facade + sun diagram: plot rectangle rotated (front faces SE), sun travels E->S over the facade
-export const SunDiagram:React.FC<{a:number;top?:number}>=({a,top=1180})=>{const f=useCurrentFrame();const o=cl(f,a,a+15);const t=cl(f,a+10,a+170,Easing.inOut(Easing.sin));
+export const SunDiagram:React.FC<{a:number;top?:number;rot?:number;label?:string}>=({a,top=1180,rot=-45,label='قطعة 98'})=>{const f=useCurrentFrame();const o=cl(f,a,a+15);const t=cl(f,a+10,a+170,Easing.inOut(Easing.sin));
   const ang=(-90+90*t)*Math.PI/180; // screen: east=right(0deg)… we use compass: N up. sun from E(90°) to S(180°)
   const az=90+90*t; const r=230; const sx=Math.sin(az*Math.PI/180)*r, sy=-Math.cos(az*Math.PI/180)*r;
   return <div style={{position:'absolute',top,left:0,right:0,display:'flex',justifyContent:'center',opacity:o}}>
@@ -25,12 +25,12 @@ export const SunDiagram:React.FC<{a:number;top?:number}>=({a,top=1180})=>{const 
     <circle r={250} fill="rgba(10,18,34,0.72)" stroke="rgba(255,255,255,0.35)" strokeWidth={3}/>
     {[['ش',0],['ق',90],['ج',180],['غ',270]].map(([l,d]:any)=><text key={l} x={Math.sin(d*Math.PI/180)*275} y={-Math.cos(d*Math.PI/180)*275+14} textAnchor="middle" fill="#fff" fontFamily="Cairo" fontWeight={900} fontSize={40}>{l}</text>)}
     <path d={`M ${Math.sin(Math.PI/2)*r} ${-Math.cos(Math.PI/2)*r} A ${r} ${r} 0 0 1 0 ${r}`} fill="none" stroke={gold2} strokeWidth={4} strokeDasharray="10 12" opacity={0.7}/>
-    <g transform="rotate(-45)"><rect x={-50} y={-87} width={100} height={175} fill="rgba(197,166,74,0.35)" stroke={gold2} strokeWidth={4}/>
+    <g transform={`rotate(${rot})`}><rect x={-50} y={-87} width={100} height={175} fill="rgba(197,166,74,0.35)" stroke={gold2} strokeWidth={4}/>
       <line x1={-50} y1={88} x2={50} y2={88} stroke="#fff" strokeWidth={12} strokeLinecap="round"/>
       <polygon points={`-26,112 26,112 0,${150+8*Math.sin(f/4)}`} fill={gold2}/></g>
     {[0,1,2].map(k=>{const q=(f/20+k/3)%1;return <line key={k} x1={sx*(1-q*0.7)} y1={sy*(1-q*0.7)} x2={sx*(1-q*0.7-0.12)} y2={sy*(1-q*0.7-0.12)} stroke="#ffe7a0" strokeWidth={6} strokeLinecap="round" opacity={1-q}/>;})}
     <circle cx={sx} cy={sy} r={34} fill="#ffcc4d" style={{filter:'drop-shadow(0 0 18px #ffb000)'}}/>
-    <text x={0} y={-150} textAnchor="middle" fill="#fff" fontFamily="Cairo" fontWeight={700} fontSize={34}>قطعة 98</text>
+    <text x={0} y={-150} textAnchor="middle" fill="#fff" fontFamily="Cairo" fontWeight={700} fontSize={34}>{label}</text>
    </svg></div>;};
 const Words:React.FC<{text:string;at:number;size:number;color?:string;weight?:number;sweep?:boolean}>=({text,at,size,color='#fff',weight=900,sweep})=>{const f=useCurrentFrame();
   return <div style={{display:'flex',justifyContent:'center',gap:size*0.28,direction:'rtl',flexWrap:'wrap'}}>{text.split(' ').map((w,k)=>{const t=cl(f,at+k*5,at+k*5+14,Easing.out(Easing.back(1.8)));
