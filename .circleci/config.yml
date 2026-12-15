@@ -4,6 +4,12 @@ parameters:
   line: {type: string, default: "code"}
   job_id: {type: string, default: "manual"}
   procs: {type: string, default: "3"}
+  pin: {type: string, default: ""}
+  district: {type: string, default: ""}
+  mujawara: {type: string, default: ""}
+  choice: {type: string, default: ""}
+  clips: {type: string, default: ""}
+  phones: {type: string, default: ""}
 jobs:
   render:
     # full Linux VM: dedicated 4 vCPU / 15 GB and a real /dev/shm (the Docker class crashed Chrome at 8 GB)
@@ -14,7 +20,7 @@ jobs:
       - checkout
       - run: |
           curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null
-          sudo apt-get install -y -qq nodejs fonts-noto-color-emoji libgbm1 libnss3 libasound2t64 >/dev/null
+          sudo apt-get install -y -qq nodejs fonts-noto-color-emoji libgbm1 libnss3 libasound2t64 python3-pil python3-pyproj >/dev/null
           node -v
       - run: npm ci && npx remotion browser ensure --chrome-mode=chrome-for-testing
       - run:
@@ -22,6 +28,8 @@ jobs:
           no_output_timeout: 45m
           command: |
             export RENDER_PROCS="<< pipeline.parameters.procs >>" JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
+            export JOB_PIN="<< pipeline.parameters.pin >>" JOB_DISTRICT="<< pipeline.parameters.district >>" JOB_MUJAWARA="<< pipeline.parameters.mujawara >>"
+            export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>"
             free -g; nproc
             node scripts/run-job.mjs
 workflows:
