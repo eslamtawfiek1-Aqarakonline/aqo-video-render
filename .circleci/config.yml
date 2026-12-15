@@ -26,4 +26,7 @@ jobs:
             node scripts/run-job.mjs
 workflows:
   render:
+    # only when triggered on purpose (button / n8n API), never on a git push
+    when:
+      equal: [api, << pipeline.trigger_source >>]
     jobs: [render]
