@@ -3,22 +3,26 @@ parameters:
   plot: {type: string, default: "98"}
   line: {type: string, default: "code"}
   job_id: {type: string, default: "manual"}
+  procs: {type: string, default: "3"}
 jobs:
   render:
-    docker:
-      - image: cimg/node:22.12-browsers
-    resource_class: large   # 4 vCPU / 8 GB
-    environment:
-      RENDER_PROCS: "4"
+    # full Linux VM: dedicated 4 vCPU / 15 GB and a real /dev/shm (the Docker class crashed Chrome at 8 GB)
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
     steps:
       - checkout
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji libgbm1 libasound2t64 || true
+      - run: |
+          curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null
+          sudo apt-get install -y -qq nodejs fonts-noto-color-emoji libgbm1 libnss3 libasound2t64 >/dev/null
+          node -v
       - run: npm ci && npx remotion browser ensure --chrome-mode=chrome-for-testing
       - run:
           name: Render and send to n8n
-          no_output_timeout: 60m
+          no_output_timeout: 45m
           command: |
-            export JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
+            export RENDER_PROCS="<< pipeline.parameters.procs >>" JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
+            free -g; nproc
             node scripts/run-job.mjs
 workflows:
   render:

@@ -61,7 +61,14 @@ try {
       if (a > b) break;
       jobs.push(new Promise((res) => {
         const c = spawn('npx', [...base, `out/part${i}.mp4`, ...flags, `--frames=${a}-${b}`]);
-        let o = ''; c.stdout.on('data', (d) => (o += d)); c.stderr.on('data', (d) => (o += d));
+        let o = '', last = -1;
+        const eat = (d) => {
+          o += d; if (o.length > 4e6) o = o.slice(-2e6);
+          // show progress every ~10% so the CI log is not silent
+          const m = [...String(d).matchAll(/Rendered (\d+)\/(\d+)/g)].pop();
+          if (m) { const pct = Math.floor((100 * m[1]) / m[2] / 10) * 10; if (pct > last) { last = pct; console.log(`part ${i}: ${pct}%`); } }
+        };
+        c.stdout.on('data', eat); c.stderr.on('data', eat);
         c.on('close', (code, signal) => res({code, signal, o}));
       }));
     }
