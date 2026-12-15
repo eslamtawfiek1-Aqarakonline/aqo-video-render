@@ -27,10 +27,12 @@ jobs:
           name: Render and send to n8n
           no_output_timeout: 45m
           command: |
-            export RENDER_PROCS="<< pipeline.parameters.procs >>" JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
+            export PYTHON=/usr/bin/python3 RENDER_PROCS="<< pipeline.parameters.procs >>" JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
             export JOB_PIN="<< pipeline.parameters.pin >>" JOB_DISTRICT="<< pipeline.parameters.district >>" JOB_MUJAWARA="<< pipeline.parameters.mujawara >>"
             export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>"
             free -g; nproc
+            /usr/bin/python3 -c 'import PIL, pyproj' 2>/dev/null || sudo /usr/bin/python3 -m pip install -q --break-system-packages pillow pyproj
+            /usr/bin/python3 -c 'import PIL, pyproj; print("python deps ok", PIL.__version__)'
             node scripts/run-job.mjs
 workflows:
   render:
