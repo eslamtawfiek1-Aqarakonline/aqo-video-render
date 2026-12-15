@@ -12,6 +12,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument('plot'); ap.add_argument('--pin', default=''); ap.add_argument('--district', default=''); ap.add_argument('--mujawara', default='')
 ap.add_argument('--city', default=os.environ.get('CITY_DIR', 'city')); ap.add_argument('--out', default='.')
 ap.add_argument('--tex', type=int, default=4096); ap.add_argument('--choice', type=int, default=0)
+ap.add_argument('--photos', default='', help='"name|image path; ..." photos of requested places')
+ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
@@ -127,6 +129,7 @@ def plus_code(code):
     if len(code) > 10:
         g = AL.index(code[10]); lat += (g // 4) * 0.000025 - 0.000125 / 2 + 0.0000125; lng += (g % 4) * 0.00003125 - 0.000125 / 2 + 0.0000156
     return lat, lng
+ORIG = {}
 EXTRA = []  # places named in the request: (name, kind, x, y, distance)
 CAT_SHORT = {'mosque': 'مسجد', 'school': 'مدرسة', 'health': 'مستشفى', 'services': 'معلم'}
 for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
@@ -138,7 +141,7 @@ for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
     k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
     nm = nm.strip()
     if len(nm) > 26: nm = ('جامعة مدينة السادات' if 'السادات' in nm else 'الجامعة') if k == 'uni' else CAT_SHORT[k]
-    EXTRA.append((nm, k, x, y, d))
+    ORIG[nm] = part.split('|', 1)[0].strip(); EXTRA.append((nm, k, x, y, d))
 # the map must reach the farthest requested place
 R = max(2600, min(6000, max([e[4] for e in EXTRA] or [0]) + 700))
 
@@ -172,6 +175,7 @@ def overture_shift():
             if any(abs(x - LX) < H + 50 and abs(y - LY) < H + 50 for x, y in P[::max(1, len(P) // 6)] + [P[-1]]):
                 dr.line([(x - LX + H, H - (y - LY)) for x, y in P], fill=255, width=1)
     dt = distance_transform_edt(np.array(im) == 0)
+    global DT; DT = dt
     pts = []
     for r in RAW_ROADS:
         P = dq(r['p'])
@@ -190,7 +194,7 @@ def overture_shift():
             if v > best[0]: best = (v, dx, dy)
     # only trust a clear improvement
     return (float(best[1]), float(best[2])) if best[0] > base * 1.1 else (0.0, 0.0)
-RAW_ROADS = load('oroads')
+RAW_ROADS = load('oroads'); DT = None
 SDX, SDY = overture_shift()
 oroads = [(r['w'], [(round(a - LX + SDX, 1), round(b - LY + SDY, 1)) for a, b in dq(r['p'])]) for r in RAW_ROADS]
 oroads = [(w, P) for w, P in oroads if any(abs(x) < R + 200 and abs(y) < R + 200 for x, y in P)]
@@ -239,7 +243,7 @@ svc = load('services')
 if os.path.exists(f'{C}/services_extra.json'): svc += json.load(open(f'{C}/services_extra.json', encoding='utf-8'))
 AR_NAMES = {'Al Ryada University': 'جامعة الريادة', 'Sadat City University': 'جامعة مدينة السادات', 'University of Sadat City': 'جامعة مدينة السادات'}
 CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'وحدة صحية', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
-PRIO = ['mosque', 'school', 'nursery', 'health', 'market', 'green', 'club', 'uni', 'police', 'services']
+PRIO = ['mosque', 'school', 'nursery', 'health', 'market', 'club', 'uni', 'police', 'services']  # greens come from the map polygons below
 MAX_SVC = 5
 def fmt_d(d): return f'{round(d / 10) * 10} م' if d < 1000 else f'{d / 1000:.1f} كم'
 def as_pick(s, x, y, d, mine=False):
@@ -255,9 +259,92 @@ for s in svc:
 pick = [as_pick(s, x, y, d) for k in PRIO if k in near_by_cat for d, s, x, y in [near_by_cat[k]]][:MAX_SVC]
 pick.sort(key=lambda p: p['m'])
 # places the person asked for (e.g. the university) always come last, whatever the distance
+# the district's big services zone (mall, post office, youth centre...): the largest cluster of services within 1.5 km
+taken = {(round(p['x']), round(p['y'])) for p in pick}
+SV = []
+for s_ in svc:
+    x, y = s_['x'] - LX, s_['y'] - LY; d = math.hypot(x - cx, y - cy)
+    if 60 < d < 1500 and s_['k'] != 'green': SV.append((x, y, d, s_))
+best_z = None
+for x0, y0, _, _ in SV:
+    mem = [t for t in SV if math.hypot(t[0] - x0, t[1] - y0) < 260]
+    names = {t[3]['name'] for t in mem}
+    fresh = {t[3]['name'] for t in mem if (round(t[0]), round(t[1])) not in taken}
+    sc = len(fresh) - math.hypot(x0 - cx, y0 - cy) / 500
+    if len(names) >= 4 and len(fresh) >= 3 and (best_z is None or sc > best_z[0]): best_z = (sc, mem)
+if best_z:
+    mem = best_z[1]; zx = sum(t[0] for t in mem) / len(mem); zy = sum(t[1] for t in mem) / len(mem); zd = math.hypot(zx - cx, zy - cy)
+    items = []
+    for t in sorted(mem, key=lambda t: PRIO.index(t[3]['k']) if t[3]['k'] in PRIO else 99):
+        nm = t[3]['name'] if re.search(r'[\u0600-\u06FF]', t[3]['name']) else CAT_AR.get(t[3]['k'], '')
+        if nm and nm not in items and nm not in ('منطقة خدمات', 'خدمات'): items.append(nm)
+    z = as_pick({'k': 'zone', 'i': '🏛️', 'name': 'منطقة الخدمات الرئيسية', 'src': 'map'}, zx, zy, zd); z['items'] = items[:5]
+    pick.append(z); pick.sort(key=lambda p: p['m'])
+# nearest green area (park / green strip) from the map polygons
+gbest = None
+for g in [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) for a, c in dq(g)] for g in load('ogreen')]:
+    ga = area(g)
+    if ga < 600 or pip(cx, cy, g): continue
+    for i in range(len(g) - 1):
+        a, b = g[i], g[i + 1]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy
+        t = 0 if LL == 0 else max(0, min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / LL))
+        qx, qy = a[0] + t * dx, a[1] + t * dy; d = math.hypot(qx - cx, qy - cy)
+        if d < 1500 and (gbest is None or d < gbest[0]): gbest = (d, qx, qy, ga)
+if gbest:
+    d, qx, qy, ga = gbest
+    gp = as_pick({'k': 'green', 'i': '🌳', 'name': 'حديقة' if ga < 15000 else 'مسطح أخضر كبير', 'src': 'map'}, qx, qy, max(d, 10)); gp['area'] = round(ga)
+    pick.append(gp); pick.sort(key=lambda p: p['m'])
+# nearest main road: an OSM centreline whose real width on the engineering map (curb to curb) is 20 m or more
+main_roads = []
+# nearest main roads: an OSM road of class secondary or wider, or a dual carriageway (two long parallel OSM lines
+# 8-30 m apart, the city's main avenues have a median). Width ~ carriageway separation + one carriageway.
+def closest_on(Pr, px, py):
+    best = None
+    for i in range(len(Pr) - 1):
+        a, b = Pr[i], Pr[i + 1]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy
+        if LL == 0: continue
+        t = max(0, min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / LL)); qx, qy = a[0] + t * dx, a[1] + t * dy; d = math.hypot(px - qx, py - qy)
+        if best is None or d < best[0]: L_ = math.sqrt(LL); best = (d, qx, qy, dx / L_, dy / L_)
+    return best
+def plen(Pr): return sum(math.hypot(Pr[i + 1][0] - Pr[i][0], Pr[i + 1][1] - Pr[i][1]) for i in range(len(Pr) - 1))
+cands = [(w, Pr, closest_on(Pr, cx, cy)) for w, Pr in oroads if len(Pr) > 1]
+cands = [(w, Pr, c) for w, Pr, c in cands if c and c[0] < 700]
+for w, Pr, c in sorted(cands, key=lambda t: t[2][0]):
+    width = None
+    if w >= 16: width = w + 6
+    elif plen(Pr) > 200:
+        for w2, P2, _ in cands:
+            if P2 is Pr or plen(P2) < 200: continue
+            c2 = closest_on(P2, c[1], c[2])
+            if c2 and 7 < c2[0] < 32 and abs(c[3] * c2[3] + c[4] * c2[4]) > 0.96: width = c2[0] + w; break
+    if width and not any(abs(c[3] * r['dir'][0] + c[4] * r['dir'][1]) > 0.9 and math.hypot(c[1] - r['x'], c[2] - r['y']) < 60 for r in main_roads):
+        edge = min(seg_d(c[1], c[2], PLOT[i], PLOT[(i + 1) % len(PLOT)]) for i in range(len(PLOT)))
+        main_roads.append({'edge': round(edge), 'on': edge <= width / 2 + 10, 'm': round(c[0]), 'width': int(round(width / 5) * 5), 'x': round(c[1], 1), 'y': round(c[2], 1), 'dir': [round(c[3], 3), round(c[4], 3)], 'line': [list(q) for q in Pr]})
+        if len(main_roads) == 2: break
+# photos of requested places
+PHOTOS = {}
+for part in [q for q in re.split(r'[;\n]', A.photos) if '|' in q]:
+    nm, path = part.split('|', 1); PHOTOS[nm.strip()] = path.strip()
 for nm, k, x, y, d in EXTRA:
     pick = [p for p in pick if not (p['key'] == k and k == 'uni')]
     pick.append(as_pick({'k': k, 'i': {'uni': '🎓', 'mosque': '🕌', 'school': '🏫', 'health': '🏥'}.get(k, '📍'), 'name': nm, 'src': 'request'}, x, y, d, True))
+    ph = PHOTOS.get(nm) or next((v for kk, v in PHOTOS.items() if kk and (kk in nm or nm in kk or kk in ORIG.get(nm, ''))), None)
+    if ph and os.path.exists(ph):
+        try:  # trim flat letterbox bars (phone screenshots) and keep a small copy for the video
+            im = Image.open(ph).convert('RGB'); W_, H_ = im.size; g_ = im.convert('L').resize((64, H_))
+            rows = [max(g_.getpixel((x_, y_)) for x_ in range(64)) - min(g_.getpixel((x_, y_)) for x_ in range(64)) for y_ in range(H_)]
+            runs, st_, gap = [], None, 0  # longest band of busy rows = the photo itself (bars may hold small icons)
+            for y_ in range(H_ + 1):
+                busy = y_ < H_ and rows[y_] > 40
+                if busy: st_ = y_ if st_ is None else st_; gap = 0
+                elif st_ is not None:
+                    gap += 1
+                    if gap > 6 or y_ == H_: runs.append((st_, y_ - gap)); st_ = None; gap = 0
+            top, bot = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, H_ - 1)
+            if bot - top > H_ * 0.25: im = im.crop((0, top, W_, bot + 1))
+            im.thumbnail((900, 900)); os.makedirs(f'{A.out}/public/auto', exist_ok=True)
+            fn = f'auto/lm{len(pick)}.jpg'; im.save(f'{A.out}/public/{fn}', quality=85); pick[-1]['photo'] = fn; pick[-1]['photo_ar'] = round(im.size[0] / im.size[1], 3)
+        except Exception as ex: print(json.dumps({'warn': f'صورة {nm}: {ex}'}, ensure_ascii=False))
 
 # ---------- buildings / trees ----------
 random.seed(n * 7919 + int(LX))
@@ -330,9 +417,10 @@ for night, nm in ((0, 'day'), (1, 'night')):
 
 meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'district': A.district.strip().replace('حي ', '') or None, 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
-        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'mujawara': A.mujawara or None}
+        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
+        'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': A.mujawara or None}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
-        'landmarks': pick, 'buildings': bl, 'trees': trees, 'R': R}
+        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'district', 'resolved_by')}, ensure_ascii=False))
 print(json.dumps([(p['name'], p['km']) for p in pick], ensure_ascii=False))

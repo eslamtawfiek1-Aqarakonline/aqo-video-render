@@ -6,7 +6,7 @@ const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.en
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
@@ -23,12 +23,12 @@ async function done(fields, file) {
   console.log('n8n done webhook:', r.status);
 }
 
-async function getClip(fileId, out) {
+async function getClip(fileId, out, minSize = 50_000) {
   const r = await fetch(`${BASE}/webhook/aqo-video-file?file_id=${encodeURIComponent(fileId)}`, {headers: {'x-render-key': KEY}});
   if (!r.ok) throw new Error(`clip download failed (${r.status})`);
   fs.writeFileSync(out, Buffer.from(await r.arrayBuffer()));
   const size = fs.statSync(out).size;
-  if (size < 50_000) throw new Error('clip file too small');
+  if (size < minSize) throw new Error('file too small');
 }
 
 try {
@@ -43,6 +43,16 @@ try {
     if (job.mujawara) args.push('--mujawara', String(job.mujawara));
     if (job.choice) args.push('--choice', String(job.choice));
     if (job.landmarks) args.push('--landmarks', String(job.landmarks));
+    // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
+    const photos = [];
+    for (const [i, part] of String(job.landmark_photos || '').split(';').filter((x) => x.includes('|')).entries()) {
+      const [nm, fid] = part.split('|');
+      try { fs.mkdirSync('out', {recursive: true}); await getClip(fid.trim(), `out/lmphoto${i}.jpg`, 5_000); photos.push(`${nm.trim()}|out/lmphoto${i}.jpg`); }
+      catch (e) { console.log('landmark photo skipped:', nm, e.message); }
+    }
+    if (photos.length) args.push('--photos', photos.join(';'));
+    // a different opening each video (clouds / globe / night) unless the request names one
+    args.push('--intro', String(job.intro || ['clouds', 'globe', 'night'][Number(String(jobId).replace(/\D/g, '').slice(-6) || Date.now()) % 3]));
     try {
       console.log(execFileSync(process.env.PYTHON || 'python3', args, {encoding: 'utf8'}));
     } catch (err) {
@@ -72,7 +82,7 @@ try {
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify(phones ? {phones} : {});
   fs.writeFileSync('out/props.json', props);
-  const total = {Plot98: 1500, PlotAuto: 1800, Hybrid98: 1380}[comp];
+  const total = {Plot98: 1500, PlotAuto: 1950, Hybrid98: 1380}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
   const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),

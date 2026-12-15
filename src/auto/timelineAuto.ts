@@ -1,9 +1,9 @@
 import {Easing, interpolate} from 'remotion';
 import {PLOT, LANDMARKS, FACE, FACE_ANG} from './mapAuto';
-// 60 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
+// 65 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
 const N = Math.max(1, LANDMARKS.length);
-const ROUTES = 770, OVERVIEW = 1440;
-export const T = {rawda:120, plotIn:240, boxUp:270, numbers:380, orbit:520, junction:700, routes:ROUTES, routeEach:Math.floor((OVERVIEW-ROUTES)/N), overview:OVERVIEW, outro:1590, end:1800};
+const ROUTES = 810, OVERVIEW = 1590;
+export const T = {rawda:120, plotIn:240, boxUp:270, numbers:380, orbit:520, junction:700, routes:ROUTES, routeEach:Math.floor((OVERVIEW-ROUTES)/N), overview:OVERVIEW, outro:1740, end:1950};
 export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
 type V=[number,number,number];
 const P:V=[PLOT.cx,0,PLOT.cz];
@@ -18,6 +18,7 @@ const pool=near.length?near:LANDMARKS;
 let hx=0,hz=-1;
 if(pool.length){const mx=pool.reduce((s:number,l:any)=>s+l.x,0)/pool.length-P[0],mz=pool.reduce((s:number,l:any)=>s+l.z,0)/pool.length-P[2];const d=Math.hypot(mx,mz);if(d>20){hx=mx/d;hz=mz/d;}}
 export const HEAD:[number,number]=[hx,hz];
+export const INTRO_O:[number,number]=[P[0]-hx*1000,P[2]-hz*1000]; // where the night-intro lights start
 const DM=Math.max(250,...pool.map((l:any)=>l.m||0)); // how far the nearby services spread
 // camera "frame" around a ground point: behind it (against HEAD) and up, always the same angle
 const frame=(c:V,back:number,h:number)=>({pos:[c[0]-hx*back,h,c[2]-hz*back] as V,tgt:[c[0],0,c[2]] as V});
@@ -47,6 +48,7 @@ function keyCam(f:number){
   return {pos:lerpV(a.pos,b.pos,t),tgt:lerpV(a.tgt,b.tgt,t)};
 }
 // inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
+export const sizeAt=(i:number)=>sizeFor(LANDMARKS[i].m||0);
 export const SLOT={go:[0.1,0.5],hold:0.72};
 export function svcPhase(f:number,i:number){const s=T.routes+i*T.routeEach;return (f-s)/T.routeEach;}
 export const lineProgress=(f:number,i:number)=>ease((svcPhase(f,i)-SLOT.go[0])/(SLOT.go[1]-SLOT.go[0]));
