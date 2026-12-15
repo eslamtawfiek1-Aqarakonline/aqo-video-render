@@ -6,7 +6,7 @@ const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.en
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
@@ -42,6 +42,7 @@ try {
     if (job.district) args.push('--district', String(job.district));
     if (job.mujawara) args.push('--mujawara', String(job.mujawara));
     if (job.choice) args.push('--choice', String(job.choice));
+    if (job.landmarks) args.push('--landmarks', String(job.landmarks));
     try {
       console.log(execFileSync(process.env.PYTHON || 'python3', args, {encoding: 'utf8'}));
     } catch (err) {
@@ -71,7 +72,7 @@ try {
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify(phones ? {phones} : {});
   fs.writeFileSync('out/props.json', props);
-  const total = {Plot98: 1500, PlotAuto: 1500, Hybrid98: 1380}[comp];
+  const total = {Plot98: 1500, PlotAuto: 1800, Hybrid98: 1380}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
   const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),

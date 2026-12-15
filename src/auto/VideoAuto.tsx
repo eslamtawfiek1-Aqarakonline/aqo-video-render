@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, SLOT} from './timelineAuto';
 import {LANDMARKS, META} from './mapAuto';
 import {PHONES} from '../props';
 import {SunDiagram} from '../Hybrid';
@@ -56,6 +56,28 @@ const Outro:React.FC=()=>{const f=useCurrentFrame();if(f<T.outro)return null;con
     <div style={{position:'absolute',top:1650,width:'100%',display:'flex',justifyContent:'center',gap:18,flexWrap:'wrap',opacity:chips}}>{[`قطعة ${META.plot}`,`${NUM(META.area)} م²`,DIST].filter(Boolean).map(t=><div key={t} style={{padding:'8px 26px',border:`3px solid ${gold}`,borderRadius:16,fontWeight:900,fontSize:38,color:'#fff'}}>{t}</div>)}</div>
   </AbsoluteFill>;};
 const lerpN=(a:number,b:number,t:number)=>a+(b-a)*t;
+const kmNum=(l:any,t:number)=>l.m>=1000?`${(l.m*t/1000).toFixed(1)} كم`:`${Math.round(l.m*t/10)*10} م`;
+// motion-graphics card for the service the camera has just reached: icon + name + distance counting up
+const SvcCard:React.FC<{i:number;l:any}>=({i,l})=>{const f=useCurrentFrame();const ph=svcPhase(f,i);
+  if(ph<SLOT.go[1]-0.08||ph>1)return null;
+  const inn=clamp(ph,SLOT.go[1]-0.08,SLOT.go[1]+0.04,Easing.out(Easing.back(1.5)));const out=clamp(ph,0.9,1);const cnt=clamp(ph,SLOT.go[1]-0.04,SLOT.go[1]+0.14,Easing.out(Easing.cubic));
+  return <div style={{position:'absolute',bottom:250,width:'100%',display:'flex',justifyContent:'center',opacity:Math.min(1,inn)*(1-out),transform:`translateY(${(1-inn)*80+out*-40}px) scale(${0.85+0.15*Math.min(1,inn)})`}}>
+    <div style={{direction:'rtl',display:'flex',alignItems:'center',gap:30,padding:'22px 46px',borderRadius:34,background:'linear-gradient(135deg, rgba(10,18,36,0.92), rgba(23,50,84,0.92))',border:`4px solid ${gold}`,boxShadow:`0 0 40px rgba(255,200,61,0.35), 0 16px 50px rgba(0,0,0,0.5)`,fontFamily:'Cairo'}}>
+      <div style={{fontSize:96,lineHeight:1,fontFamily:'"Noto Color Emoji"',transform:`rotate(${(1-Math.min(1,inn))*-25}deg)`}}>{l.icon}</div>
+      <div style={{display:'flex',flexDirection:'column'}}>
+        <div style={{fontWeight:900,fontSize:l.name.length>14?54:66,color:'#fff',lineHeight:1.15}}>{l.name}</div>
+        <div style={{display:'flex',gap:14,alignItems:'baseline'}}><span style={{fontWeight:700,fontSize:38,color:'#cfd8ea'}}>من القطعة</span><span style={{fontWeight:900,fontSize:60,color:gold}}>{kmNum(l,cnt)}</span></div>
+      </div></div></div>;};
+// final wide shot: every service with its distance, one row after the other
+const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.outro+10)return null;
+  const o=1-clamp(f,T.outro-12,T.outro+8);
+  return <div style={{position:'absolute',top:150,width:'100%',direction:'rtl',fontFamily:'Cairo',opacity:o}}>
+    <div style={{textAlign:'center',fontWeight:900,fontSize:76,color:'#fff',textShadow:'0 6px 30px rgba(0,0,0,0.6)',opacity:clamp(f,T.overview,T.overview+15)}}>كل اللي محتاجه… جنبك</div>
+    <div style={{position:'absolute',top:1060,left:0,right:0,margin:'0 90px',display:'flex',flexDirection:'column',gap:14}}>{LANDMARKS.map((l:any,k:number)=>{const t=clamp(f,T.overview+18+k*9,T.overview+34+k*9,Easing.out(Easing.back(1.6)));
+      return <div key={k} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 34px',borderRadius:24,background:'rgba(8,14,28,0.8)',border:`3px solid ${k===0?gold:'rgba(255,200,61,0.55)'}`,opacity:Math.min(1,t),transform:`translateX(${(1-t)*(k%2?-160:160)}px)`}}>
+        <span style={{display:'flex',alignItems:'center',gap:18}}><span style={{fontFamily:'"Noto Color Emoji"',fontSize:52}}>{l.icon}</span><span style={{fontWeight:900,fontSize:l.name.length>16?40:48,color:'#fff'}}>{l.name}</span></span>
+        <span style={{fontWeight:900,fontSize:52,color:gold,direction:'rtl'}}>{l.km}</span></div>;})}</div>
+  </div>;};
 const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=at&&f<at+10?1-(f-at)/10:0;return o?<AbsoluteFill style={{background:'#fff',opacity:o*0.55}}/>:null;};
 
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
@@ -78,13 +100,15 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {META.corner&&<Chip a={T.orbit+54} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
     {LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}
-    <Title a={T.routes+10} b={T.outro} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={1560}/>
+    <Title a={T.routes+10} b={T.routes+T.routeEach*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
+    {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
+    <Overview/>
     <Flash at={T.numbers+18}/>
     <Compass/>
     <Outro/>
     {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={`قطعة ${META.plot}`}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
-    {!muted&&<Audio src={staticFile('score.mp3')}/>}
+    {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)}/>}
   </AbsoluteFill>;
 };

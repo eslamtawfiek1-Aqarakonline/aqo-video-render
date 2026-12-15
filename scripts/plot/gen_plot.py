@@ -12,6 +12,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('plot'); ap.add_argument('--pin', default=''); ap.add_argument('--district', default=''); ap.add_argument('--mujawara', default='')
 ap.add_argument('--city', default=os.environ.get('CITY_DIR', 'city')); ap.add_argument('--out', default='.')
 ap.add_argument('--tex', type=int, default=4096); ap.add_argument('--choice', type=int, default=0)
+ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
 def load(k):
@@ -108,7 +109,44 @@ def cut(arr, r):
         if any(abs(x) < r and abs(y) < r for x, y in P): out.append(P)
     return out
 L = {k: cut(v, R) for k, v in lines.items()}
-oroads = [(r['w'], [(round(a - LX, 1), round(b - LY, 1)) for a, b in dq(r['p'])]) for r in load('oroads')]
+# Overture (OSM) roads/buildings/greens come from GPS imagery and sit 10-30 m off the engineering map.
+# Find the local shift that puts road centrelines in the open space between the map's parcel/curb lines.
+def overture_shift():
+    try:
+        import numpy as np
+        from scipy.ndimage import distance_transform_edt
+    except Exception:
+        return 0.0, 0.0
+    H = 700; im = Image.new('L', (2 * H, 2 * H), 0); dr = ImageDraw.Draw(im)
+    for k in ('parcel', 'road'):
+        for a in lines[k]:
+            x0 = a[0] / 10 - LX; y0 = a[1] / 10 - LY
+            if abs(x0) > H + 900 or abs(y0) > H + 900: continue
+            P = dq(a)
+            if any(abs(x - LX) < H + 50 and abs(y - LY) < H + 50 for x, y in P[::max(1, len(P) // 6)] + [P[-1]]):
+                dr.line([(x - LX + H, H - (y - LY)) for x, y in P], fill=255, width=1)
+    dt = distance_transform_edt(np.array(im) == 0)
+    pts = []
+    for r in RAW_ROADS:
+        P = dq(r['p'])
+        for i in range(len(P) - 1):
+            a, b = P[i], P[i + 1]; m = int(math.hypot(b[0] - a[0], b[1] - a[1]) // 3) + 1
+            for k in range(m):
+                x = a[0] + (b[0] - a[0]) * k / m - LX; y = a[1] + (b[1] - a[1]) * k / m - LY
+                if abs(x) < H - 60 and abs(y) < H - 60: pts.append((x, y, r['w'] / 2))
+    if len(pts) < 300: return 0.0, 0.0
+    pts = np.array(pts); best = (-1, 0, 0)
+    base = np.minimum(dt[(H - pts[:, 1]).astype(int), (pts[:, 0] + H).astype(int)], pts[:, 2]).mean()
+    for dx in range(-40, 41):
+        cc = (pts[:, 0] + dx + H).astype(int)
+        for dy in range(-40, 41):
+            v = np.minimum(dt[(H - pts[:, 1] - dy).astype(int), cc], pts[:, 2]).mean()
+            if v > best[0]: best = (v, dx, dy)
+    # only trust a clear improvement
+    return (float(best[1]), float(best[2])) if best[0] > base * 1.1 else (0.0, 0.0)
+RAW_ROADS = load('oroads')
+SDX, SDY = overture_shift()
+oroads = [(r['w'], [(round(a - LX + SDX, 1), round(b - LY + SDY, 1)) for a, b in dq(r['p'])]) for r in RAW_ROADS]
 oroads = [(w, P) for w, P in oroads if any(abs(x) < R + 200 and abs(y) < R + 200 for x, y in P)]
 roads_near = [P for P in L['road'] if near(P, cx, cy, 200)] + [P for w, P in oroads if near(P, cx, cy, 400)]
 
@@ -149,32 +187,83 @@ if DI >= 0:
         if d['i'] == DI: dpoly = [loc(x, y) for x, y in dq(d['p'])]
 
 # ---------- services ----------
-svc = load('services'); pick = []; seen = set()
+# Sources: DXF labels + Overture (city pack), plus city/services_extra.json = services typed in by hand from the
+# official neighbourhood maps (many neighbourhoods have no service labels in the DXF), plus --landmarks from the request.
+svc = load('services')
+if os.path.exists(f'{C}/services_extra.json'): svc += json.load(open(f'{C}/services_extra.json', encoding='utf-8'))
 AR_NAMES = {'Al Ryada University': 'جامعة الريادة', 'Sadat City University': 'جامعة مدينة السادات', 'University of Sadat City': 'جامعة مدينة السادات'}
-CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'مركز طبي', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
-GEN = {'خدمات', 'حضانة', 'مسجد', 'حديقة', 'منطقة خدمات', 'خدمات مستقبلية', 'بنك', 'مول', 'مركز'}
-for s in sorted(svc, key=lambda s: math.hypot(s['x'] - LX - cx, s['y'] - LY - cy)):
-    x, y = s['x'] - LX, s['y'] - LY; d = math.hypot(x - cx, y - cy)
-    if d > 2500 or d < 60 or s['k'] in seen: continue
-    if any(math.hypot(x - q['x'], y - q['y']) < 150 for q in pick): continue
-    seen.add(s['k'])
+CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'وحدة صحية', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
+PRIO = ['mosque', 'school', 'nursery', 'health', 'market', 'green', 'club', 'uni', 'police', 'services']
+MAX_SVC = 5
+def fmt_d(d): return f'{round(d / 10) * 10} م' if d < 1000 else f'{d / 1000:.1f} كم'
+def as_pick(s, x, y, d, mine=False):
     nm = s['name']
-    if not re.search(r'[\u0600-\u06FF]', nm): nm = AR_NAMES.get(nm, CAT_AR.get(s['k'], nm))
-    km = f'{round(d / 10) * 10} م' if d < 1000 else f'{d / 1000:.1f} كم'
-    pick.append({'key': s['k'], 'name': nm, 'icon': s['i'], 'km': km, 'm': round(d), 'x': round(x, 1), 'y': round(y, 1), 'src': s['src']})
-    if len(pick) >= 4: break
+    if not re.search(r'[؀-ۿ]', nm): nm = AR_NAMES.get(nm, CAT_AR.get(s['k'], nm))
+    return {'key': s['k'], 'name': nm, 'icon': s['i'], 'km': fmt_d(d), 'm': round(d), 'x': round(x, 1), 'y': round(y, 1), 'src': s['src'], 'mine': mine}
+near_by_cat = {}
+for s in svc:
+    x, y = s['x'] - LX, s['y'] - LY; d = math.hypot(x - cx, y - cy)
+    if d > 1500 or d < 25: continue
+    if s['k'] not in near_by_cat or d < near_by_cat[s['k']][0]: near_by_cat[s['k']] = (d, s, x, y)
+# nearest one of each kind, in the order people ask about (mosque, school, nursery, health, shops, ...)
+pick = [as_pick(s, x, y, d) for k in PRIO if k in near_by_cat for d, s, x, y in [near_by_cat[k]]][:MAX_SVC]
 pick.sort(key=lambda p: p['m'])
+# places the person asked for (e.g. the university) always come last, whatever the distance
+def resolve_place(t):
+    t = t.strip()
+    if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
+        try:
+            import urllib.request
+            t = urllib.request.urlopen(urllib.request.Request(t, method='HEAD'), timeout=15).geturl()
+        except Exception as ex:
+            t = getattr(ex, 'url', '') or t
+    m = re.findall(r'(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})', t)
+    if m:
+        lat, lng = map(float, m[0] if '@' in t else m[-1])
+    else:
+        pc = re.search(r'([23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})', t.replace('%2B', '+'))
+        if not pc: return None
+        lat, lng = plus_code(pc.group(1))
+    from pyproj import Transformer
+    X, Y = Transformer.from_crs(4326, 22992, always_xy=True).transform(lng, lat)
+    return X - OX - LX, Y - OY - LY
+def plus_code(code):
+    AL = '23456789CFGHJMPQRVWX'; head, tail = code.split('+')
+    if len(head) < 8:  # short code (e.g. CG5P+856): take the missing leading pairs from the plot's own position
+        from pyproj import Transformer
+        rlng, rlat = Transformer.from_crs(22992, 4326, always_xy=True).transform(LX + OX, LY + OY)
+        pre = AL[int((rlat + 90) // 20)] + AL[int((rlng + 180) // 20)] + AL[int((rlat + 90) % 20)] + AL[int((rlng + 180) % 20)]
+        head = pre[: 8 - len(head)] + head
+    code = head + tail; lat, lng = -90.0, -180.0
+    for i, res in enumerate((20, 1, 0.05, 0.0025, 0.000125)):
+        if 2 * i + 1 >= len(code): break
+        lat += AL.index(code[2 * i]) * res; lng += AL.index(code[2 * i + 1]) * res
+    lat += 0.000125 / 2; lng += 0.000125 / 2
+    if len(code) > 10:
+        g = AL.index(code[10]); lat += (g // 4) * 0.000025 - 0.000125 / 2 + 0.0000125; lng += (g % 4) * 0.00003125 - 0.000125 / 2 + 0.0000156
+    return lat, lng
+for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
+    nm, where = part.split('|', 1)
+    xy = resolve_place(where)
+    if not xy: print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
+    x, y = xy; d = math.hypot(x - cx, y - cy)
+    if d > 9000: continue
+    k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
+    nm = nm.strip()
+    if len(nm) > 26: nm = CAT_AR.get(k, nm[:26]) if k != 'uni' else ('جامعة مدينة السادات' if 'السادات' in nm else 'الجامعة')
+    pick = [p for p in pick if not (p['key'] == k and k == 'uni')]
+    pick.append(as_pick({'k': k, 'i': {'uni': '🎓', 'mosque': '🕌', 'school': '🏫', 'health': '🏥'}.get(k, '📍'), 'name': nm, 'src': 'request'}, x, y, d, True))
 
 # ---------- buildings / trees ----------
 random.seed(n * 7919 + int(LX))
 def H(s): return (hash(str(s)) & 0xffffffff) / 2 ** 32
 bl = []
 for b in load('obld'):
-    P = [(round(a - LX, 1), round(c - LY, 1)) for a, c in dq(b['p'])]
+    P = [(round(a - LX + SDX, 1), round(c - LY + SDY, 1)) for a, c in dq(b['p'])]
     bx = sum(p[0] for p in P) / len(P); by = sum(p[1] for p in P) / len(P); d = math.hypot(bx, by)
     if d > 2400 or math.hypot(bx - cx, by - cy) < 30: continue
     bl.append({'p': [list(p) for p in P], 'h': b['h'], 'c': b['c'], 'rt': round(40 + 60 * d / 2400)})
-greens = [P for P in L['green'] if len(P) > 2] + [[(round(a - LX, 1), round(c - LY, 1)) for a, c in dq(g)] for g in load('ogreen')]
+greens = [P for P in L['green'] if len(P) > 2] + [[(round(a - LX + SDX, 1), round(c - LY + SDY, 1)) for a, c in dq(g)] for g in load('ogreen')]
 greens = [P for P in greens if any(abs(x) < R and abs(y) < R for x, y in P) and area(P) > 200]
 trees = []
 for g in greens:
@@ -200,30 +289,34 @@ trees = trees[:14000]
 
 # ---------- textures ----------
 os.makedirs(f'{A.out}/public/auto', exist_ok=True); os.makedirs(f'{A.out}/src/auto', exist_ok=True)
+blocks = [[loc(x, y) for x, y in dq(p[6])] for p in plots if abs(p[1] - LX) < R + 100 and abs(p[2] - LY) < R + 100 and p[3] < 40000]
 def draw(half, ox, oy, N, out, night):
     SS = 2; M = N * SS; s = M / (2 * half)
-    im = Image.new('RGB', (M, M), (8, 12, 24) if night else (214, 198, 163)); dr = ImageDraw.Draw(im, 'RGBA')
+    # day ground: light urban stone/concrete (not desert sand, not green)
+    im = Image.new('RGB', (M, M), (8, 12, 24) if night else (190, 187, 180)); dr = ImageDraw.Draw(im, 'RGBA')
     f = lambda x, y: ((x - ox + half) * s, (half - (y - oy)) * s)
     vis = lambda P: any(abs(x - ox) < half + 50 and abs(y - oy) < half + 50 for x, y in P)
     if not night:
         rr = random.Random(5)
         for i in range(5000):
             x = rr.uniform(ox - half, ox + half); y = rr.uniform(oy - half, oy + half); r = rr.uniform(4, 40) * s
-            v = rr.randint(-14, 10); X, Y = f(x, y); dr.ellipse([X - r, Y - r, X + r, Y + r], fill=(214 + v, 196 + v, 160 + v, 60))
+            v = rr.randint(-10, 8); X, Y = f(x, y); dr.ellipse([X - r, Y - r, X + r, Y + r], fill=(190 + v, 187 + v, 181 + v, 50))
+        for P in blocks:  # every plot of the map as a paved block, a bit lighter than the ground
+            if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], fill=(212, 207, 197, 255))
     for P in L['parcel']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(70, 120, 200, 150) if night else (170, 150, 115, 150), width=max(1, int(0.5 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=(70, 120, 200, 150) if night else (160, 154, 142, 170), width=max(1, int(0.5 * s)))
     for P in greens:
-        if vis(P): dr.polygon([f(*q) for q in P], fill=(30, 90, 60, 200) if night else (110, 155, 78, 220))
+        if vis(P): dr.polygon([f(*q) for q in P], fill=(30, 90, 60, 200) if night else (124, 160, 96, 220))
     for P in L['road']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(120, 190, 255, 200) if night else (150, 145, 135, 220), width=max(1, int(0.8 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=(120, 190, 255, 200) if night else (236, 233, 226, 255), width=max(2, int(1.6 * s)))
     for w, P in sorted(oroads, key=lambda t: t[0]):
-        if vis(P): dr.line([f(*q) for q in P], fill=(30, 40, 60, 255) if night else (200, 196, 188, 255), width=int((w + 4) * s), joint='curve')
+        if vis(P): dr.line([f(*q) for q in P], fill=(30, 40, 60, 255) if night else (226, 223, 216, 255), width=int((w + 4) * s), joint='curve')
     for w, P in oroads:
-        if vis(P): dr.line([f(*q) for q in P], fill=(14, 20, 34, 255) if night else (84, 86, 92, 255), width=int(w * s), joint='curve')
+        if vis(P): dr.line([f(*q) for q in P], fill=(14, 20, 34, 255) if night else (78, 81, 88, 255), width=int(w * s), joint='curve')
     for P in L['bld']:
         if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], outline=(255, 200, 120, 200) if night else (150, 130, 100, 160))
     for b in bl:
-        if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (120, 105, 80, 110))
+        if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
 for night, nm in ((0, 'day'), (1, 'night')):
@@ -232,7 +325,7 @@ for night, nm in ((0, 'day'), (1, 'night')):
 
 meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'district': A.district.strip().replace('حي ', '') or None, 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
-        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'mujawara': A.mujawara or None}
+        'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'mujawara': A.mujawara or None}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))

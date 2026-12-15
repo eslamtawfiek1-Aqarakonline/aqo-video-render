@@ -1,41 +1,75 @@
 import {Easing, interpolate} from 'remotion';
 import {PLOT, LANDMARKS, FACE, FACE_ANG} from './mapAuto';
-export const T = {rawda:150, plotIn:300, boxUp:330, numbers:470, orbit:640, junction:840, routes:990, routeEach:60, outro:1290, end:1500};
+// 60 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
+const N = Math.max(1, LANDMARKS.length);
+const ROUTES = 770, OVERVIEW = 1440;
+export const T = {rawda:120, plotIn:240, boxUp:270, numbers:380, orbit:520, junction:700, routes:ROUTES, routeEach:Math.floor((OVERVIEW-ROUTES)/N), overview:OVERVIEW, outro:1590, end:1800};
 export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
 type V=[number,number,number];
 const P:V=[PLOT.cx,0,PLOT.cz];
-function routeView(i:number):{pos:V;tgt:V}{const l=LANDMARKS[i];const dx=l.x-P[0],dz=l.z-P[2];const d0=Math.hypot(dx,dz);const d=Math.max(d0,480);
-  const ux=dx/d0,uz=dz/d0; const sx=-uz, sz=ux;
-  return {pos:[P[0]-ux*d*0.45+sx*d*0.06, d*1.05, P[2]-uz*d*0.45+sz*d*0.06], tgt:[P[0]+ux*d0*0.55,0,P[2]+uz*d0*0.55]};}
-const push=(v:{pos:V;tgt:V},k:number):{pos:V;tgt:V}=>({pos:[v.pos[0]+(v.tgt[0]-v.pos[0])*k,v.pos[1]*(1-k),v.pos[2]+(v.tgt[2]-v.pos[2])*k],tgt:v.tgt});
-const orbit=(a:number,r=95,h=48):{pos:V;tgt:V}=>({pos:[P[0]+Math.cos(a)*r,h,P[2]+Math.sin(a)*r],tgt:[P[0],6,P[2]]});
-const A0=FACE_ANG; // facade direction
+const ease=(t:number)=>{t=Math.min(1,Math.max(0,t));return t*t*t*(t*(t*6-15)+10);}; // smootherstep: no jerk at the ends
+const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
+const lerpV=(a:V,b:V,t:number):V=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
+
+// One fixed viewing direction for the whole services part (no spinning left/right):
+// look from the plot toward the middle of the nearby services.
+const near=LANDMARKS.filter((l:any)=>l.m<1500);
+const pool=near.length?near:LANDMARKS;
+let hx=0,hz=-1;
+if(pool.length){const mx=pool.reduce((s:number,l:any)=>s+l.x,0)/pool.length-P[0],mz=pool.reduce((s:number,l:any)=>s+l.z,0)/pool.length-P[2];const d=Math.hypot(mx,mz);if(d>20){hx=mx/d;hz=mz/d;}}
+export const HEAD:[number,number]=[hx,hz];
+const DM=Math.max(250,...pool.map((l:any)=>l.m||0)); // how far the nearby services spread
+// camera "frame" around a ground point: behind it (against HEAD) and up, always the same angle
+const frame=(c:V,back:number,h:number)=>({pos:[c[0]-hx*back,h,c[2]-hz*back] as V,tgt:[c[0],0,c[2]] as V});
+const BASE_BACK=DM*0.95, BASE_H=DM*1.35;
+const sizeFor=(d:number)=>({back:Math.max(BASE_BACK,d*0.75),h:Math.max(BASE_H,d*1.05)});
+const SVC=(i:number):V=>[LANDMARKS[i].x,0,LANDMARKS[i].z];
 const se=(d:number,h:number):V=>[P[0]+FACE[0]*d,h,P[2]+FACE[1]*d];
 const SD:[number,number]=[-FACE[1],FACE[0]];
-export const KEYS:{f:number;pos:V;tgt:V}[]=[
-  {f:0,pos:[P[0]-450,3900,P[2]+330],tgt:[P[0]-450,0,P[2]+250]},
-  {f:70,pos:[P[0]-300,3000,P[2]+600],tgt:[P[0]-350,0,P[2]+100]},
-  {f:150,pos:[P[0]+650,950,P[2]+950],tgt:[P[0]-420,0,P[2]-520]},
-  {f:300,pos:[P[0]+230,210,P[2]+260],tgt:P},
-  {f:420,pos:[P[0]+95,70,P[2]+120],tgt:[P[0],5,P[2]]},
-  {f:470,...{pos:se(88,30),tgt:[P[0],7,P[2]]}},
-  {f:620,pos:[P[0]+FACE[0]*72+SD[0]*20,26,P[2]+FACE[1]*72+SD[1]*20],tgt:[P[0],7,P[2]]},
-  {f:700,...orbit(A0+0.45,95,46)},
-  {f:780,...orbit(A0-0.55,110,62)},
-  {f:840,...orbit(A0-1.3,190,120)},
-  {f:900,...orbit(A0-2.1,320,230)},
-  {f:975,...orbit(A0-2.9,430,330)},
-  ...LANDMARKS.flatMap((_,i)=>{const s0=T.routes+30+i*T.routeEach;return [{f:s0+8,...routeView(i)},{f:s0+58,...push(routeView(i),0.07)}];}),
-  {f:1300,pos:[P[0]-200,4200,P[2]+900],tgt:[P[0]-500,0,P[2]+0]},
-  {f:1500,pos:[P[0]-200,4600,P[2]+900],tgt:[P[0]-500,0,P[2]+0]},
+const orbit=(a:number,r:number,h:number)=>({pos:[P[0]+Math.cos(a)*r,h,P[2]+Math.sin(a)*r] as V,tgt:[P[0],6,P[2]] as V});
+
+// Opening keys: slow, steady descent toward the plot, then a short gentle arc around it.
+const start=frame(P,BASE_BACK,BASE_H);
+const KEYS:{f:number;pos:V;tgt:V}[]=[
+  {f:0,pos:[P[0]-hx*900,3300,P[2]-hz*900],tgt:[P[0]+hx*250,0,P[2]+hz*250]},
+  {f:T.rawda,pos:[P[0]-hx*750,1700,P[2]-hz*750],tgt:[P[0]+hx*120,0,P[2]+hz*120]},
+  {f:T.plotIn,pos:[P[0]-hx*300,380,P[2]-hz*300],tgt:P},
+  {f:T.numbers,pos:[P[0]-hx*120+FACE[0]*40,110,P[2]-hz*120+FACE[1]*40],tgt:[P[0],5,P[2]]},
+  {f:T.numbers+60,pos:se(95,38),tgt:[P[0],7,P[2]]},
+  {f:T.orbit,pos:[P[0]+FACE[0]*78+SD[0]*18,30,P[2]+FACE[1]*78+SD[1]*18],tgt:[P[0],7,P[2]]},
+  {f:T.orbit+90,...orbit(FACE_ANG+0.45,95,48)},
+  {f:T.junction,...orbit(FACE_ANG+0.85,130,80)},
+  {f:T.routes,...start},
 ];
-function cr(p0:number,p1:number,p2:number,p3:number,t:number){const t2=t*t,t3=t2*t;return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);}
-export function camAt(f:number){
-  const k=KEYS;let i=0;while(i<k.length-2&&f>=k[i+1].f)i++;
-  const a=k[Math.max(0,i-1)],b=k[i],c=k[i+1],d=k[Math.min(k.length-1,i+2)];
-  let t=Math.min(1,Math.max(0,(f-b.f)/(c.f-b.f)));
-  t=t*t*(3-2*t)*0.5+t*0.5;
-  const pos=[0,1,2].map(j=>cr(a.pos[j],b.pos[j],c.pos[j],d.pos[j],t)) as V;
-  const tgt=[0,1,2].map(j=>cr(a.tgt[j],b.tgt[j],c.tgt[j],d.tgt[j],t)) as V;
-  return {pos,tgt};
+function keyCam(f:number){
+  let i=0;while(i<KEYS.length-2&&f>=KEYS[i+1].f)i++;
+  const a=KEYS[i],b=KEYS[i+1];const t=ease((f-a.f)/(b.f-a.f));
+  return {pos:lerpV(a.pos,b.pos,t),tgt:lerpV(a.tgt,b.tgt,t)};
+}
+// inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
+export const SLOT={go:[0.1,0.5],hold:0.72};
+export function svcPhase(f:number,i:number){const s=T.routes+i*T.routeEach;return (f-s)/T.routeEach;}
+export const lineProgress=(f:number,i:number)=>ease((svcPhase(f,i)-SLOT.go[0])/(SLOT.go[1]-SLOT.go[0]));
+export function camAt(f:number):{pos:V;tgt:V}{
+  if(f<T.routes) return keyCam(f);
+  if(f<T.overview){
+    const i=Math.min(LANDMARKS.length-1,Math.floor((f-T.routes)/T.routeEach));
+    if(i<0) return start;
+    const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
+    const tgo=lineProgress(f,i);
+    const tback=ease((u-SLOT.hold)/(1-SLOT.hold));
+    const c=lerpV(lerpV(P,S,tgo),P,tback);
+    const k=Math.max(0,Math.min(1,tgo-tback));
+    const back=lerp(BASE_BACK,sz.back,k), h=lerp(BASE_H,sz.h,k);
+    return frame(c,back,h);
+  }
+  // final wide shot: rise slowly over the plot and every service, same direction
+  const all=[P,...pool.map((l:any)=>[l.x,0,l.z] as V)];
+  const cx=all.reduce((s,p)=>s+p[0],0)/all.length, cz=all.reduce((s,p)=>s+p[2],0)/all.length;
+  const ext=Math.max(DM,...all.map(p=>Math.hypot(p[0]-cx,p[2]-cz)));
+  const wide=frame([cx-hx*ext*0.35,0,cz-hz*ext*0.35],ext*1.3,ext*2.4);
+  const wider=frame([cx-hx*ext*0.35,0,cz-hz*ext*0.35],ext*1.45,ext*2.7);
+  if(f<T.outro){const t=ease((f-T.overview)/(T.outro-T.overview-30));return {pos:lerpV(start.pos,wide.pos,t),tgt:lerpV(start.tgt,wide.tgt,t)};}
+  const t=Math.min(1,(f-T.outro)/(T.end-T.outro));
+  return {pos:lerpV(wide.pos,wider.pos,t),tgt:lerpV(wide.tgt,wider.tgt,t)};
 }
