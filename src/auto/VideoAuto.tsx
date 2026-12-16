@@ -9,7 +9,9 @@ import {PHONES} from '../props';
 import {SunDiagram} from '../Hybrid';
 const B=((META.bearing??135)+360)%360;
 const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<135?'شمس الصبح على واجهتك':B<225?'شمس الشتا الدافية على واجهتك':'شمس العصر على واجهتك';
-const DIST:string=META.district?`حي ${META.district}`:'';
+// the person can hide the plot number and/or the area name in the video (the map still uses them)
+const SHOW_PLOT=META.show_plot!==false, SHOW_AREA=META.show_area!==false;
+const DIST:string=SHOW_AREA&&META.district?(/^(حي|منطقة|مجاورة)/.test(META.district)?META.district:`حي ${META.district}`):'';
 const NUM=(x:number)=>x>=1000?x.toLocaleString('en-US'):String(x);
 
 const gold='#ffc83d';
@@ -54,7 +56,7 @@ const Outro:React.FC=()=>{const f=useCurrentFrame();if(f<T.outro)return null;con
       <Img src={staticFile('islam_logo.png')} style={{height:500,filter:'drop-shadow(0 0 40px rgba(197,166,74,0.35))'}}/></div>
     <div style={{position:'absolute',top:1350,width:'100%',display:'flex',flexDirection:'column',alignItems:'center',gap:18,opacity:Math.min(1,ph),transform:`translateY(${(1-ph)*60}px)`}}>
       {PHONES.map((n,k)=><div key={n} style={{direction:'ltr',padding:'10px 50px',border:`4px solid ${gold}`,borderRadius:30,fontWeight:900,fontSize:62,color:'#fff',background:'rgba(255,200,61,0.10)',letterSpacing:3,opacity:clamp(f,O+125+k*8,O+138+k*8)}}>📞 {n}</div>)}</div>
-    <div style={{position:'absolute',top:1650,width:'100%',display:'flex',justifyContent:'center',gap:18,flexWrap:'wrap',opacity:chips}}>{[`قطعة ${META.plot}`,`${NUM(META.area)} م²`,DIST].filter(Boolean).map(t=><div key={t} style={{padding:'8px 26px',border:`3px solid ${gold}`,borderRadius:16,fontWeight:900,fontSize:38,color:'#fff'}}>{t}</div>)}</div>
+    <div style={{position:'absolute',top:1650,width:'100%',display:'flex',justifyContent:'center',gap:18,flexWrap:'wrap',opacity:chips}}>{[SHOW_PLOT?`قطعة ${META.plot}`:'',`${NUM(META.area)} م²`,DIST].filter(Boolean).map(t=><div key={t} style={{padding:'8px 26px',border:`3px solid ${gold}`,borderRadius:16,fontWeight:900,fontSize:38,color:'#fff'}}>{t}</div>)}</div>
   </AbsoluteFill>;};
 const lerpN=(a:number,b:number,t:number)=>a+(b-a)*t;
 const kmNum=(l:any,t:number)=>l.m>=1000?`${(l.m*t/1000).toFixed(1)} كم`:`${Math.round(l.m*t/10)*10} م`;
@@ -95,7 +97,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
     {INTRO!=='globe'&&<Title a={12} b={135} text="مدينة السادات" sub={INTRO==='night'?'المدينة بتنور… لحد موقعك':'من الخريطة الهندسية للمدينة… إلى موقعك'}/>}
     <Title a={160} b={290} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
-    <Title a={T.boxUp+10} b={T.numbers-5} text={`قطعة رقم ${META.plot}`} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
+    <Title a={T.boxUp+10} b={T.numbers-5} text={SHOW_PLOT?`قطعة رقم ${META.plot}`:'موقع القطعة'} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
     <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
     {META.front>0&&META.depth>0&&<Chip a={T.numbers+60} b={T.orbit} i={1} label="الأبعاد" value={`${Math.round(META.front)} × ${Math.round(META.depth)} م`}/>}
     <Title a={T.orbit} b={T.junction} text="الموقع والواجهة" sub={FACE_SUB} size={88}/>
@@ -111,7 +113,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <Compass/>
     <Outro/>
     {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
-    {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={`قطعة ${META.plot}`}/></Sequence></div>}
+    {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)}/>}
     {INTRO==='globe'&&f<160&&<GlobeIntro/>}

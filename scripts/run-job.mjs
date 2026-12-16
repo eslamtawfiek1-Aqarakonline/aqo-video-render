@@ -6,7 +6,7 @@ const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.en
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
@@ -43,6 +43,8 @@ try {
     if (job.mujawara) args.push('--mujawara', String(job.mujawara));
     if (job.choice) args.push('--choice', String(job.choice));
     if (job.landmarks) args.push('--landmarks', String(job.landmarks));
+    if (job.show_plot) args.push('--show-plot', String(job.show_plot));
+    if (job.show_area) args.push('--show-area', String(job.show_area));
     // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
     const photos = [];
     for (const [i, part] of String(job.landmark_photos || '').split(';').filter((x) => x.includes('|')).entries()) {

@@ -152,7 +152,7 @@ export const SceneAuto:React.FC=()=>{
   const sunTgt=useMemo(()=>new THREE.Object3D(),[]);
   const glow=useMemo(()=>radialTexture('rgba(255,200,80,1)','rgba(255,140,0,0)'),[]);
   const dot=useMemo(()=>radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)'),[]);
-  const pin=useMemo(()=>pinTexture(String(META.plot)),[]);
+  const pin=useMemo(()=>pinTexture(META.show_plot===false?'':String(META.plot)),[]);
   const lmLabels=useMemo(()=>LANDMARKS.map(l=>labelTexture({title:l.name,sub:l.km,icon:l.icon})),[]);
   const d20=useMemo(()=>labelTexture({title:`${Math.round(META.front)} م`,accent:'#ffffff'}),[]);
   const d35=useMemo(()=>labelTexture({title:`${Math.round(META.depth)} م`,accent:'#ffffff'}),[]);

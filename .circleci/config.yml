@@ -13,6 +13,8 @@ parameters:
   landmarks: {type: string, default: ""}
   landmark_photos: {type: string, default: ""}
   intro: {type: string, default: ""}
+  show_plot: {type: string, default: ""}
+  show_area: {type: string, default: ""}
 jobs:
   render:
     # full Linux VM: dedicated 4 vCPU / 15 GB and a real /dev/shm (the Docker class crashed Chrome at 8 GB)
@@ -34,6 +36,7 @@ jobs:
             export JOB_PIN="<< pipeline.parameters.pin >>" JOB_DISTRICT="<< pipeline.parameters.district >>" JOB_MUJAWARA="<< pipeline.parameters.mujawara >>"
             export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>" JOB_LANDMARKS="<< pipeline.parameters.landmarks >>"
             export JOB_LANDMARK_PHOTOS="<< pipeline.parameters.landmark_photos >>" JOB_INTRO="<< pipeline.parameters.intro >>"
+            export JOB_SHOW_PLOT="<< pipeline.parameters.show_plot >>" JOB_SHOW_AREA="<< pipeline.parameters.show_area >>"
             free -g; nproc
             /usr/bin/python3 -c 'import PIL, pyproj, numpy, scipy' 2>/dev/null || sudo /usr/bin/python3 -m pip install -q --break-system-packages pillow pyproj numpy scipy
             /usr/bin/python3 -c 'import PIL, pyproj; print("python deps ok", PIL.__version__)'
