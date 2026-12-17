@@ -19,6 +19,8 @@ ap.add_argument('--size', default='', help='plot area typed in the form (m²). U
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
 ap.add_argument('--edits', default='', help="the person's edits for this plot (bot «تعديل N: ...»), plain text read by rules")
+ap.add_argument('--marks', default='', help='annotated images (the preview map with his drawing): "path;path"')
+ap.add_argument('--preview', default='', help='write the lettered preview map to this path (+ preview.json beside it) and skip the video textures')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
@@ -488,7 +490,11 @@ for x0, y0, _, _ in SV:
 # «قريب من منطقة خدمات» / an edit naming the empty area = the NEAREST empty block. His saved edits (--edits) are read here.
 EDN = ar_norm(A.edits)
 ED_ZONE = 'خدمات' in EDN and any(w in EDN for w in ('فارغ', 'فاضي', 'قدام', 'امام', 'كبير', 'مقابل', 'الجزء', 'منطقه', 'المساحه', 'قريب', 'جنب', 'بجوار'))
-ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN)
+# «2 شارع رئيسي» / «شارع 2 رئيسي» name a numbered street of the preview map (read below), not the facade street
+EDN_M = re.sub(r'(شارع\s*(رقم\s*)?)?[0-9٠-٩]{1,2}\s*[:=\-–]?\s*(هو|ده|يبقي)?\s*(ال)?(شارع\s*)?(ال)?رئيسي', ' ', EDN)
+# … and «الخط الأحمر شارع رئيسي» names a line drawn on his image (read below)
+EDN_M = re.sub(r'[^،,.\n؛]*(احمر|اصفر|ازرق|اخضر|برتقا|اورنج|لبني|سماوي|بنفسجي|موف|بمبي|وردي|حمرا|صفرا|زرقا|خضرا|دهبي)[^،,.\n؛]*', ' ', EDN_M)
+ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN_M)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN_M)
 EDITS_DONE = []
 # open land with no curb block at all (e.g. the wide empty band in front of 576 النرجس 7 that serves the whole
 # district): street space wider than any street (> 22 m from every block) grown back to its edges
@@ -529,24 +535,81 @@ def open_lands():
         b_ = (x0 + (ic[r0, c0] + 0.5) * RES, y0 + 2 * HW - (ir[r0, c0] + 0.5) * RES)
         deep = core & (dt > 40) if (core & (dt > 40)).any() else core
         rr, cc = np.nonzero(deep); j = int(np.argmin((rr - pr) ** 2 + (cc - pc) ** 2))
-        out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1]))}))
+        out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1])), 'mask': (x0, y0 + 2 * HW, RES, reg)}))
     return out
-OPEN = open_lands() if ED_ZONE else []  # open land counts only when the person said the plot is near a services zone
+OPEN_ALL = open_lands()
+OPEN = OPEN_ALL if ED_ZONE else []  # open land counts only when the person said the plot is near a services zone
 GAP = {}
 def gap_of(e):
     if e[3] is None: return e[5]['gap']
     k = id(e)
     if k not in GAP: GAP[k] = poly_gap(PLOT, e[3])
     return GAP[k]
+# ---------- the person's overrides: lettered blocks / numbered streets of the preview map, and his drawings ----------
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import overrides as OVM
+GREEN_POLYS = [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) for a, c in dq(g)] for g in load('ogreen')]
+CANDS = OVM.block_candidates(EMPTY, OPEN_ALL, GREEN_POLYS, PLOT, cx, cy, gap_of)
+STREETS = OVM.find_streets(cblocks, oroads, cx, cy)
+EPSG0 = (LX + OX, LY + OY)
+OV = {'zone': None, 'green': None, 'main': None, 'route': None}
+NOTZONE = []
+MARK_NOTES = []
+def named_in(P): return [s_ for s_ in svc if s_.get('src') != 'map-block' and pip(s_['x'] - LX, s_['y'] - LY, P)]
+for kind, c in OVM.parse_text(A.edits, CANDS, STREETS, EPSG0):
+    if kind == 'notzone':
+        NOTZONE.append(c)
+        if OV['zone'] is c: OV['zone'] = None
+        EDITS_DONE.append(f'{c["letter"]} مش منطقة خدمات')
+    elif kind in ('zone', 'green'):
+        OV[kind] = c; other = 'green' if kind == 'zone' else 'zone'
+        if OV[other] is c: OV[other] = None
+    elif kind == 'main': OV['main'] = {'line': c['line'], 'num': c['num']}
+for mp in [q.strip() for q in A.marks.split(';') if q.strip()]:
+    strokes, prob = OVM.read_marks(mp, cx, cy)
+    if prob: MARK_NOTES.append(prob)
+    for st in strokes:
+        mean = OVM.mark_meaning(st, A.edits); cname = OVM.COLORS.get(st['color'], '')
+        if mean in ('zone', 'green'):
+            # snap to the lettered block(s) his shading covers (real outlines and distances), else his drawing itself
+            inside = [c for c in CANDS if pip(c['pt'][0], c['pt'][1], st['pts'])]
+            if inside: c = max(inside, key=lambda c: c['a'])
+            else:
+                lp = OVM.label_point(st['pts']); c = {'kind': 'drawn', 'e': None, 'P': st['pts'], 'a': st['m2'], 'pt': lp, 'letter': 'رسمك'}
+            OV[mean] = c
+            EDITS_DONE.append(f'المظلل {cname} = ' + ('منطقة الخدمات' if mean == 'zone' else 'مسطح أخضر'))
+        elif mean == 'main':
+            pts = st['pts']; best = None
+            for r in STREETS:  # his line follows a numbered street -> that street's real line
+                ok = sum(1 for x, y in pts if OVM.line_dist(x, y, r['line']) < 22)
+                if ok >= 0.6 * len(pts) and (best is None or ok > best[0]): best = (ok, r)
+            OV['main'] = {'line': best[1]['line'], 'num': best[1]['num']} if best else {'line': pts, 'drawn': True}
+            EDITS_DONE.append(f'الخط {cname} = الشارع الرئيسي')
+        elif mean == 'route':
+            pts = st['pts']
+            if math.hypot(pts[-1][0] - cx, pts[-1][1] - cy) < math.hypot(pts[0][0] - cx, pts[0][1] - cy): pts = pts[::-1]
+            OV['route'] = pts; EDITS_DONE.append(f'الخط {cname} = مسار الطريق')
+if NOTZONE:
+    bad = {id(c['e']) for c in NOTZONE if c['e'] is not None}
+    EMPTY = [e for e in EMPTY if id(e) not in bad]; OPEN = [e for e in OPEN if id(e) not in bad]
+    svc = [s_ for s_ in svc if not (s_.get('src') == 'map-block' and any(c['e'] is not None and c['e'][3] is not None and pip(s_['x'] - LX, s_['y'] - LY, c['e'][3]) for c in NOTZONE))]
+OVZ = None
+if OV['zone']:
+    c = OV['zone']
+    OVZ = c['e'] if c['e'] is not None else (c['a'], c['pt'][0], c['pt'][1], [tuple(q) for q in c['P']], named_in(c['P']))
+    if c['kind'] != 'drawn': EDITS_DONE.append(f'{c["letter"]} = منطقة الخدمات')
+    ED_ZONE = True
 ZC = [e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 600] + OPEN
 adj = [e for e in ZC if gap_of(e) <= 60 and e[0] >= 1500]
-if adj:  # right across the street: the biggest one is the district's services zone
+if OVZ is not None:
+    big = OVZ
+elif adj:  # right across the street: the biggest one is the district's services zone
     big = max(adj, key=lambda e: e[0])
 elif ED_ZONE:  # the person said it is near a services zone: the nearest empty area
     big = min(ZC, key=lambda e: (round(gap_of(e) / 15), -e[0]), default=None)
 else:
     big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 300 and e[0] >= 4000), key=lambda e: e[0], default=None)
-if big and ED_ZONE: EDITS_DONE.append('المساحة الفاضية قدام القطعة = منطقة الخدمات')
+if big and ED_ZONE and OVZ is None: EDITS_DONE.append('المساحة الفاضية قدام القطعة = منطقة الخدمات')
 FRONT_GAP = gap_of(big) if big else 1e9
 # measured distance plot -> services land (Islam: never say «right in front» unless it is; show the real metres).
 # Open land has no curb on its side, so add a street width (~15 m) to the gap measured to our own curb.
@@ -584,6 +647,14 @@ for g in [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) 
         t = 0 if LL == 0 else max(0, min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / LL))
         qx, qy = a[0] + t * dx, a[1] + t * dy; d = math.hypot(qx - cx, qy - cy)
         if d < 1500 and (gbest is None or d < gbest[0]): gbest = (d, qx, qy, ga)
+if OV['green']:  # the person named / shaded the green area
+    G_ = OV['green']['P']
+    if G_ and len(G_) > 2:
+        best_ = min(((OVM._seg_d(cx, cy, G_[i], G_[(i + 1) % len(G_)]), G_[i], G_[(i + 1) % len(G_)]) for i in range(len(G_))), key=lambda t: t[0])
+        a, b = best_[1], best_[2]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy or 1
+        t = max(0, min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / LL))
+        gbest = (best_[0], a[0] + t * dx, a[1] + t * dy, OV['green']['a'])
+        if OV['green']['kind'] != 'drawn': EDITS_DONE.append(f'{OV["green"]["letter"]} = مسطح أخضر')
 if gbest:
     d, qx, qy, ga = gbest
     gp = as_pick({'k': 'green', 'i': '🌳', 'name': 'حديقة' if ga < 15000 else 'مسطح أخضر كبير', 'src': 'map'}, qx, qy, max(d, 10)); gp['area'] = round(ga)
@@ -660,6 +731,21 @@ if FRONT_ST:
     if ED_MAIN: EDITS_DONE.append('الشارع اللي قدام القطعة = شارع رئيسي')
     main_roads = [FRONT_ST] + [r for r in main_roads if not (abs(r['dir'][0] * FRONT_ST['dir'][0] + r['dir'][1] * FRONT_ST['dir'][1]) > 0.9 and math.hypot(r['x'] - FRONT_ST['x'], r['y'] - FRONT_ST['y']) < 60)]
     main_roads = main_roads[:2]
+if OV['main']:  # the person's main street (numbered street of the preview or his drawn line)
+    Lm = OV['main']['line']; best_ = None
+    for i in range(len(Lm) - 1):
+        a, b = Lm[i], Lm[i + 1]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy
+        if LL == 0: continue
+        t = max(0, min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / LL)); q = (a[0] + t * dx, a[1] + t * dy)
+        d = min(seg_d(q[0], q[1], PLOT[k], PLOT[(k + 1) % len(PLOT)]) for k in range(len(PLOT)))
+        if best_ is None or d < best_[0]: l_ = math.sqrt(LL); best_ = (d, q, (dx / l_, dy / l_))
+    if best_:
+        d, q, u = best_
+        OVR = {'edge': round(d), 'on': d <= 22, 'm': round(d), 'width': 0, 'x': round(q[0], 1), 'y': round(q[1], 1), 'dir': [round(u[0], 3), round(u[1], 3)],
+               'note': 'قدام القطعة' if d <= 22 else '', 'line': [[round(x, 1), round(y, 1)] for x, y in Lm]}
+        main_roads = [OVR] + [r for r in main_roads if not (abs(r['dir'][0] * u[0] + r['dir'][1] * u[1]) > 0.9 and math.hypot(r['x'] - q[0], r['y'] - q[1]) < 60)]
+        main_roads = main_roads[:2]
+        if 'num' in OV['main']: EDITS_DONE.append(f'شارع {OV["main"]["num"]} = الشارع الرئيسي')
 # zone right in front: far map services (1 km+) would wrongly say the services are far -> keep only near ones,
 # greens and the places the person asked for (added below)
 if FRONT:
@@ -743,6 +829,7 @@ if main_roads:
             Lp = sum(math.hypot(ROUTE[i + 1][0] - ROUTE[i][0], ROUTE[i + 1][1] - ROUTE[i][1]) for i in range(len(ROUTE) - 1))
             if Lp > 3.5 * math.hypot(r0['x'] - fm[0], r0['y'] - fm[1]) + 60: ROUTE = []
         if not ROUTE: ROUTE = [[round(fm[0], 1), round(fm[1], 1)], [r0['x'], r0['y']]]
+if OV['route'] and len(OV['route']) > 1: ROUTE = [[round(x, 1), round(y, 1)] for x, y in OV['route']]  # his drawn path
 # at most 7 stops (each needs a few seconds): keep the main zone, the nearest block, the nearest green, then the nearest others
 if len(pick) > 7:
     must = [p_ for p_ in pick if p_['key'] in ('zone', 'green') or p_.get('nearest_block')]
@@ -851,15 +938,51 @@ def draw(half, ox, oy, N, out, night):
         if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
-for night, nm in ((0, 'day'), (1, 'night')):
-    draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
-    draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
+# what the factory chose, in the preview's letters / numbers (so the person can just correct it)
+def letter_of(e):
+    if e is None: return None
+    for c in CANDS:
+        if c['e'] is e: return c['letter']
+    if OV['zone'] and OV['zone'].get('kind') == 'drawn' and e is OVZ: return 'رسمك'
+    if e[3] is not None:
+        for c in CANDS:
+            if pip(c['pt'][0], c['pt'][1], e[3]): return c['letter']
+    return None
+def num_of(r):
+    if not r: return None
+    if OV['main'] and r is main_roads[0] and 'num' in OV['main']: return OV['main']['num']
+    if OV['main'] and r is main_roads[0]: return 'رسمك'
+    q = (r['x'], r['y'])
+    b_ = min(STREETS, key=lambda s_: OVM.line_dist(q[0], q[1], s_['line']), default=None)
+    return b_['num'] if b_ and OVM.line_dist(q[0], q[1], b_['line']) < 20 else None
+GL = None
+if gbest:
+    for c in CANDS:
+        if c['kind'] == 'green' and c['P'] and min(OVM._seg_d(gbest[1], gbest[2], c['P'][i], c['P'][(i + 1) % len(c['P'])]) for i in range(len(c['P']))) < 3: GL = c['letter']; break
+    if OV['green']: GL = OV['green']['letter']
+CHOICE = {'zone': letter_of(big) if big is not None else None, 'zone_m': round(ZONE_D) if big is not None and ZONE_D < 1e8 else None, 'zone_front': FRONT,
+          'main': [num_of(r) for r in main_roads], 'main_m': [r['m'] for r in main_roads], 'green': GL, 'green_m': round(gbest[0]) if gbest else None,
+          'route': len(ROUTE) > 1, 'route_drawn': bool(OV['route'])}
+if A.preview:
+    parcels = [[loc(x, y) for x, y in dq(p[6])] for p in plots if abs(p[1] - LX - cx) < OVM.PV_HALF + 80 and abs(p[2] - LY - cy) < OVM.PV_HALF + 80 and len(p[6]) >= 6 and p is not P0]
+    OVM.draw_preview(A.preview, cx, cy, PLOT, cblocks, parcels, GREEN_POLYS, oroads, CANDS, STREETS, n)
+    ep = lambda q: [round(q[0] + EPSG0[0], 1), round(q[1] + EPSG0[1], 1)]
+    KIND_AR = {'empty': 'أرض فاضية / خدمات', 'open': 'أرض فاضية مفتوحة', 'green': 'مسطح أخضر'}
+    pv = {'plot': n, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'half_m': OVM.PV_HALF, 'px': OVM.PV_N, 'center_epsg': ep((cx, cy)),
+          'letters': [{'l': c['letter'], 'kind': c['kind'], 'kind_ar': KIND_AR[c['kind']], 'm': round(c['gap']), 'm2': round(c['a']), 'at': ep(c['pt']),
+                       'named': c.get('named', [])[:3]} for c in CANDS],
+          'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES}
+    json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
+else:
+    for night, nm in ((0, 'day'), (1, 'night')):
+        draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
+        draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
 meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
-        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT,
+        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'buildings': bl, 'trees': trees, 'R': R}

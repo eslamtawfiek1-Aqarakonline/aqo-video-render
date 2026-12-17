@@ -3,3 +3,4 @@ out/
 public/ai_*.mp4
 public/auto/
 public/voice/
+__pycache__/
