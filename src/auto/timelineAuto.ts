@@ -1,9 +1,10 @@
 import {Easing, interpolate} from 'remotion';
 import {PLOT, LANDMARKS, FACE, FACE_ANG} from './mapAuto';
+import TM from './timing.json';
 // 65 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
+// The frame numbers live in timing.json so scripts/timing-sheet.mjs (voice/music sheet) reads the same values.
 const N = Math.max(1, LANDMARKS.length);
-const ROUTES = 810, OVERVIEW = 1590;
-export const T = {rawda:120, plotIn:240, boxUp:270, numbers:380, orbit:520, junction:700, routes:ROUTES, routeEach:Math.floor((OVERVIEW-ROUTES)/N), overview:OVERVIEW, outro:1740, end:1950};
+export const T = {rawda:TM.rawda, plotIn:TM.plotIn, boxUp:TM.boxUp, numbers:TM.numbers, orbit:TM.orbit, junction:TM.junction, routes:TM.routes, routeEach:Math.floor((TM.overview-TM.routes)/N), overview:TM.overview, outro:TM.outro, end:TM.end};
 export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
 type V=[number,number,number];
 const P:V=[PLOT.cx,0,PLOT.cz];
@@ -49,7 +50,7 @@ function keyCam(f:number){
 }
 // inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
 export const sizeAt=(i:number)=>sizeFor(LANDMARKS[i].m||0);
-export const SLOT={go:[0.1,0.5],hold:0.72};
+export const SLOT={go:TM.slot.go as [number,number],hold:TM.slot.hold};
 export function svcPhase(f:number,i:number){const s=T.routes+i*T.routeEach;return (f-s)/T.routeEach;}
 export const lineProgress=(f:number,i:number)=>ease((svcPhase(f,i)-SLOT.go[0])/(SLOT.go[1]-SLOT.go[0]));
 export function camAt(f:number):{pos:V;tgt:V}{
