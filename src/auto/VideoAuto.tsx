@@ -5,7 +5,7 @@ import {SceneAuto} from './SceneAuto';
 import {T, clamp, camAt, svcPhase, SLOT} from './timelineAuto';
 import {LANDMARKS, META, ROADS, INTRO} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
-import {PHONES} from '../props';
+import {PHONES, VOICE, musicVolume} from '../props';
 import {SunDiagram} from '../Hybrid';
 const B=((META.bearing??135)+360)%360;
 const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<135?'شمس الصبح على واجهتك':B<225?'شمس الشتا الدافية على واجهتك':'شمس العصر على واجهتك';
@@ -115,7 +115,8 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
-    {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)}/>}
+    {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)} volume={(fr)=>musicVolume(fr)}/>}
+    {!muted&&VOICE.map((v,k)=><Sequence key={'v'+k} from={v.from} durationInFrames={v.frames} layout="none"><Audio src={staticFile(v.src)} playbackRate={v.rate} volume={1}/></Sequence>)}
     {INTRO==='globe'&&f<160&&<GlobeIntro/>}
   </AbsoluteFill>;
 };
