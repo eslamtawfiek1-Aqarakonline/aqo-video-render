@@ -59,7 +59,8 @@ pin = parse_pin(A.pin)
 # District polygons (layer حدود_الحيز_المقترح) -> names, matched by the name labels next to them.
 # Polygons overlap a little, so membership is tested geometrically (a plot may sit in two).
 DIST_NAMES = {'الاشجار': 0, 'الروضة': 1, 'البنفسج': 2, 'الريحان': 4, 'الزهور': 5, 'الفردوس': 6, 'الكوثر': 7,
-              'النخيل': 8, 'النرجس': 9, 'النور': 10, 'الورود': 11, 'الياسمين': 12, 'الياقوت': 13}
+              'النخيل': 8, 'النرجس': 9, 'النور': 10, 'الورود': 11, 'الياسمين': 12, 'الياقوت': 13,
+              'الزيتون': 14}  # 14 = drawn around its plots (the map has no closed outline for it)
 def norm_ar(t):
     t = re.sub('[\u064B-\u0652\u0640]', '', t or '')  # harakat, tatweel
     t = t.translate(str.maketrans('أإآىؤئ', 'اااياي')); t = re.sub(r'ه\b', 'ة', t)
