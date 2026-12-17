@@ -162,7 +162,8 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const R = rng(hash(`${seed}|${meta.plot}|${meta.district}`));
   let mood = Object.keys(MOODS).find((k) => MOODS[k].words.some((w) => new RegExp(`(^|\\s)[وب]?${norm(w)}`).test(` ${dn}`)));
   const moodPicked = !mood;
-  if (!mood) mood = Object.keys(MOODS)[Math.floor(R() * 4)];
+  // Islam (Dec 17): no snatching camera unless he asks for it -> a mood the director picks itself is a calm one
+  if (!mood) mood = ['luxury', 'documentary'][Math.floor(R() * 2)];
   const M = MOODS[mood];
   const dirScan = direction ? parseCamera(direction) : {fx: [], unknown: []};
   const {hits: dirHits} = scan(direction, [...MODS.filter(([, v]) => v.light), ...MOVE_TABLE, ...FOCUS.map(([w, k]) => [w, {focus: k}])]);
@@ -172,6 +173,7 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const mainRoad = (meta.main_roads || []).some((r) => r.on);
   const hero = focusWord || (meta.corner || meta.detached ? 'facade' : mainRoad ? 'area' : ['plot', 'facade', 'numbers'][Math.floor(R() * 3)]);
   const prefer = [...new Set([...dirMoves, ...M.prefer])];
+  const calmOnly = moodPicked || !['energetic', 'dramatic'].includes(mood);
   const globalSpeed = direction && dirScan.speed ? dirScan.speed : M.speed;
 
   // light pattern: what the person wrote wins; else the mood's (first light, second from the «area» part on)
@@ -184,9 +186,11 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
     else if (kind === 'service' && move) move = SERVICE_OK[move];
     if (!move) {
       if (kind === 'facade' && hero === 'facade' && (meta.corner || meta.detached)) move = prev === 'orbit' ? 'spiral' : 'orbit';
-      else if (kind === 'area' && hero === 'area' && mainRoad && prev !== 'fpv') move = 'fpv';
+      else if (kind === 'area' && hero === 'area' && mainRoad && prev !== 'fpv') move = calmOnly ? 'track' : 'fpv';
       else {
         let pool = CANDIDATES[kind].filter((m) => m !== prev);
+        // fast moves (crash zoom, vertigo, FPV, fly-over) only when the person asked for them (a written move or an energetic/dramatic direction)
+        if (calmOnly) pool = pool.filter((m) => MOVES[m].energy < 2 || dirMoves.includes(m)).length ? pool.filter((m) => MOVES[m].energy < 2 || dirMoves.includes(m)) : pool;
         if (run >= 2) pool = pool.filter((m) => MOVES[m].energy === 0).length ? pool.filter((m) => MOVES[m].energy === 0) : pool;
         if (kind === 'service' && prev && MOVES[prev] && parts.length && kindOf(parts.at(-1).id) === 'service') pool = pool.length ? pool : CANDIDATES.service;
         const w = pool.map((m) => { const r = prefer.indexOf(m); return r < 0 ? 0.4 : 3 / (1 + r * 0.6); });

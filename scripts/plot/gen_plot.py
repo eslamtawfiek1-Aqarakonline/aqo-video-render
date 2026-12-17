@@ -261,15 +261,33 @@ def overture_shift():
                 x = a[0] + (b[0] - a[0]) * k / m - LX; y = a[1] + (b[1] - a[1]) * k / m - LY
                 if abs(x) < H - 60 and abs(y) < H - 60: pts.append((x, y, r['w'] / 2))
     if len(pts) < 300: return 0.0, 0.0
-    pts = np.array(pts); best = (-1, 0, 0)
-    base = np.minimum(dt[(H - pts[:, 1]).astype(int), (pts[:, 0] + H).astype(int)], pts[:, 2]).mean()
-    for dx in range(-40, 41):
-        cc = (pts[:, 0] + dx + H).astype(int)
-        for dy in range(-40, 41):
-            v = np.minimum(dt[(H - pts[:, 1] - dy).astype(int), cc], pts[:, 2]).mean()
-            if v > best[0]: best = (v, dx, dy)
-    # only trust a clear improvement
-    return (float(best[1]), float(best[2])) if best[0] > base * 1.1 else (0.0, 0.0)
+    pts = np.array(pts)
+    # house plots as a mask: a road centreline must never run through a plot (1689 Rawda got (-6,-40) and the arc road
+    # crossed the plot itself), so points that land inside a plot cost a lot
+    pm = Image.new('L', (2 * H, 2 * H), 0); dp = ImageDraw.Draw(pm)
+    for p in plots:
+        if abs(p[1] - LX) < H + 60 and abs(p[2] - LY) < H + 60:
+            Q = [(x - LX + H, H - (y - LY)) for x, y in dq(p[6])]
+            if len(Q) > 2: dp.polygon(Q, fill=255)
+    pm = np.array(pm) > 0
+    def score(dx, dy):
+        r = (H - pts[:, 1] - dy).astype(int); c = (pts[:, 0] + dx + H).astype(int)
+        return np.minimum(dt[r, c], pts[:, 2]).mean() - 6.0 * pm[r, c].mean()
+    base = score(0, 0); grid = {}
+    for dx in range(-40, 41, 2):
+        for dy in range(-40, 41, 2): grid[(dx, dy)] = score(dx, dy)
+    top = max(grid.values())
+    # the best score, but among near-equal ones the SMALLEST shift (a street grid repeats: big shifts alias onto the next street)
+    near = [k for k, v in grid.items() if v >= top - 0.03 * abs(top) - 0.02]
+    bx, by = min(near, key=lambda k: math.hypot(*k))
+    best = (score(bx, by), bx, by)
+    for dx in range(bx - 1, bx + 2):
+        for dy in range(by - 1, by + 2):
+            v = score(dx, dy)
+            if v > best[0] + 1e-9: best = (v, dx, dy)
+    # only trust a clear improvement, never a shift at the edge of the search
+    if best[0] <= base * 1.1 + 0.05 or max(abs(best[1]), abs(best[2])) >= 40: return 0.0, 0.0
+    return float(best[1]), float(best[2])
 RAW_ROADS = load('oroads'); DT = None
 SDX, SDY = overture_shift()
 oroads = [(r['w'], [(round(a - LX + SDX, 1), round(b - LY + SDY, 1)) for a, b in dq(r['p'])]) for r in RAW_ROADS]
