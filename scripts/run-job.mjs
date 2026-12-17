@@ -2,19 +2,21 @@
 import fs from 'node:fs';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {writeTimingSheet} from './timing-sheet.mjs';
-import {buildVoice} from './voice.mjs';
+import {buildVoice, autoLines, scriptLines} from './voice.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE, edits_b64: E.JOB_EDITS_B64,
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE, edits_b64: E.JOB_EDITS_B64, preview: E.JOB_PREVIEW, marks: E.JOB_MARKS,
   voice_mode: E.JOB_VOICE_MODE, voice_gender: E.JOB_VOICE_GENDER, script_b64: E.JOB_SCRIPT_B64, direction_b64: E.JOB_DIRECTION_B64, director: E.JOB_DIRECTOR, voice: E.JOB_VOICE, voice_from: E.JOB_VOICE_FROM, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
 const jobId = String(job.job_id || Date.now());
+// preview = map + plan only (no video): lettered map, timing sheet, proposed script -> Telegram, wait for «نفّذ»
+const PREVIEW = /^(1|yes|true|preview|معاينة)$/i.test(String(job.preview || '').trim());
 const plot = String(job.plot || '').trim();
 const line = String(job.line || 'code');
 const phones = Array.isArray(job.phones) ? job.phones : undefined;
@@ -45,6 +47,52 @@ async function done(fields, file) {
   console.log('n8n done webhook:', r.status);
 }
 
+// ---------- preview (before any render) ----------
+const dist = (m) => (m == null ? '' : m < 1000 ? `${Math.round(m / 10) * 10 || m} م` : `${(m / 1000).toFixed(1)} كم`);
+function previewText(pv, meta, notes = []) {
+  const c = pv.choice || {}, L = [];
+  const who = `قطعة ${pv.plot}${pv.district ? ' — ' + pv.district : ''}`;
+  L.push(`👀 معاينة ${who} (قبل التصنيع، لسه مفيش فيديو)`, '', '📍 اللي المصنع فاهمه:');
+  if (c.zone) L.push(`🏛️ أكبر منطقة خدمات: ${c.zone === 'رسمك' ? 'اللي ظللتها' : 'حرف ' + c.zone} — على بعد ${dist(c.zone_m)}${c.zone_front ? ' (قدام القطعة، الشارع بس اللي بينهم)' : ''}`);
+  else L.push('🏛️ أكبر منطقة خدمات: مش محددة (هيعرض أقرب الخدمات من الخريطة)');
+  const mains = (c.main || []).map((n, i) => (n ? `${n === 'رسمك' ? 'اللي رسمته' : 'شارع ' + n} (${dist(c.main_m[i])})` : null)).filter(Boolean);
+  L.push(`🛣️ الشارع الرئيسي: ${mains.length ? mains.join(' و') : (c.main_m || []).length ? `على بعد ${dist(c.main_m[0])} (برا الخريطة دي)` : 'مش لاقي'}`);
+  if (c.green) L.push(`🌳 أقرب مسطح أخضر: حرف ${c.green} — ${dist(c.green_m)}`);
+  else if (c.green_m) L.push(`🌳 أقرب مسطح أخضر: على بعد ${dist(c.green_m)}`);
+  L.push(c.route ? `🚗 مسار منوّر وعربية من القطعة للشارع الرئيسي${c.route_drawn ? ' (على المسار اللي رسمته)' : ''}` : '🚗 مسار للشارع الرئيسي: مش لاقي طريق واضح');
+  if ((meta.edits_done || []).length) L.push('', '✅ اتطبق من تعديلاتك: ' + meta.edits_done.join('، '));
+  for (const n of [...(pv.mark_notes || []), ...notes]) L.push('⚠️ ' + n);
+  const lets = (pv.letters || []).map((x) => `${x.l} ${x.kind === 'green' ? 'أخضر' : 'فاضية'} ${dist(x.m)}`);
+  if (lets.length) L.push('', '🔤 الحروف: ' + lets.join(' • '));
+  L.push('', '✏️ للتصحيح: رد على الصورة بـ «ب خدمات، 2 شارع رئيسي»، أو ارسم على الصورة نفسها: ظلل منطقة الخدمات وارسم خط الشارع الرئيسي، واكتب في التعليق اللون (مثلاً: الأصفر خدمات، الأحمر شارع رئيسي، الأزرق المسار).');
+  return L.join('\n').slice(0, 3900);
+}
+async function sendPreview() {
+  const pv = JSON.parse(fs.readFileSync('out/preview.json', 'utf8'));
+  const plotData = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')), meta = plotData.meta || {};
+  // the words the video would say: his script (if he sent one) or the factory's own commentary, «ثانية: نص» per line
+  let script = String(job.script || '');
+  if (!script && job.script_b64) { try { script = Buffer.from(String(job.script_b64), 'base64').toString('utf8'); } catch {} }
+  let lines = [], own = false;
+  if (timing) {
+    if (script.trim()) { lines = scriptLines(timing.json, script).lines; own = true; }
+    if (!lines.length) lines = autoLines(timing.json, plotData);
+  }
+  const fmt = (x) => (Math.round(x * 10) / 10).toString();
+  const scriptText = (own ? '🎙️ اسكريبتك على التوقيت:\n' : '🎙️ الاسكريبت المقترح (انسخه وعدّل فيه وابعته «اسكريبت ' + plot + ': …»):\n') +
+    lines.map((l) => `${fmt(l.from)}: ${l.text}`).join('\n');
+  const fd = new FormData();
+  for (const [k, v] of Object.entries({job_id: jobId, plot, line, status: 'preview', preview_text: previewText(pv, meta),
+    preview_json: JSON.stringify({letters: pv.letters.map((x) => ({l: x.l, at: x.at})), streets: pv.streets.map((x) => ({n: x.n, at: x.at})), choice: pv.choice}),
+    script_text: scriptText.slice(0, 3900)})) fd.append(k, String(v));
+  if (timing) fd.append('timing_text', timing.text);
+  if (shots) fd.append('director_note', directorNote(shots, true).slice(0, 1200));
+  if (editsNote) fd.append('edits_note', editsNote.slice(0, 600));
+  fd.append('image', new Blob([fs.readFileSync('out/preview.jpg')], {type: 'image/jpeg'}), `preview_${plot}.jpg`);
+  const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
+  console.log('n8n preview webhook:', r.status);
+}
+
 async function getClip(fileId, out, minSize = 50_000) {
   const r = await fetch(`${BASE}/webhook/aqo-video-file?file_id=${encodeURIComponent(fileId)}`, {headers: {'x-render-key': KEY}});
   if (!r.ok) throw new Error(`clip download failed (${r.status})`);
@@ -58,7 +106,7 @@ try {
   if (!['code', 'semi'].includes(line)) throw new Error(`line ${line} is not available yet`);
   let comp = 'Plot98';
   // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
-  if (line === 'code' && (plot !== '98' || job.force_auto)) {
+  if (line === 'code' && (plot !== '98' || job.force_auto || PREVIEW)) {
     const args = ['scripts/plot/gen_plot.py', plot];
     if (job.pin) args.push('--pin', String(job.pin));
     if (job.district) args.push('--district', String(job.district));
@@ -72,6 +120,15 @@ try {
     // the person's saved edits for this plot (bot «تعديل N: …»): plain text, read by rules in gen_plot (services zone, main street...)
     const edits = job.edits || (job.edits_b64 ? Buffer.from(String(job.edits_b64).replace(/\s/g, ''), 'base64').toString('utf8') : '');
     if (edits.trim()) args.push('--edits', edits.trim());
+    // his drawings: photos of the preview map with a shaded services area / a coloured main street or route
+    // ("telegram_file_id;file_id…", downloaded through n8n like the clips)
+    const marks = [];
+    for (const [i, fid] of String(job.marks || '').split(/[;,\s]+/).filter(Boolean).entries()) {
+      try { fs.mkdirSync('out', {recursive: true}); await getClip(fid.trim(), `out/mark${i}.jpg`, 3_000); marks.push(`out/mark${i}.jpg`); }
+      catch (e) { console.log('drawing skipped:', e.message); }
+    }
+    if (marks.length) args.push('--marks', marks.join(';'));
+    if (PREVIEW) args.push('--preview', 'out/preview.jpg', '--tex', '64');
     // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
     const photos = [];
     for (const [i, part] of String(job.landmark_photos || '').split(';').filter((x) => x.includes('|')).entries()) {
@@ -106,6 +163,7 @@ try {
     // the director: camera moves / light / effects per part from the script's «||» text and the direction field
     try { shots = writeDirector(job); if (shots) console.log(directorNote(shots)); } catch (e) { console.log('director skipped (classic camera):', e.message); fs.writeFileSync('src/auto/shots.json', '{"parts":[]}'); }
     try { timing = writeTimingSheet(); } catch (e) { console.log('timing sheet skipped:', e.message); }
+    if (PREVIEW) { await sendPreview(); process.exit(0); }
     if (timing) {
       try {
         const plotData = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8'));
