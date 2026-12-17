@@ -15,6 +15,11 @@ parameters:
   intro: {type: string, default: ""}
   show_plot: {type: string, default: ""}
   show_area: {type: string, default: ""}
+  voice_mode: {type: string, default: ""}
+  voice_gender: {type: string, default: ""}
+  script_b64: {type: string, default: ""}
+  voice: {type: string, default: ""}
+  voice_from: {type: string, default: ""}
 jobs:
   render:
     # full Linux VM: dedicated 4 vCPU / 15 GB and a real /dev/shm (the Docker class crashed Chrome at 8 GB)
@@ -37,6 +42,11 @@ jobs:
             export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>" JOB_LANDMARKS="<< pipeline.parameters.landmarks >>"
             export JOB_LANDMARK_PHOTOS="<< pipeline.parameters.landmark_photos >>" JOB_INTRO="<< pipeline.parameters.intro >>"
             export JOB_SHOW_PLOT="<< pipeline.parameters.show_plot >>" JOB_SHOW_AREA="<< pipeline.parameters.show_area >>"
+            # voice-over: script_b64 = the person's script in base64 (no quotes/newlines in the shell); voice = Telegram file_id
+            export JOB_VOICE_MODE="<< pipeline.parameters.voice_mode >>" JOB_VOICE_GENDER="<< pipeline.parameters.voice_gender >>" JOB_SCRIPT_B64="<< pipeline.parameters.script_b64 >>"
+            export JOB_VOICE="<< pipeline.parameters.voice >>" JOB_VOICE_FROM="<< pipeline.parameters.voice_from >>"
+            # free Microsoft Egyptian voices (fallback when GEMINI_API_KEY is missing or its daily quota is used up)
+            sudo /usr/bin/python3 -m pip install -q --break-system-packages edge-tts || echo "edge-tts not installed"
             free -g; nproc
             /usr/bin/python3 -c 'import PIL, pyproj, numpy, scipy' 2>/dev/null || sudo /usr/bin/python3 -m pip install -q --break-system-packages pillow pyproj numpy scipy
             /usr/bin/python3 -c 'import PIL, pyproj; print("python deps ok", PIL.__version__)'

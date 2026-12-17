@@ -2,12 +2,14 @@
 import fs from 'node:fs';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {writeTimingSheet} from './timing-sheet.mjs';
+import {buildVoice} from './voice.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA,
+  voice_mode: E.JOB_VOICE_MODE, voice_gender: E.JOB_VOICE_GENDER, script_b64: E.JOB_SCRIPT_B64, voice: E.JOB_VOICE, voice_from: E.JOB_VOICE_FROM, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
 if (KEY && process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${KEY}`);
@@ -16,6 +18,7 @@ const plot = String(job.plot || '').trim();
 const line = String(job.line || 'code');
 const phones = Array.isArray(job.phones) ? job.phones : undefined;
 let timing = null; // set for PlotAuto videos
+let voice = null; // voice-over clips for PlotAuto videos
 
 async function done(fields, file) {
   const fd = new FormData();
@@ -25,6 +28,11 @@ async function done(fields, file) {
   if (file && timing) {
     fd.append('timing_text', timing.text);
     fd.append('timing', new Blob([JSON.stringify(timing.json, null, 1)], {type: 'application/json'}), `AQO_plot${plot}_timing.json`);
+  }
+  // voice-over: which engine read it + anything the person should know (line too long, quota out...)
+  if (file && voice) {
+    fd.append('voice_engine', voice.mode === 'music' ? 'موسيقى بس' : voice.engine || 'بدون صوت');
+    if (voice.notes.length) fd.append('voice_note', voice.notes.join('\n').slice(0, 900));
   }
   const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
   console.log('n8n done webhook:', r.status);
@@ -80,6 +88,16 @@ try {
     }
     comp = 'PlotAuto';
     try { timing = writeTimingSheet(); } catch (e) { console.log('timing sheet skipped:', e.message); }
+    if (timing) {
+      try {
+        const plotData = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8'));
+        voice = await buildVoice(job, timing.json, plotData, getClip);
+        console.log('voice:', voice.mode, voice.engine, voice.clips.length, 'clips', voice.notes.join(' | '));
+      } catch (e) {
+        console.log('voice-over skipped:', e.message);
+        voice = {mode: 'error', engine: '', clips: [], notes: [`الصوت ماتركبش (${String(e.message).slice(0, 120)}) — الفيديو طالع بالموسيقى بس`]};
+      }
+    }
   } else if (plot !== '98') throw new Error(`plot ${plot}: semi line has only the plot 98 template so far`);
   if (line === 'semi') {
     const clips = job.clips || [];
@@ -90,7 +108,7 @@ try {
   }
   const out = `out/AQO_plot${plot}_${line}.mp4`;
   fs.mkdirSync('out', {recursive: true});
-  const props = JSON.stringify(phones ? {phones} : {});
+  const props = JSON.stringify({...(phones ? {phones} : {}), ...(voice?.clips.length ? {voice: voice.clips} : {})});
   fs.writeFileSync('out/props.json', props);
   const total = {Plot98: 1500, PlotAuto: 1950, Hybrid98: 1380}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
