@@ -1,6 +1,7 @@
 // Render one AQO video job (from a GitHub repository_dispatch payload) and send the MP4 back to n8n.
 import fs from 'node:fs';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
+import {writeTimingSheet} from './timing-sheet.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
@@ -14,11 +15,17 @@ const jobId = String(job.job_id || Date.now());
 const plot = String(job.plot || '').trim();
 const line = String(job.line || 'code');
 const phones = Array.isArray(job.phones) ? job.phones : undefined;
+let timing = null; // set for PlotAuto videos
 
 async function done(fields, file) {
   const fd = new FormData();
   for (const [k, v] of Object.entries({job_id: jobId, plot, line, ...fields})) fd.append(k, String(v));
   if (file) fd.append('video', new Blob([fs.readFileSync(file)], {type: 'video/mp4'}), `AQO_plot${plot}_${line}.mp4`);
+  // timing sheet (start/end of every part) for writing the voice-over: text field + JSON file "timing"
+  if (file && timing) {
+    fd.append('timing_text', timing.text);
+    fd.append('timing', new Blob([JSON.stringify(timing.json, null, 1)], {type: 'application/json'}), `AQO_plot${plot}_timing.json`);
+  }
   const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
   console.log('n8n done webhook:', r.status);
 }
@@ -72,6 +79,7 @@ try {
       throw new Error(msg || 'map step failed');
     }
     comp = 'PlotAuto';
+    try { timing = writeTimingSheet(); } catch (e) { console.log('timing sheet skipped:', e.message); }
   } else if (plot !== '98') throw new Error(`plot ${plot}: semi line has only the plot 98 template so far`);
   if (line === 'semi') {
     const clips = job.clips || [];
