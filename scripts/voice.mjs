@@ -113,7 +113,9 @@ function probeSeconds(file) {
 
 // ---------- engines ----------
 async function geminiTTS(lines, gender) {
-  const key = process.env.GEMINI_API_KEY;
+  // the key may be saved in CircleCI under another name (Islam's is «GEMINI_API_KEY_joker», maybe with a space):
+  // take GEMINI_API_KEY, else any variable whose name starts with it
+  const key = process.env.GEMINI_API_KEY || (Object.entries(process.env).find(([k, v]) => /^\s*GEMINI_API_KEY/i.test(k) && String(v || '').trim()) || [])[1]?.trim();
   if (!key) throw new Error('no GEMINI_API_KEY');
   const voice = VOICES.gemini[gender] || VOICES.gemini.female;
   // the newest / most natural model first; a model that is missing (404) or out of free quota (429) hands over to the next one
