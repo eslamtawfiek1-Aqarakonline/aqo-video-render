@@ -24,7 +24,8 @@ const VOICES = {
 const digitsAr = (s) => String(s);
 export function spokenDistance(m) {
   m = Math.round(Number(m) || 0);
-  if (m < 1000) return `${Math.max(50, Math.round(m / 50) * 50)} متر`;
+  // same rounding as the card on screen (10 m steps under 1 km), so the voice never says a different number
+  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} متر`;
   const km = Math.floor(m / 1000), rest = Math.round((m % 1000) / 100) * 100;
   const k = km === 1 ? 'كيلو' : km === 2 ? '2 كيلو' : `${km} كيلو`;
   return rest ? `${k} و${rest} متر` : k;
@@ -48,8 +49,14 @@ export function autoLines(t, plot) {
     : `مساحتها ${meta.area} متر`;
   L.facade = meta.corner ? `واجهتها ${meta.facade || ''}، وكمان ناصية` : `واجهتها ${meta.facade || ''}`;
   if (meta.detached) L.facade += '، ومعاها مساحة زيادة تعملها جنينة';
-  L.area = roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
-  lms.forEach((l, i) => { L[`service_${i + 1}`] = `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`; });
+  const fr = roads.find((r) => r.on && r.note);
+  L.area = fr ? `على شارع رئيسي ${fr.note}` : roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
+  lms.forEach((l, i) => {
+    let tx = `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`;
+    // the district's services zone: say what is in it (Islam: mosque, schools, institutes, malls, nursery, hospital)
+    if (l.key === 'zone' && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 4).join(' و')}`;
+    L[`service_${i + 1}`] = tx;
+  });
   L.overview = 'كل اللي محتاجه… جنبك';
   L.outro = OUTRO_LINE;
   return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
@@ -119,7 +126,7 @@ async function geminiTTS(lines, gender) {
   if (!key) throw new Error('no GEMINI_API_KEY');
   const voice = VOICES.gemini[gender] || VOICES.gemini.female;
   // the newest / most natural model first; a model that is missing (404) or out of free quota (429) hands over to the next one
-  const models = (process.env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview,gemini-2.5-pro-preview-tts,gemini-2.5-flash-preview-tts').split(',').map((x) => x.trim()).filter(Boolean);
+  const models = (process.env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts').split(',').map((x) => x.trim()).filter(Boolean);
   // direction for a human, unhurried performance (not an "announcer" read)
   const prompt = 'أنت معلّق بشري حقيقي بتحكي لصاحبك عن فرصة عقارية عجبتك فعلاً، بلهجة مصرية عادية وطبيعية جداً. ' +
     'اتكلم بنبرة دافية وهادية وواثقة، من غير مبالغة ولا صوت إعلانات ولا قراءة حروف. ' +

@@ -9,7 +9,7 @@ const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.en
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE,
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE, edits_b64: E.JOB_EDITS_B64,
   voice_mode: E.JOB_VOICE_MODE, voice_gender: E.JOB_VOICE_GENDER, script_b64: E.JOB_SCRIPT_B64, direction_b64: E.JOB_DIRECTION_B64, director: E.JOB_DIRECTOR, voice: E.JOB_VOICE, voice_from: E.JOB_VOICE_FROM, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
@@ -21,6 +21,7 @@ const phones = Array.isArray(job.phones) ? job.phones : undefined;
 let timing = null; // set for PlotAuto videos
 let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
+let editsNote = ''; // which of the person's edits were applied
 
 async function done(fields, file) {
   const fd = new FormData();
@@ -33,6 +34,8 @@ async function done(fields, file) {
   }
   // the director's shot list + anything it could not follow
   if (file && shots) fd.append('director_note', directorNote(shots, true).slice(0, 1200));
+  // the person's edits this video applied (from gen_plot meta.edits_done), so the bot can say «اتطبق: …»
+  if (file && editsNote) fd.append('edits_note', editsNote.slice(0, 600));
   // voice-over: which engine read it + anything the person should know (line too long, quota out...)
   if (file && voice) {
     fd.append('voice_engine', voice.mode === 'music' ? 'موسيقى بس' : voice.engine || 'بدون صوت');
@@ -66,6 +69,9 @@ try {
     if (job.show_area) args.push('--show-area', String(job.show_area));
     if (job.size) args.push('--size', String(job.size)); // plot area typed in the form
     if (job.detached) args.push('--detached', String(job.detached)); // corner «غير ملتصق» -> garden
+    // the person's saved edits for this plot (bot «تعديل N: …»): plain text, read by rules in gen_plot (services zone, main street...)
+    const edits = job.edits || (job.edits_b64 ? Buffer.from(String(job.edits_b64).replace(/\s/g, ''), 'base64').toString('utf8') : '');
+    if (edits.trim()) args.push('--edits', edits.trim());
     // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
     const photos = [];
     for (const [i, part] of String(job.landmark_photos || '').split(';').filter((x) => x.includes('|')).entries()) {
@@ -93,6 +99,10 @@ try {
       throw new Error(msg || 'map step failed');
     }
     comp = 'PlotAuto';
+    try {
+      const m = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta || {};
+      if (m.edits) editsNote = (m.edits_done || []).length ? 'اتطبق من تعديلاتك: ' + m.edits_done.join('، ') : 'تعديلاتك وصلت، بس مافيهاش حاجة المصنع يعرف يطبقها لوحده لسه';
+    } catch (e) {}
     // the director: camera moves / light / effects per part from the script's «||» text and the direction field
     try { shots = writeDirector(job); if (shots) console.log(directorNote(shots)); } catch (e) { console.log('director skipped (classic camera):', e.message); fs.writeFileSync('src/auto/shots.json', '{"parts":[]}'); }
     try { timing = writeTimingSheet(); } catch (e) { console.log('timing sheet skipped:', e.message); }

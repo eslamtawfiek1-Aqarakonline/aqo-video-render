@@ -58,9 +58,10 @@ export function buildTimingSheet(plot, TM, shots = null) {
   const cues = [
     {at: 0, what: 'الموسيقى تبدأ (ممدودة على طول الفيديو)'},
     {at: s(TM.boxUp), what: 'القطعة تطلع — مكان مناسب لصوت صعود'},
-    {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بينزل على القطعة (غبار)`},
-    {at: s(TM.numbers + 18), what: 'ومضة بيضا — ضربة صوت (hit)'},
+    {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بيقع من فوق على القطعة والكاميرا قدامه`},
+    {at: s(TM.numbers + 18), what: 'لحظة النزول: ومضة بيضا + خبطة صوت هادية + غبار خفيف'},
     {at: s(TM.numbers + 30), what: 'كارت «المساحة» يظهر تحت'},
+    ...((plot.route || []).length > 1 ? [{at: s(TM.junction + 6), what: 'طريق منوّر وعربية ماشية من القطعة لحد الشارع الرئيسي'}] : []),
     ...(shots?.parts?.length ? [] : [{at: s(TM.junction - 10), what: 'بداية تحويل النهار لليل'}]),
     ...lms.map((l, i) => ({at: s(svcAt(i) + svcLen[i] * TM.slot.go[1]), what: `وصول لـ ${l.name} — صوت تنبيه خفيف`})),
     {at: s(O), what: 'الختام يبدأ — الموسيقى تعلى'},
@@ -69,7 +70,8 @@ export function buildTimingSheet(plot, TM, shots = null) {
     {at: s(O + 125), what: 'أرقام التليفون تظهر'},
   ];
   return {plot: meta.plot, district: meta.district || '', fps, duration: s(TM.end), intro, words_per_second: WPS,
-    area_drop: {at: s(TM.numbers), card: s(TM.numbers + 30), area: meta.area}, segments: seg, cues};
+    area_drop: {at: s(TM.numbers), land: s(TM.numbers + 18), card: s(TM.numbers + 30), area: meta.area},
+    route: (plot.route || []).length > 1 ? {from: s(TM.junction + 6), to: s(TM.routes + 30)} : null, segments: seg, cues};
 }
 
 const mmss = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${(x % 60).toFixed(1).padStart(4, '0')}`;
