@@ -116,26 +116,31 @@ async function geminiTTS(lines, gender) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('no GEMINI_API_KEY');
   const voice = VOICES.gemini[gender] || VOICES.gemini.female;
-  const models = (process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts,gemini-2.5-pro-preview-tts').split(',').map((x) => x.trim()).filter(Boolean);
-  const prompt = 'اقرأ الجمل دي بلهجة مصرية، بصوت معلّق إعلان عقاري دافي وواثق وبحماس هادي. ' +
+  // the newest / most natural model first; a model that is missing (404) or out of free quota (429) hands over to the next one
+  const models = (process.env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview,gemini-2.5-pro-preview-tts,gemini-2.5-flash-preview-tts').split(',').map((x) => x.trim()).filter(Boolean);
+  // direction for a human, unhurried performance (not an "announcer" read)
+  const prompt = 'أنت معلّق بشري حقيقي بتحكي لصاحبك عن فرصة عقارية عجبتك فعلاً، بلهجة مصرية عادية وطبيعية جداً. ' +
+    'اتكلم بنبرة دافية وهادية وواثقة، من غير مبالغة ولا صوت إعلانات ولا قراءة حروف. ' +
+    'خلّي الإيقاع طبيعي: ابطأ شوية عند الأرقام والمسافات، وخد نفس بسيط عند الفاصلة، وانزل بصوتك آخر كل جملة زي ما الناس بتتكلم. ' +
     'اسكت ثانيتين كاملين بين كل جملة والتانية، ومتقولش أرقام الجمل:\n\n' + lines.map((l) => l.text).join('\n\n');
-  let lastErr;
+  const fails = [];
   for (const model of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key},
       body: JSON.stringify({contents: [{parts: [{text: prompt}]}], generationConfig: {responseModalities: ['AUDIO'],
         speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: voice}}}}}),
     });
-    if (r.status === 404) { lastErr = new Error(`model ${model} not found`); continue; }
-    if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    if (!r.ok) { fails.push(`${model}: ${r.status} ${(await r.text()).slice(0, 120).replace(/\s+/g, ' ')}`); continue; }
     const j = await r.json();
     const b64 = j?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data;
-    if (!b64) throw new Error('Gemini returned no audio');
+    if (!b64) { fails.push(`${model}: no audio`); continue; }
     const parts = splitPcm(Buffer.from(b64, 'base64'), lines.length);
-    if (!parts) throw new Error('could not split Gemini audio into lines');
-    return parts.map((p, i) => { const f = path.join(DIR, `v${i}.wav`); wav(p, f); return {file: f, sec: p.length / 2 / SR}; });
+    if (!parts) { fails.push(`${model}: could not split into lines`); continue; }
+    const clips = parts.map((p, i) => { const f = path.join(DIR, `v${i}.wav`); wav(p, f); return {file: f, sec: p.length / 2 / SR}; });
+    clips.model = model;
+    return clips;
   }
-  throw lastErr || new Error('no Gemini TTS model worked');
+  throw new Error('Gemini TTS failed — ' + fails.join(' | '));
 }
 
 function edgeTTS(lines, gender) {
@@ -202,10 +207,12 @@ export async function buildVoice(job, timing, plot, getFile) {
   if (!lines.length) { res.notes.push('مفيش نص للصوت'); return res; }
 
   let clips;
-  try { clips = await geminiTTS(lines, gender); res.engine = `Google (${VOICES.gemini[gender]})`; }
+  try { clips = await geminiTTS(lines, gender); res.engine = `Google ${clips.model} (${VOICES.gemini[gender]})`; }
   catch (e) {
     console.log('Gemini TTS not used:', e.message);
-    if (/429|quota|RESOURCE_EXHAUSTED/i.test(e.message)) res.notes.push('حد Google اليومي خلص، اتعمل بصوت Microsoft');
+    if (/no GEMINI_API_KEY/.test(e.message)) res.notes.push('⚠️ مفتاح Google مش متحط في CircleCI فاتعمل بصوت Microsoft (آلي). الصوت الطبيعي محتاج GEMINI_API_KEY.');
+    else if (/429|quota|RESOURCE_EXHAUSTED/i.test(e.message)) res.notes.push('⚠️ حد Google المجاني خلص النهارده فاتعمل بصوت Microsoft (آلي). جرّب بكره أو فعّل الدفع.');
+    else res.notes.push('⚠️ Google مردّش (' + e.message.slice(0, 150) + ') فاتعمل بصوت Microsoft (آلي).');
     clips = edgeTTS(lines, gender); res.engine = `Microsoft (${VOICES.edge[gender]})`;
   }
   const p = place(lines, clips, fps, end);
