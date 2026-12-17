@@ -54,13 +54,13 @@ const MODS = [
 ];
 const MOODS = {
   luxury: {ar: 'فخم وهادي', words: ['فخم', 'فخامه', 'راقي', 'رايق', 'شيك', 'فاخر', 'luxury'], speed: 'slow',
-    prefer: ['orbit', 'arc', 'push', 'reveal', 'spiral', 'slide', 'descend', 'pull', 'track', 'tilt'], light: ['golden', 'night'], fx: {hero: ['bars']}},
+    prefer: ['orbit', 'arc', 'push', 'reveal', 'spiral', 'slide', 'descend', 'pull', 'track', 'tilt'], light: ['golden', 'sunset'], fx: {hero: ['bars']}},
   energetic: {ar: 'حماسي سريع', words: ['حماسي', 'حماس', 'اكشن', 'طاقه', 'جامد', 'ريلز', 'تيك توك', 'energetic'], speed: 'fast',
-    prefer: ['crash', 'fpv', 'vertigo', 'flyover', 'spiral', 'orbit', 'descend', 'track', 'pull', 'push'], light: ['day', 'night'], fx: {plot: ['flash', 'shake'], overview: ['flash']}},
+    prefer: ['crash', 'fpv', 'vertigo', 'flyover', 'spiral', 'orbit', 'descend', 'track', 'pull', 'push'], light: ['day', 'golden'], fx: {plot: ['flash'], overview: ['flash']}},
   documentary: {ar: 'وثائقي واضح', words: ['وثائقي', 'معلوماتي', 'بسيط', 'واضح', 'هندسي', 'شرح', 'documentary'], speed: 'normal',
-    prefer: ['topdown', 'hold', 'slide', 'push', 'track', 'descend', 'pull', 'arc'], light: ['day', 'sunset'], fx: {}},
+    prefer: ['topdown', 'hold', 'slide', 'push', 'track', 'descend', 'pull', 'arc'], light: ['day', 'day'], fx: {}},
   dramatic: {ar: 'سينمائي درامي', words: ['درامي', 'دراما', 'هوليود', 'هوليوود', 'فيلم', 'ملحمي', 'اسطوري', 'dramatic'], speed: 'normal',
-    prefer: ['reveal', 'vertigo', 'tilt', 'spiral', 'orbit', 'descend', 'pull', 'arc', 'track', 'crash'], light: ['sunset', 'night'], fx: {hero: ['bars'], plot: ['flash']}},
+    prefer: ['reveal', 'vertigo', 'tilt', 'spiral', 'orbit', 'descend', 'pull', 'arc', 'track', 'crash'], light: ['sunset', 'golden'], fx: {hero: ['bars'], plot: ['flash']}},
 };
 const FOCUS = [[['ناصيه', 'الناصيه', 'كورنر'], 'facade'], [['حديقه', 'جنينه', 'الحديقه', 'الجنينه'], 'facade'], [['الواجهه', 'واجهه'], 'facade'],
   [['الشارع', 'شارع'], 'area'], [['المساحه', 'مساحه'], 'numbers'], [['الخدمات', 'خدمات'], 'service'], [['القطعه', 'الموقع'], 'plot']];
@@ -129,7 +129,8 @@ const CANDIDATES = {
 const SERVICE_OK = {track: 'track', arc: 'arc', orbit: 'arc', spiral: 'arc', slide: 'arc', topdown: 'topdown', hold: 'topdown', push: 'push', crash: 'push', descend: 'push', vertigo: 'push'};
 const kindOf = (id) => id.startsWith('service_') ? 'service' : id;
 const MIN = {intro: 160, district: 80, plot: 90, numbers: 110, facade: 120, area: 90, service: 75, overview: 120};
-export const LIGHT = {day: {D: 0, N: 0}, golden: {D: 0.55, N: 0}, sunset: {D: 1, N: 0}, dawn: {D: 0.8, N: 0.3}, night: {D: 1, N: 1}};
+// «night» is a bright blue-hour (N 0.6), never the full dark: Islam (Dec 17) «الفيديو ليلي جدا مش واضح اي معالم»
+export const LIGHT = {day: {D: 0, N: 0}, golden: {D: 0.55, N: 0}, sunset: {D: 1, N: 0}, dawn: {D: 0.8, N: 0.3}, night: {D: 1, N: 0.6}};
 const LIGHT_AR = {day: 'نهار', golden: 'ساعة ذهبية', sunset: 'غروب', dawn: 'فجر', night: 'ليل'};
 const FX_AR = {flash: 'فلاش', shake: 'هزة', cut: 'قطع مباشر', bars: 'شريط سينما'};
 const SPEED_AR = {slow: 'بطيء', fast: 'سريع'};
@@ -162,7 +163,8 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const R = rng(hash(`${seed}|${meta.plot}|${meta.district}`));
   let mood = Object.keys(MOODS).find((k) => MOODS[k].words.some((w) => new RegExp(`(^|\\s)[وب]?${norm(w)}`).test(` ${dn}`)));
   const moodPicked = !mood;
-  if (!mood) mood = Object.keys(MOODS)[Math.floor(R() * 4)];
+  // Islam (Dec 17): no snatching camera unless he asks for it -> a mood the director picks itself is a calm one
+  if (!mood) mood = ['luxury', 'documentary'][Math.floor(R() * 2)];
   const M = MOODS[mood];
   const dirScan = direction ? parseCamera(direction) : {fx: [], unknown: []};
   const {hits: dirHits} = scan(direction, [...MODS.filter(([, v]) => v.light), ...MOVE_TABLE, ...FOCUS.map(([w, k]) => [w, {focus: k}])]);
@@ -172,6 +174,7 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const mainRoad = (meta.main_roads || []).some((r) => r.on);
   const hero = focusWord || (meta.corner || meta.detached ? 'facade' : mainRoad ? 'area' : ['plot', 'facade', 'numbers'][Math.floor(R() * 3)]);
   const prefer = [...new Set([...dirMoves, ...M.prefer])];
+  const calmOnly = moodPicked || !['energetic', 'dramatic'].includes(mood);
   const globalSpeed = direction && dirScan.speed ? dirScan.speed : M.speed;
 
   // light pattern: what the person wrote wins; else the mood's (first light, second from the «area» part on)
@@ -184,9 +187,11 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
     else if (kind === 'service' && move) move = SERVICE_OK[move];
     if (!move) {
       if (kind === 'facade' && hero === 'facade' && (meta.corner || meta.detached)) move = prev === 'orbit' ? 'spiral' : 'orbit';
-      else if (kind === 'area' && hero === 'area' && mainRoad && prev !== 'fpv') move = 'fpv';
+      else if (kind === 'area' && hero === 'area' && mainRoad && prev !== 'fpv') move = calmOnly ? 'track' : 'fpv';
       else {
         let pool = CANDIDATES[kind].filter((m) => m !== prev);
+        // fast moves (crash zoom, vertigo, FPV, fly-over) only when the person asked for them (a written move or an energetic/dramatic direction)
+        if (calmOnly) pool = pool.filter((m) => MOVES[m].energy < 2 || dirMoves.includes(m)).length ? pool.filter((m) => MOVES[m].energy < 2 || dirMoves.includes(m)) : pool;
         if (run >= 2) pool = pool.filter((m) => MOVES[m].energy === 0).length ? pool.filter((m) => MOVES[m].energy === 0) : pool;
         if (kind === 'service' && prev && MOVES[prev] && parts.length && kindOf(parts.at(-1).id) === 'service') pool = pool.length ? pool : CANDIDATES.service;
         const w = pool.map((m) => { const r = prefer.indexOf(m); return r < 0 ? 0.4 : 3 / (1 + r * 0.6); });
@@ -196,7 +201,9 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
     }
     const e = MOVES[move].energy;
     run = e > 0 ? run + 1 : 0; prev = move; prevE = e;
-    const fx = [...c.fx];
+    // factory rule (Islam, Dec 17): NO shake/tremor in any video, even when written
+    if (c.fx.includes('shake')) notes.push(`${g.title}: الهزة ممنوعة في المصنع واتشالت`);
+    const fx = c.fx.filter((f) => f !== 'shake');
     if (!user) for (const f of [...(M.fx[kind] || []), ...(kind === hero ? M.fx.hero || [] : [])]) if (!fx.includes(f)) fx.push(f);
     parts.push({id: g.id, title: g.title, move, user, speed: c.speed || speedFor(e, kind === hero && !user && mood !== 'energetic' ? 'slow' : globalSpeed), height: c.height || null, dir: c.dir || (R() < 0.5 ? 1 : -1),
       deg: c.deg || null, light: c.light || null, fx, secs: c.secs || null, hero: kind === hero || (hero === 'service' && kind === 'service')});
@@ -285,7 +292,7 @@ export function vocabularyText() {
   const L = ['🎬 كلمات الإخراج (اكتبها بعد «:» في سطر الاسكريبت، مثال: قطعة رقم 98 : زووم سريع + فلاش):', ''];
   for (const m of Object.values(MOVES)) L.push(`🎥 ${m.ar}: ${m.words.filter((w) => /[\u0600-\u06FF]/.test(w)).slice(0, 4).join(' / ')}`);
   L.push('', '⚡ السرعة: بطيء / سلو موشن / سريع', '📏 الارتفاع: واطي / عالي • الاتجاه: يمين / شمال • اللفة: نص دايرة / كاملة',
-    '🌅 الإضاءة: نهار / ساعة ذهبية / غروب / فجر / ليل', '✨ مؤثرات: فلاش / هزة / قطع / سينما', '⏱️ المدة: «6 ثواني»',
+    '🌅 الإضاءة: نهار / ساعة ذهبية / غروب / فجر / ليل', '✨ مؤثرات: فلاش / قطع / سينما (الهزة ممنوعة في المصنع)', '⏱️ المدة: «6 ثواني»',
     '', '🎞️ الإحساس العام (خانة وصف الإخراج): فخم / حماسي / وثائقي / درامي، و«ركز على الناصية/الحديقة/الشارع/المساحة/الخدمات»');
   return L.join('\n');
 }

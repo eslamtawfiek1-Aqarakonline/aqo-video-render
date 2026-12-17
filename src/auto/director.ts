@@ -114,6 +114,7 @@ function svcPose(p:Part,s:SvcInfo):Pose{
 
 // shake: a short hand-held tremor at the start of the part (or the whole part, softly)
 function shake(p:Part,f:number,pose:Pose):Pose{
+  return pose; // factory rule (Islam, Dec 17): no shake/tremor in any video
   if(!p.fx.includes('shake'))return pose;const k=f-p.from;const a=(k<30?1-k/30:0.15)*Math.hypot(pose.pos[0]-pose.tgt[0],pose.pos[1]-pose.tgt[1],pose.pos[2]-pose.tgt[2])*0.012;
   return {...pose,pos:[pose.pos[0]+Math.sin(f*2.1)*a,pose.pos[1]+Math.sin(f*2.9+1)*a,pose.pos[2]+Math.cos(f*1.7)*a]};
 }

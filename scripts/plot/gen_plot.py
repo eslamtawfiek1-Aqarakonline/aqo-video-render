@@ -172,6 +172,15 @@ loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
 if len(PLOT) > 3 and PLOT[0] == PLOT[-1]: PLOT = PLOT[:-1]
 cx = sum(p[0] for p in PLOT) / len(PLOT); cy = sum(p[1] for p in PLOT) / len(PLOT)
+# guard: the plot polygon must sit on its own number. A polygon stored in EPSG metres instead of pack-local ones
+# (Dec 17 pack bug) is moved back; anything still far away falls back to a 20 m box around the number, never a
+# scene drawn kilometres away from the plot
+if math.hypot(cx, cy) > 60 and all(abs(x) > 100000 for x, _ in PLOT[:2]):
+    PLOT = [(round(x - OX, 2), round(y - OY, 2)) for x, y in PLOT]
+    cx = sum(p[0] for p in PLOT) / len(PLOT); cy = sum(p[1] for p in PLOT) / len(PLOT)
+if math.hypot(cx, cy) > 60:
+    print(f'warning: plot polygon {round(math.hypot(cx, cy))} m from its number -> box around the number', file=sys.stderr)
+    h_ = max(6.0, math.sqrt(max(AREA_MAP, 100)) / 2); PLOT = [(-h_, -h_), (h_, -h_), (h_, h_), (-h_, h_)]; cx = cy = 0.0
 def resolve_place(t):
     t = t.strip()
     if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
@@ -261,15 +270,33 @@ def overture_shift():
                 x = a[0] + (b[0] - a[0]) * k / m - LX; y = a[1] + (b[1] - a[1]) * k / m - LY
                 if abs(x) < H - 60 and abs(y) < H - 60: pts.append((x, y, r['w'] / 2))
     if len(pts) < 300: return 0.0, 0.0
-    pts = np.array(pts); best = (-1, 0, 0)
-    base = np.minimum(dt[(H - pts[:, 1]).astype(int), (pts[:, 0] + H).astype(int)], pts[:, 2]).mean()
-    for dx in range(-40, 41):
-        cc = (pts[:, 0] + dx + H).astype(int)
-        for dy in range(-40, 41):
-            v = np.minimum(dt[(H - pts[:, 1] - dy).astype(int), cc], pts[:, 2]).mean()
-            if v > best[0]: best = (v, dx, dy)
-    # only trust a clear improvement
-    return (float(best[1]), float(best[2])) if best[0] > base * 1.1 else (0.0, 0.0)
+    pts = np.array(pts)
+    # house plots as a mask: a road centreline must never run through a plot (1689 Rawda got (-6,-40) and the arc road
+    # crossed the plot itself), so points that land inside a plot cost a lot
+    pm = Image.new('L', (2 * H, 2 * H), 0); dp = ImageDraw.Draw(pm)
+    for p in plots:
+        if abs(p[1] - LX) < H + 60 and abs(p[2] - LY) < H + 60:
+            Q = [(x - LX + H, H - (y - LY)) for x, y in dq(p[6])]
+            if len(Q) > 2: dp.polygon(Q, fill=255)
+    pm = np.array(pm) > 0
+    def score(dx, dy):
+        r = (H - pts[:, 1] - dy).astype(int); c = (pts[:, 0] + dx + H).astype(int)
+        return np.minimum(dt[r, c], pts[:, 2]).mean() - 6.0 * pm[r, c].mean()
+    base = score(0, 0); grid = {}
+    for dx in range(-40, 41, 2):
+        for dy in range(-40, 41, 2): grid[(dx, dy)] = score(dx, dy)
+    top = max(grid.values())
+    # the best score, but among near-equal ones the SMALLEST shift (a street grid repeats: big shifts alias onto the next street)
+    near = [k for k, v in grid.items() if v >= top - 0.03 * abs(top) - 0.02]
+    bx, by = min(near, key=lambda k: math.hypot(*k))
+    best = (score(bx, by), bx, by)
+    for dx in range(bx - 1, bx + 2):
+        for dy in range(by - 1, by + 2):
+            v = score(dx, dy)
+            if v > best[0] + 1e-9: best = (v, dx, dy)
+    # only trust a clear improvement, never a shift at the edge of the search
+    if best[0] <= base * 1.1 + 0.05 or max(abs(best[1]), abs(best[2])) >= 40: return 0.0, 0.0
+    return float(best[1]), float(best[2])
 RAW_ROADS = load('oroads'); DT = None
 SDX, SDY = overture_shift()
 oroads = [(r['w'], [(round(a - LX + SDX, 1), round(b - LY + SDY, 1)) for a, b in dq(r['p'])]) for r in RAW_ROADS]
@@ -541,10 +568,24 @@ def draw(half, ox, oy, N, out, night):
         for i in range(5000):
             x = rr.uniform(ox - half, ox + half); y = rr.uniform(oy - half, oy + half); r = rr.uniform(4, 40) * s
             v = rr.randint(-10, 8); X, Y = f(x, y); dr.ellipse([X - r, Y - r, X + r, Y + r], fill=(190 + v, 187 + v, 181 + v, 50))
+    # streets straight from the city map (curb blocks), so new districts with nothing on OpenStreetMap still show
+    # their real street grid: asphalt ring around every block, then the block itself; big blocks with no plot
+    # numbers (service / open land) get their own colour
+    for A_, nlab, P in cblocks:
+        if not vis(P): continue
+        Q = [f(*q) for q in P] + [f(*P[0])]
+        dr.line(Q, fill=(24, 30, 44, 255) if night else (96, 98, 104, 255), width=max(2, int(22 * s)), joint='curve')
+    for A_, nlab, P in cblocks:
+        if not vis(P): continue
+        Q = [f(*q) for q in P]
+        fill = ((46, 56, 78, 255) if night else (214, 209, 199, 255)) if nlab else ((40, 70, 66, 255) if night else (206, 200, 172, 255))
+        dr.polygon(Q, fill=fill)
+        dr.line(Q + [Q[0]], fill=(150, 200, 255, 220) if night else (244, 242, 236, 255), width=max(1, int(0.9 * s)))
+    if not night:
         for P in blocks:  # every plot of the map as a paved block, a bit lighter than the ground
             if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], fill=(212, 207, 197, 255))
     for P in L['parcel']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(70, 120, 200, 150) if night else (160, 154, 142, 170), width=max(1, int(0.5 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=(90, 140, 220, 190) if night else (140, 132, 118, 210), width=max(1, int(0.6 * s)))
     for P in greens:
         if vis(P): dr.polygon([f(*q) for q in P], fill=(30, 90, 60, 200) if night else (124, 160, 96, 220))
     for P in L['road']:
@@ -559,6 +600,12 @@ def draw(half, ox, oy, N, out, night):
         if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
+# city blocks (scripts/plot/build_pack/blocks.py): [area, plot labels inside, flat dm ints], kept near the plot only
+cblocks = []
+if os.path.exists(f'{C}/blocks.json.gz'):
+    for a_, nl, fl in load('blocks'):
+        if abs(fl[0] / 10 - LX) < R + 900 and abs(fl[1] / 10 - LY) < R + 900:
+            cblocks.append((a_, nl, [loc(x, y) for x, y in dq(fl)]))
 for night, nm in ((0, 'day'), (1, 'night')):
     draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
