@@ -15,6 +15,7 @@ ap.add_argument('--tex', type=int, default=4096); ap.add_argument('--choice', ty
 ap.add_argument('--photos', default='', help='"name|image path; ..." photos of requested places')
 ap.add_argument('--show-plot', default='yes', help='no = never write the plot number in the video')
 ap.add_argument('--show-area', default='yes', help='no = never write the area/district name in the video')
+ap.add_argument('--size', default='', help='plot area typed in the form (m²). Used as the area shown in the video when it is exact; ignored when it says approx (تقريبا / ~ / حوالي)')
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
@@ -109,6 +110,15 @@ if MUJ_POLYS and MUJ:
 # same-number labels that are not house plots (road-island scraps, whole green/service blocks) go last-resort only
 normal = [p for p in pool if 60 <= p[3] <= 6000]
 if normal: pool = normal
+# area typed in the form: «209» = exact (the person's word beats the map's figure), «209 تقريبا» = only a hint, ignored here
+SIZE = 0
+_sz = re.search(r'\d+(?:[.,]\d+)?', (A.size or '').translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+if _sz and not re.search(r'تقريب|حوال|~|حوالى|approx', A.size or '', re.I):
+    SIZE = float(_sz.group().replace(',', '.'))
+    if not 20 <= SIZE <= 20000: SIZE = 0
+if SIZE and len(pool) > 1:  # several same-number plots: those whose map area fits the typed one come first/alone
+    fit = [p for p in pool if abs(p[3] - SIZE) <= 0.12 * SIZE]
+    if fit: pool = fit
 if not pin and (len(pool) > 1 or RELAX):
     if di is None and not RELAX: fail(f'فيه {len(pool)} قطعة رقمها {n} في المدينة — اكتب اسم المنطقة (الحي) والمجاورة')
     # same number in several mujawaras of one district: no mujawara outlines on the map, so let the person pick
@@ -154,6 +164,8 @@ if A.choice == 0 and (len(pool) > 1 or RELAX):
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0
+AREA_MAP = AREA
+if SIZE and abs(AREA - SIZE) > 0.05 * SIZE: AREA = SIZE  # the typed (exact) area is what the video shows
 if di is not None: DI = di
 if MUJ_POLYS and not MUJ: MUJ = muj_of(P0) or ''
 loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
@@ -551,7 +563,7 @@ for night, nm in ((0, 'day'), (1, 'night')):
     draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
-meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
+meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
