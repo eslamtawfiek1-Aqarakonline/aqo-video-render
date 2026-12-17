@@ -11,6 +11,7 @@ import {radialTexture, labelTexture, pinTexture} from '../textures';
 import {T, clamp, camAt, lineProgress, svcPhase, SLOT, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
 import {HEAD} from './timelineAuto';
+import {ACTIVE, directedLight} from './director';
 const HEADX=HEAD[0], HEADZ=HEAD[1];
 const SE=FACE;
 const VS:[number,number,number]=[Math.min(1.6,Math.max(0.5,(META.front||20)/20)),1,Math.min(1.8,Math.max(0.5,(META.depth||35)/35))];
@@ -24,8 +25,12 @@ const texFar=loadTex('auto/night_far.jpg'), texNear=loadTex('auto/night_near.jpg
 const dayFar=loadTex('auto/day_far.jpg'), dayNear=loadTex('auto/day_near.jpg');
 const PHOTO_TEX=LANDMARKS.map((l:any)=>l.photo?loadTex(l.photo):null); // load before the first frame
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
-export const dusk=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing.sin));
-export const night=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
+const duskClassic=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing.sin));
+const introNight=(f:number)=>INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
+const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
+// the director's light (نهار/ساعة ذهبية/غروب/ليل) replaces the classic day->night; the night intro still opens at night
+export const dusk=(f:number)=>ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
+export const night=(f:number)=>ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
 // night intro: city lights switch on in a wave that travels with the camera toward the plot
 export const revealR=(f:number)=>INTRO==='night'&&f<T.plotIn+20?lerp(250,3200,clamp(f,10,T.plotIn-30,Easing.inOut(Easing.quad))):1e7;
 function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
@@ -239,9 +244,9 @@ export const SceneAuto:React.FC=()=>{
       gl_FragColor=vec4(c,1.0);}`}),[]);
 
   // ---------- per-frame ----------
-  const {pos,tgt}=camAt(f);
+  const {pos,tgt,fov}=camAt(f);
   camera.position.set(pos[0],pos[1],pos[2]);camera.lookAt(tgt[0],tgt[1],tgt[2]);
-  const cam=camera as THREE.PerspectiveCamera;cam.far=14000;cam.near=1;cam.updateProjectionMatrix();
+  const cam=camera as THREE.PerspectiveCamera;cam.far=14000;cam.near=1;cam.fov=fov||52;cam.updateProjectionMatrix();
   const D=dusk(f), N=night(f);
   scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
   gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;

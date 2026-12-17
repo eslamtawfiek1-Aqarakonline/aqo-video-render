@@ -2,7 +2,8 @@ import React, {useEffect, useState} from 'react';
 import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt, svcPhase, SLOT} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, SLOT, svcLen} from './timelineAuto';
+import {FLASHES, directedBars} from './director';
 import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
 import {PHONES, VOICE, musicVolume} from '../props';
@@ -43,8 +44,16 @@ const Outro:React.FC=()=>{const f=useCurrentFrame();if(f<T.outro)return null;con
   const pill=clamp(f,O+62,O+76,Easing.out(Easing.back(2)));
   const logo=clamp(f,O+108,O+130,Easing.out(Easing.back(1.4)));const ph=clamp(f,O+125,O+142,Easing.out(Easing.back(1.6)));const chips=clamp(f,O+140,O+156);
   const beat=1+0.04*Math.max(0,Math.sin((f-O)/4.5))*(1-ph2);
+  const soc=clamp(f,O+14,O+30,Easing.out(Easing.cubic));
   return <AbsoluteFill style={{background:`radial-gradient(ellipse at 50% 40%, rgba(12,20,40,${(0.8+0.17*ph2)*bg}) 0%, rgba(3,6,14,${(0.94+0.05*ph2)*bg}) 75%)`,direction:'rtl',fontFamily:'Cairo'}}>
-    <div style={{position:'absolute',top:lerpN(520,150,ph2),width:'100%',transform:`scale(${lerpN(1,0.74,ph2)*beat})`,transformOrigin:'50% 0%'}}>
+    {/* always on the last screen, at the very top: like / share / follow */}
+    <div style={{position:'absolute',top:28,width:'100%',display:'flex',flexDirection:'column',alignItems:'center',gap:8,opacity:Math.min(1,soc),transform:`translateY(${(1-Math.min(1,soc))*-50}px)`}}>
+      <div style={{fontWeight:900,fontSize:50,color:'#fff',textShadow:'0 4px 18px rgba(0,0,0,0.7)'}}>لو عجبك الفيديو</div>
+      <div style={{display:'flex',gap:18}}>{[['👍','لايك'],['↗️','شير'],['🔔','متابعة']].map(([ic,tx],k)=>{const o=clamp(f,O+22+k*7,O+34+k*7,Easing.out(Easing.back(2)));
+        return <div key={tx} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 30px',borderRadius:40,background:'rgba(255,255,255,0.10)',border:`3px solid ${gold}`,opacity:Math.min(1,o),transform:`scale(${0.6+0.4*o})`}}>
+          <span style={{fontFamily:'"Noto Color Emoji"',fontSize:44,transform:`rotate(${Math.sin((f-O)/6+k)*8}deg)`}}>{ic}</span><span style={{fontWeight:900,fontSize:46,color:gold}}>{tx}</span></div>;})}</div>
+    </div>
+    <div style={{position:'absolute',top:lerpN(520,285,ph2),width:'100%',transform:`scale(${lerpN(1,0.74,ph2)*beat})`,transformOrigin:'50% 0%'}}>
       <Words text="لو عندك عقار" at={O+6} size={96}/>
       <Words text="وعايزه يظهر بالشكل ده" at={O+18} size={78} weight={700} color="#dbe4f5"/>
       <div style={{marginTop:14}}><Words text="ويتباع أسرع" at={O+34} size={150} sweep/></div>
@@ -88,7 +97,7 @@ const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=
 // cinema language: letterbox bars on the hero moments (descent on the plot, the corner/facade orbit),
 // a warm light leak when the camera reaches the corner, and a soft gold grade during the orbit
 const Cinema:React.FC=()=>{const f=useCurrentFrame();
-  const bars=Math.max(clamp(f,T.plotIn-30,T.plotIn)*(1-clamp(f,T.numbers-20,T.numbers)),clamp(f,T.orbit-10,T.orbit+15)*(1-clamp(f,T.junction-15,T.junction+10)));
+  const bars=Math.max(directedBars(f),clamp(f,T.plotIn-30,T.plotIn)*(1-clamp(f,T.numbers-20,T.numbers)),clamp(f,T.orbit-10,T.orbit+15)*(1-clamp(f,T.junction-15,T.junction+10)));
   const leakAt=CORNER?T.orbit+95:T.orbit+60;const leak=clamp(f,leakAt,leakAt+18)*(1-clamp(f,leakAt+22,leakAt+60));
   const grade=clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-20,T.junction));
   const H=130*bars;
@@ -110,7 +119,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
     <Cinema/>
     {INTRO!=='globe'&&<Title a={12} b={135} text="مدينة السادات" sub={INTRO==='night'?'المدينة بتنور… لحد موقعك':'من الخريطة الهندسية للمدينة… إلى موقعك'}/>}
-    <Title a={160} b={290} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
+    <Title a={160} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
     <Title a={T.boxUp+10} b={T.numbers-5} text={SHOW_PLOT?`قطعة رقم ${META.plot}`:'موقع القطعة'} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
     <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
     {META.front>0&&META.depth>0&&<Chip a={T.numbers+60} b={T.orbit} i={1} label="الأبعاد" value={`${Math.round(META.front)} × ${Math.round(META.depth)} م`}/>}
@@ -121,10 +130,11 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
     {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?`عرض ${r.width} م`:`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1480}/>)}
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}
-    <Title a={T.routes+10} b={T.routes+T.routeEach*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
+    <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
     <Overview/>
     <Flash at={T.numbers+18}/>
+    {FLASHES.map((a,k)=><Flash key={'df'+k} at={a}/>)}
     <Compass/>
     <Outro/>
     {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}

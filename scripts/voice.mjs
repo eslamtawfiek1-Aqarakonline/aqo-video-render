@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync, execFileSync} from 'node:child_process';
+import {scriptRows, splitLine} from './director.mjs';
 
 const DIR = 'public/voice';
 const SR = 24000; // Gemini returns 16-bit mono PCM at 24 kHz
@@ -29,6 +30,9 @@ export function spokenDistance(m) {
   return rest ? `${k} و${rest} متر` : k;
 }
 
+// last line of EVERY video (also added after the person's script when it has no line for the ending)
+export const OUTRO_LINE = 'لو عجبك الفيديو، لايك وشير وتابعنا… ولو عندك عقار وعايزه يتباع أسرع، كلمنا';
+
 // commentary the factory writes on its own (Egyptian Arabic, short enough for each part)
 export function autoLines(t, plot) {
   const meta = plot.meta || {}, lms = plot.landmarks || [];
@@ -47,14 +51,15 @@ export function autoLines(t, plot) {
   L.area = roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
   lms.forEach((l, i) => { L[`service_${i + 1}`] = `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`; });
   L.overview = 'كل اللي محتاجه… جنبك';
-  L.outro = 'لو عندك عقار وعايزه يتباع أسرع… كلمنا';
+  L.outro = OUTRO_LINE;
   return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
 }
 
 // the person's script: one line per part, in the order of the timing sheet; "-" or an empty line skips a part.
 // A line may also start with the second it should begin at: "12: نص" or "12.5 - نص".
 export function scriptLines(t, script) {
-  const raw = String(script || '').replace(/\r/g, '').split(/\n|\s*\|\s*/).map((x) => x.trim());
+  // «نص || كاميرا»: only the text before «||» is spoken; the camera part goes to the director (scripts/director.mjs)
+  const raw = scriptRows(script).map((row) => { const m = row.match(/^(\d+(?:\.\d+)?\s*[:\-–]\s*)(.+)$/); return m ? (splitLine(m[2]).voice ? m[1] + splitLine(m[2]).voice : '') : splitLine(row).voice; });
   while (raw.length && !raw[raw.length - 1]) raw.pop();
   const out = [], notes = [];
   raw.forEach((line, i) => {
@@ -168,7 +173,8 @@ export async function buildVoice(job, timing, plot, getFile) {
   let script = String(job.script || '');
   if (!script && job.script_b64) { try { script = Buffer.from(String(job.script_b64), 'base64').toString('utf8'); } catch {} }
   const want = String(job.voice_mode || '').trim().toLowerCase();
-  const mode = job.voice ? 'voice' : script.trim() ? 'script' : ['music', 'none', 'off', 'موسيقى'].includes(want) ? 'music' : 'auto';
+  const spoken = scriptRows(script).some((r) => splitLine(r.replace(/^\d+(?:\.\d+)?\s*[:\-–]\s*/, '')).voice.replace(/^-$/, ''));
+  const mode = job.voice ? 'voice' : spoken ? 'script' : ['music', 'none', 'off', 'موسيقى'].includes(want) ? 'music' : 'auto';
   const res = {mode, engine: '', clips: [], notes: []};
   if (mode === 'music') return res;
   fs.rmSync(DIR, {recursive: true, force: true}); fs.mkdirSync(DIR, {recursive: true});
@@ -187,7 +193,11 @@ export async function buildVoice(job, timing, plot, getFile) {
   }
 
   let lines;
-  if (mode === 'script') { const s = scriptLines(timing, script); lines = s.lines; res.notes.push(...s.notes); }
+  if (mode === 'script') {
+    const s = scriptLines(timing, script); lines = s.lines; res.notes.push(...s.notes);
+    const end = timing.segments.find((g) => g.id === 'outro');
+    if (end && !lines.some((l) => l.id === 'outro' || l.from >= end.from)) lines.push({id: 'outro', from: end.from, to: end.to, text: OUTRO_LINE});
+  }
   else lines = autoLines(timing, plot);
   if (!lines.length) { res.notes.push('مفيش نص للصوت'); return res; }
 
