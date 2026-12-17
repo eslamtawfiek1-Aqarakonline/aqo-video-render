@@ -95,6 +95,16 @@ if pin:
     if near_pool: pool = near_pool
     elif di is None: fail(f'مفيش قطعة رقمها {n} في حدود 3 كم من اللوكيشن — راجع الرقم أو اللوكيشن')
     else: pin = None  # a wrong pin must not beat the district name: fall back to the district alone
+# official mujawara outlines (city/mujawaras.json.gz, traced from the engineers' mujawara PDFs onto the city map)
+MUJ_POLYS = [m for m in load('mujawaras') if m['district'] == DNAME] if DNAME and os.path.exists(f'{C}/mujawaras.json.gz') else []
+def muj_of(p):
+    for m in MUJ_POLYS:
+        if pip(p[1], p[2], dq(m['p'])): return m['muj']
+    return None
+if MUJ_POLYS and MUJ:
+    inm = [p for p in pool if muj_of(p) == MUJ]
+    if inm: pool = inm
+    else: fail(f'رقم القطعة {n} مش موجود في {DNAME} المجاورة {MUJ} على الخريطة — راجع الرقم أو رقم المجاورة')
 if not pin and len(pool) > 1:
     if di is None: fail(f'فيه {len(pool)} قطعة رقمها {n} في المدينة — اكتب اسم المنطقة (الحي) والمجاورة')
     # same number in several mujawaras of one district: no mujawara outlines on the map, so let the person pick
@@ -130,12 +140,13 @@ if A.choice == 0 and len(pool) > 1:
             dr.polygon([f(*q) for q in dq(p[6])], fill=(230, 60, 50))
             X, Y = f(p[1], p[2]); dr.ellipse([X - 34, Y - 34, X + 34, Y + 34], fill=(20, 24, 40)); dr.text((X, Y), str(i + 1), fill='white', font=ft, anchor='mm')
         im.save(f'{A.out}/public/auto/pick.jpg', quality=85)
-        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None} for i, p in enumerate(top)],
-                          'image': 'public/auto/pick.jpg', 'error': (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة)') + (' — اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' — دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
+        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None, 'mujawara': muj_of(p)} for i, p in enumerate(top)],
+                          'image': 'public/auto/pick.jpg', 'error': (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —')) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0
 if di is not None: DI = di
+if MUJ_POLYS and not MUJ: MUJ = muj_of(P0) or ''
 loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
 if len(PLOT) > 3 and PLOT[0] == PLOT[-1]: PLOT = PLOT[:-1]
