@@ -23,3 +23,4 @@ export const INTRO:string=META.intro||'clouds';
 // corner plot: the corner vertex + outward direction (half-circle mark), and the «غير ملتصق» garden strip
 export const CORNER:{x:number;z:number;dx:number;dz:number}|null=META.corner_pt?{x:META.corner_pt.x,z:-META.corner_pt.y,dx:META.corner_pt.dir[0],dz:-META.corner_pt.dir[1]}:null;
 export const GARDEN:V2[]=(d.garden||[]).map(w); // [0]->[1] = the plot side, [2],[3] = the far side
+export const ROUTE:V2[]=(d.route||[]).map(w); // plot -> main road along the streets (moving light / car)

@@ -18,6 +18,7 @@ ap.add_argument('--show-area', default='yes', help='no = never write the area/di
 ap.add_argument('--size', default='', help='plot area typed in the form (m²). Used as the area shown in the video when it is exact; ignored when it says approx (تقريبا / ~ / حوالي)')
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
+ap.add_argument('--edits', default='', help="the person's edits for this plot (bot «تعديل N: ...»), plain text read by rules")
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
@@ -39,6 +40,22 @@ def seg_d(px, py, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]; L = dx * dx + dy * dy
     t = 0 if L == 0 else max(0, min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / L))
     return math.hypot(px - a[0] - t * dx, py - a[1] - t * dy)
+def poly_gap(P, Q):  # shortest distance between two polygons' outlines (0 if they touch)
+    a = min(seg_d(x, y, Q[i], Q[(i + 1) % len(Q)]) for x, y in P for i in range(len(Q)))
+    b = min(seg_d(x, y, P[i], P[(i + 1) % len(P)]) for x, y in Q for i in range(len(P)))
+    return min(a, b)
+def closest_pair(P, Q):  # (point on P, point on Q) closest to each other
+    best = None
+    for x, y in P:
+        for i in range(len(Q)):
+            a, b = Q[i], Q[(i + 1) % len(Q)]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy
+            t = 0 if LL == 0 else max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / LL)); qx, qy = a[0] + t * dx, a[1] + t * dy
+            d = math.hypot(x - qx, y - qy)
+            if best is None or d < best[0]: best = (d, (x, y), (qx, qy))
+    return best
+def ar_norm(t):
+    t = re.sub(r'[\u064B-\u0652\u0640]', '', t or '')
+    return t.translate(str.maketrans('ةىأإآ', 'هيااا'))
 def line_d(px, py, L): return min(seg_d(px, py, L[i], L[i + 1]) for i in range(len(L) - 1))
 def near(L, x, y, r): return any(abs(p[0] - x) < r and abs(p[1] - y) < r for p in L[::max(1, len(L) // 6)] + [L[-1]])
 
@@ -431,8 +448,9 @@ for a_, nl, P in cblocks:
     bx = sum(q[0] for q in P) / len(P); by = sum(q[1] for q in P) / len(P)
     if not pip(bx, by, P) or math.hypot(bx - cx, by - cy) > 1500: continue
     if any(len(g) > 2 and pip(bx, by, g) for g in L['green']): continue
-    if any(pip(s_['x'] - LX, s_['y'] - LY, P) for s_ in svc): continue
-    EMPTY.append((a_, bx, by, P))
+    named = [s_ for s_ in svc if pip(s_['x'] - LX, s_['y'] - LY, P)]
+    EMPTY.append((a_, bx, by, P, named))
+    if named: continue
     svc.append({'k': 'services', 'i': '🏛️', 'name': 'منطقة خدمات', 'x': bx + LX, 'y': by + LY, 'src': 'map-block', 'block_m2': a_})
 AR_NAMES = {'Al Ryada University': 'جامعة الريادة', 'Sadat City University': 'جامعة مدينة السادات', 'University of Sadat City': 'جامعة مدينة السادات'}
 CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'وحدة صحية', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
@@ -466,14 +484,88 @@ for x0, y0, _, _ in SV:
     sc = len(fresh) - math.hypot(x0 - cx, y0 - cy) / 500
     if len(names) >= 4 and len(fresh) >= 3 and (best_z is None or sc > best_z[0]): best_z = (sc, mem)
 # a big service block close by (Islam: the «خدمات» block in front of 576 النرجس 7 serves the whole district) beats a far cluster
-big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 300 and e[0] >= 4000), key=lambda e: e[0], default=None)
+# Islam's rules (Dec 17): «أكبر منطقة خدمات» = the block with mosque, schools, institutes, malls, nursery, hospital;
+# «قريب من منطقة خدمات» / an edit naming the empty area = the NEAREST empty block. His saved edits (--edits) are read here.
+EDN = ar_norm(A.edits)
+ED_ZONE = 'خدمات' in EDN and any(w in EDN for w in ('فارغ', 'فاضي', 'قدام', 'امام', 'كبير', 'مقابل', 'الجزء', 'المنطقه', 'المساحه'))
+ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN)
+EDITS_DONE = []
+# open land with no curb block at all (e.g. the wide empty band in front of 576 النرجس 7 that serves the whole
+# district): street space wider than any street (> 22 m from every block) grown back to its edges
+def open_lands():
+    try:
+        import numpy as np
+        from scipy import ndimage
+    except Exception: return []
+    RES = 3.0; HW = 700; N_ = int(2 * HW / RES); x0, y0 = cx - HW, cy - HW
+    im = Image.new('L', (N_, N_), 0); d_ = ImageDraw.Draw(im)
+    for a_, nl, P in cblocks:
+        xs_ = [q[0] for q in P]; ys_ = [q[1] for q in P]
+        if max(xs_) < x0 or min(xs_) > x0 + 2 * HW or max(ys_) < y0 or min(ys_) > y0 + 2 * HW: continue
+        d_.polygon([((x - x0) / RES, (y0 + 2 * HW - y) / RES) for x, y in P], fill=1)
+    d_.polygon([((x - x0) / RES, (y0 + 2 * HW - y) / RES) for x, y in PLOT], fill=1)
+    # every numbered plot and green area of the map counts as built land (old districts have no curb blocks everywhere)
+    for p_ in plots:
+        if abs(p_[1] - LX - cx) < HW + 60 and abs(p_[2] - LY - cy) < HW + 60 and len(p_[6]) >= 6:
+            d_.polygon([((x - x0) / RES, (y0 + 2 * HW - y) / RES) for x, y in [loc(*q) for q in dq(p_[6])]], fill=1)
+    for G in L['green']:
+        if len(G) > 2: d_.polygon([((x - x0) / RES, (y0 + 2 * HW - y) / RES) for x, y in G], fill=1)
+    free = ~np.array(im, dtype=bool)
+    if free.all(): return []
+    dt = ndimage.distance_transform_edt(free) * RES
+    lab, k = ndimage.label(dt > 22)
+    out = []
+    pr, pc = (y0 + 2 * HW - cy) / RES, (cx - x0) / RES
+    for i in range(1, k + 1):
+        core = lab == i
+        reg = ndimage.binary_dilation(core, iterations=int(22 / RES) + 1) & free
+        a_ = float(reg.sum()) * RES * RES
+        if a_ < 4000: continue
+        dist, (ir, ic) = ndimage.distance_transform_edt(~reg, return_indices=True)
+        # gap = from the plot outline to the region
+        g = float(min(dist[min(N_ - 1, max(0, int((y0 + 2 * HW - y) / RES))), min(N_ - 1, max(0, int((x - x0) / RES)))] for x, y in PLOT)) * RES
+        if g > 300: continue
+        r0, c0 = int(round(pr)), int(round(pc)); r0, c0 = min(N_ - 1, max(0, r0)), min(N_ - 1, max(0, c0))
+        b_ = (x0 + (ic[r0, c0] + 0.5) * RES, y0 + 2 * HW - (ir[r0, c0] + 0.5) * RES)
+        deep = core & (dt > 40) if (core & (dt > 40)).any() else core
+        rr, cc = np.nonzero(deep); j = int(np.argmin((rr - pr) ** 2 + (cc - pc) ** 2))
+        out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1]))}))
+    return out
+OPEN = open_lands() if ED_ZONE else []  # open land counts only when the person said the plot is near a services zone
+GAP = {}
+def gap_of(e):
+    if e[3] is None: return e[5]['gap']
+    k = id(e)
+    if k not in GAP: GAP[k] = poly_gap(PLOT, e[3])
+    return GAP[k]
+ZC = [e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 600] + OPEN
+adj = [e for e in ZC if gap_of(e) <= 60 and e[0] >= 1500]
+if adj:  # right across the street: the biggest one is the district's services zone
+    big = max(adj, key=lambda e: e[0])
+elif ED_ZONE:  # the person said it is near a services zone: the nearest empty area
+    big = min(ZC, key=lambda e: (round(gap_of(e) / 15), -e[0]), default=None)
+else:
+    big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 300 and e[0] >= 4000), key=lambda e: e[0], default=None)
+if big and ED_ZONE: EDITS_DONE.append('المساحة الفاضية قدام القطعة = منطقة الخدمات')
+FRONT_GAP = gap_of(big) if big else 1e9
+# measured distance plot -> services land (Islam: never say «right in front» unless it is; show the real metres).
+# Open land has no curb on its side, so add a street width (~15 m) to the gap measured to our own curb.
+ZONE_D = (FRONT_GAP + (15 if big[3] is None else 0)) if big else 1e9
+FRONT = big is not None and FRONT_GAP <= 60  # the services zone is right across the street from the plot
+ZONE_ITEMS = ['مسجد', 'مدارس', 'معاهد', 'حضانة', 'مولات', 'مستشفى']
 if big: best_z = None
 elif not best_z: big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 1200 and e[0] >= 6000), key=lambda e: e[0], default=None)
 if not best_z and EMPTY:
     if big:
         pick = [p_ for p_ in pick if not (p_['src'] == 'map-block' and abs(p_['x'] - big[1]) < 1 and abs(p_['y'] - big[2]) < 1)]
-        z = as_pick({'k': 'zone', 'i': '🏛️', 'name': 'منطقة الخدمات الرئيسية', 'src': 'map-block'}, big[1], big[2], max(10, math.hypot(big[1] - cx, big[2] - cy)))
-        z['items'] = []; z['block_m2'] = big[0]; pick.append(z); pick.sort(key=lambda p: p['m'])
+        z = as_pick({'k': 'zone', 'i': '🏛️', 'name': 'منطقة الخدمات الرئيسية', 'src': 'map-block'}, big[1], big[2], max(10, ZONE_D if ZONE_D < 1e8 else math.hypot(big[1] - cx, big[2] - cy)))
+        inside = []
+        for s_ in (big[4] if len(big) > 4 else []):
+            nm_ = s_['name'] if re.search(r'[\u0600-\u06FF]', s_['name']) else CAT_AR.get(s_['k'], '')
+            if nm_ and nm_ not in inside and nm_ not in ('منطقة خدمات', 'خدمات'): inside.append(nm_)
+        z['items'] = (inside + [t for t in ZONE_ITEMS if not any(t[:3] in q for q in inside)])[:6]; z['block_m2'] = big[0]
+        if FRONT: z['front'] = True  # across the street: the card says «على بعد N م بس» with the measured distance
+        pick.append(z); pick.sort(key=lambda p: p['m'])
 if best_z:
     mem = best_z[1]; zx = sum(t[0] for t in mem) / len(mem); zy = sum(t[1] for t in mem) / len(mem); zd = math.hypot(zx - cx, zy - cy)
     items = []
@@ -523,6 +615,138 @@ for w, Pr, c in sorted(cands, key=lambda t: t[2][0]):
         edge = min(seg_d(c[1], c[2], PLOT[i], PLOT[(i + 1) % len(PLOT)]) for i in range(len(PLOT)))
         main_roads.append({'edge': round(edge), 'on': edge <= width / 2 + 10, 'm': round(c[0]), 'width': int(round(width / 5) * 5), 'x': round(c[1], 1), 'y': round(c[2], 1), 'dir': [round(c[3], 3), round(c[4], 3)], 'line': [list(q) for q in Pr]})
         if len(main_roads) == 2: break
+# the street between the plot and the services zone is a main street (Islam, Dec 17); an edit can also say the
+# facade street is a main street
+def street_along(pt, nx, ny, half=110):
+    return [[round(pt[0] - ny * half, 1), round(pt[1] + nx * half, 1)], [round(pt[0] + ny * half, 1), round(pt[1] - nx * half, 1)]]
+FRONT_ST = None
+if FRONT:
+    if big[3] is not None: d_, a_, b_ = closest_pair(PLOT, big[3])
+    else:
+        b_ = big[5]['pt']; a_ = min(PLOT, key=lambda q: math.hypot(q[0] - b_[0], q[1] - b_[1])); d_ = math.hypot(a_[0] - b_[0], a_[1] - b_[1])
+    mx_, my_ = (a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2; nl_ = math.hypot(b_[0] - a_[0], b_[1] - a_[1]) or 1
+    nx_, ny_ = ((b_[0] - a_[0]) / nl_, (b_[1] - a_[1]) / nl_) if d_ > 1 else (fnx, fny)
+    # follow the curb of the plot's own block near the plot (shifted to the street middle) instead of a straight stub
+    own = [P for _, _, P in cblocks if pip(cx, cy, P)]
+    Q = min(own, key=area) if own else (big[3] or [(a_[0] - ny_ * 100, a_[1] + nx_ * 100), (a_[0] + ny_ * 100, a_[1] - nx_ * 100)]); dens = []
+    for i in range(len(Q)):
+        a, b = Q[i], Q[(i + 1) % len(Q)]; k = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) // 6))
+        dens += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
+    anc = a_ if own else b_  # our curb (plot's block) or the zone's curb
+    i0 = min(range(len(dens)), key=lambda i: math.hypot(dens[i][0] - anc[0], dens[i][1] - anc[1]))
+    c_ = dens[i0]
+    if big[3] is None: sw_ = 0  # open land: no curb on the far side, width unknown
+    else: sw_ = math.hypot(b_[0] - c_[0], b_[1] - c_[1]) if own else d_  # curb to curb
+    half_ = sw_ / 2 if sw_ else 8
+    if own: mx_, my_ = c_[0] + nx_ * half_, c_[1] + ny_ * half_
+    sh = (mx_ - c_[0], my_ - c_[1]); run = [dens[i0]]
+    def faces(q):  # this curb point still looks across the street toward the zone (stops at the block corners)
+        tx, ty = q[0] + nx_ * 12, q[1] + ny_ * 12
+        return not any(pip(tx, ty, P) for _, _, P in cblocks if abs(P[0][0] - tx) < 600 and abs(P[0][1] - ty) < 600)
+    for st in (1, -1):
+        k = i0; acc = 0
+        while acc < 130:
+            k2 = (k + st) % len(dens); acc += math.hypot(dens[k2][0] - dens[k][0], dens[k2][1] - dens[k][1]); k = k2
+            if k == i0 or not faces(dens[k]): break
+            run.append(dens[k]) if st == 1 else run.insert(0, dens[k])
+    if len(run) < 3: run = [(c_[0] + ny_ * 60, c_[1] - nx_ * 60), c_, (c_[0] - ny_ * 60, c_[1] + nx_ * 60)]
+    line_ = [[round(x + sh[0], 1), round(y + sh[1], 1)] for x, y in run]
+    FRONT_ST = {'edge': 0, 'on': True, 'm': round(d_ / 2), 'width': int(min(40, max(10, round(sw_ / 5) * 5))) if sw_ else 0, 'x': round(mx_, 1), 'y': round(my_, 1),
+                'dir': [round(-ny_, 3), round(nx_, 3)], 'note': 'قدام منطقة الخدمات', 'line': line_}
+elif ED_MAIN:
+    fm = ((PLOT[0][0] + PLOT[1][0]) / 2 + fnx * 10, (PLOT[0][1] + PLOT[1][1]) / 2 + fny * 10)
+    FRONT_ST = {'edge': 0, 'on': True, 'm': 10, 'width': 0, 'x': round(fm[0], 1), 'y': round(fm[1], 1), 'dir': [round(-fny, 3), round(fnx, 3)], 'note': 'قدام الواجهة', 'line': street_along(fm, fnx, fny)}
+if FRONT_ST:
+    if ED_MAIN: EDITS_DONE.append('الشارع اللي قدام القطعة = شارع رئيسي')
+    main_roads = [FRONT_ST] + [r for r in main_roads if not (abs(r['dir'][0] * FRONT_ST['dir'][0] + r['dir'][1] * FRONT_ST['dir'][1]) > 0.9 and math.hypot(r['x'] - FRONT_ST['x'], r['y'] - FRONT_ST['y']) < 60)]
+    main_roads = main_roads[:2]
+# zone right in front: far map services (1 km+) would wrongly say the services are far -> keep only near ones,
+# greens and the places the person asked for (added below)
+if FRONT:
+    pick = [p_ for p_ in pick if p_['key'] in ('zone', 'green') or p_['m'] <= 600]
+# always show the nearest services block of the map (other than the main zone) and the nearest green, with distances
+nb = None
+for e in EMPTY:
+    if big is not None and e is big: continue
+    g_ = gap_of(e)
+    if g_ < 800 and (nb is None or g_ < nb[0]): nb = (g_, e)
+if nb and not any(p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1 for p_ in pick):
+    pick = [p_ for p_ in pick if not (p_['src'] == 'map-block' and p_['key'] != 'zone')]
+    q_ = as_pick({'k': 'services', 'i': '🏛️', 'name': 'منطقة خدمات', 'src': 'map-block'}, nb[1][1], nb[1][2], max(10, nb[0])); q_['nearest_block'] = True
+    pick.append(q_)
+elif nb:
+    for p_ in pick:
+        if p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1: p_.update({'m': round(max(10, nb[0])), 'km': fmt_d(max(10, nb[0]))})
+pick.sort(key=lambda p: p['m'])
+# route from the plot to the main road along the streets (shown as a moving light / car in the video)
+ROUTE = []
+def street_route(sx, sy, gx, gy):
+    try:
+        import numpy as np
+        from scipy import ndimage
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import dijkstra
+    except Exception: return []
+    RES = 2.0; x0 = min(sx, gx) - 160; y0 = min(sy, gy) - 160; W_ = int((max(sx, gx) + 160 - x0) / RES); H_ = int((max(sy, gy) + 160 - y0) / RES)
+    if W_ * H_ > 700_000: return []
+    im = Image.new('L', (W_, H_), 0); d_ = ImageDraw.Draw(im)
+    for a_, nl, P in cblocks:
+        xs_ = [q[0] for q in P]; ys_ = [q[1] for q in P]
+        if max(xs_) < x0 or min(xs_) > x0 + W_ * RES or max(ys_) < y0 or min(ys_) > y0 + H_ * RES: continue
+        d_.polygon([((x - x0) / RES, (y0 + H_ * RES - y) / RES) for x, y in P], fill=1)
+    blk = np.array(im, dtype=bool); free = ~blk
+    if free.sum() < 50: return []
+    dt = ndimage.distance_transform_edt(free) * RES
+    cost = np.where(free, 1 + 6 / (1 + dt), np.inf)
+    def cell(x, y):
+        c, r = int((x - x0) / RES), int((y0 + H_ * RES - y) / RES)
+        c, r = min(W_ - 1, max(0, c)), min(H_ - 1, max(0, r))
+        if free[r, c]: return r, c
+        rr, cc = np.nonzero(free); k = np.argmin((rr - r) ** 2 + (cc - c) ** 2); return int(rr[k]), int(cc[k])
+    s_, g_ = cell(sx, sy), cell(gx, gy)
+    idx = np.arange(H_ * W_).reshape(H_, W_); rows, cols, vals = [], [], []
+    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        a = idx[0:H_ - dr, max(0, -dc):W_ - max(0, dc)]
+        b = idx[dr:H_, max(0, -dc) + dc:W_ - max(0, dc) + dc]
+        ca, cb = cost.ravel()[a.ravel()], cost.ravel()[b.ravel()]; ok = np.isfinite(ca) & np.isfinite(cb)
+        w = (ca + cb)[ok] / 2 * math.hypot(dr, dc) * RES
+        rows += [a.ravel()[ok], b.ravel()[ok]]; cols += [b.ravel()[ok], a.ravel()[ok]]; vals += [w, w]
+    G = csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(H_ * W_, H_ * W_))
+    dist, pred = dijkstra(G, indices=int(idx[s_]), return_predecessors=True)
+    t = int(idx[g_])
+    if not np.isfinite(dist[t]): return []
+    path = []
+    while t >= 0 and t != int(idx[s_]): path.append(t); t = int(pred[t])
+    path.append(int(idx[s_])); path.reverse()
+    pts = [(x0 + (k % W_ + 0.5) * RES, y0 + H_ * RES - (k // W_ + 0.5) * RES) for k in path]
+    def rdp(P, eps):
+        if len(P) < 3: return P
+        a, b = P[0], P[-1]; i_, dm = 0, 0
+        for i in range(1, len(P) - 1):
+            d = seg_d(P[i][0], P[i][1], a, b)
+            if d > dm: i_, dm = i, d
+        return rdp(P[:i_ + 1], eps)[:-1] + rdp(P[i_:], eps) if dm > eps else [a, b]
+    return [[round(x, 1), round(y, 1)] for x, y in rdp(pts, 2.5)]
+if main_roads:
+    r0 = main_roads[0]; fm = ((PLOT[0][0] + PLOT[1][0]) / 2 + fnx * 5, (PLOT[0][1] + PLOT[1][1]) / 2 + fny * 5)
+    if r0['on'] or r0.get('edge', 99) < 15:
+        # the plot is ON the main road: the car drives along it past the facade
+        Lr = r0['line']; pts = []
+        for i in range(len(Lr) - 1):
+            a, b = Lr[i], Lr[i + 1]; k = max(1, int(math.hypot(b[0] - a[0], b[1] - a[1]) // 5))
+            pts += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
+        pts.append(tuple(Lr[-1]))
+        ROUTE = [[round(x, 1), round(y, 1)] for x, y in pts if math.hypot(x - cx, y - cy) < 160]
+    else:
+        ROUTE = street_route(fm[0], fm[1], r0['x'], r0['y'])
+        if ROUTE:
+            Lp = sum(math.hypot(ROUTE[i + 1][0] - ROUTE[i][0], ROUTE[i + 1][1] - ROUTE[i][1]) for i in range(len(ROUTE) - 1))
+            if Lp > 3.5 * math.hypot(r0['x'] - fm[0], r0['y'] - fm[1]) + 60: ROUTE = []
+        if not ROUTE: ROUTE = [[round(fm[0], 1), round(fm[1], 1)], [r0['x'], r0['y']]]
+# at most 7 stops (each needs a few seconds): keep the main zone, the nearest block, the nearest green, then the nearest others
+if len(pick) > 7:
+    must = [p_ for p_ in pick if p_['key'] in ('zone', 'green') or p_.get('nearest_block')]
+    pick = sorted(must + [p_ for p_ in pick if p_ not in must][:max(0, 7 - len(must))], key=lambda p: p['m'])
 # photos of requested places
 PHOTOS = {}
 for part in [q for q in re.split(r'[;\n]', A.photos) if '|' in q]:
@@ -635,9 +859,10 @@ meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': ro
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
+        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
-        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'buildings': bl, 'trees': trees, 'R': R}
+        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'garden', 'district', 'resolved_by')}, ensure_ascii=False))
 print(json.dumps([(p['name'], p['km']) for p in pick], ensure_ascii=False))

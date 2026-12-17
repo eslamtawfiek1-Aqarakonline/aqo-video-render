@@ -57,8 +57,9 @@ const KEYS:{f:number;pos:V;tgt:V}[]=[
   {f:0,pos:[P[0]-hx*900,3300,P[2]-hz*900],tgt:[P[0]+hx*250,0,P[2]+hz*250]},
   {f:T.rawda,pos:[P[0]-hx*750,1700,P[2]-hz*750],tgt:[P[0]+hx*120,0,P[2]+hz*120]},
   {f:T.plotIn,pos:[P[0]-hx*300,380,P[2]-hz*300],tgt:P},
-  {f:T.numbers,pos:[P[0]-hx*120+FACE[0]*40,110,P[2]-hz*120+FACE[1]*40],tgt:[P[0],5,P[2]]},
-  {f:T.numbers+60,pos:se(95,38),tgt:[P[0],7,P[2]]},
+  // area number: always seen from the front (it faces the facade), a slow crane from front-left to front-right
+  {f:T.numbers,pos:[P[0]+FACE[0]*80-SD[0]*22,24,P[2]+FACE[1]*80-SD[1]*22],tgt:[P[0],6,P[2]]},
+  {f:T.numbers+70,pos:[P[0]+FACE[0]*56+SD[0]*12,13,P[2]+FACE[1]*56+SD[1]*12],tgt:[P[0],5,P[2]]},
   {f:T.orbit,pos:[P[0]+FACE[0]*78+SD[0]*18,30,P[2]+FACE[1]*78+SD[1]*18],tgt:[P[0],7,P[2]]},
   ...(CORNER?CORNER_KEYS():[{f:T.orbit+90,...orbit(FACE_ANG+0.45,95,48)},{f:T.junction,...orbit(FACE_ANG+0.85,130,80)}]),
   {f:T.routes,...start},

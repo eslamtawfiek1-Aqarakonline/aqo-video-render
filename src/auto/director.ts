@@ -126,7 +126,17 @@ function raw(i:number,f:number,svc:(f:number)=>SvcInfo|null):Pose{
   if(p.id==='outro'){ // keep drifting away from where the overview ended
     const prev=PLAN.parts[i-1];const end=raw(i-1,prev.to-1,svc);const u=cl((f-p.from)/(p.to-p.from));
     const C=end.tgt;const k=1+0.15*smooth(u);return {pos:[C[0]+(end.pos[0]-C[0])*k,C[1]+(end.pos[1]-C[1])*k,C[2]+(end.pos[2]-C[2])*k],tgt:C,fov:end.fov};}
+  if(p.id==='numbers')return numbersPose(p,cl((f-p.from)/Math.max(1,p.to-p.from)));
   return move(p,cl((f-p.from)/Math.max(1,p.to-p.from)),ctxOf(p.id));
+}
+// the area number stands up facing the facade: whatever move was asked, stay in FRONT of it so it reads clearly
+// (Islam, Dec 17). A slow crane: front-left -> front-right, coming closer and lower; the number falls into the frame.
+function numbersPose(p:Part,u:number):Pose{
+  const d=p.dir||1;const e=smooth(u);const sp=p.speed==='fast'?1.25:p.speed==='slow'?0.75:1;
+  const az=lerp(-0.38,0.30,e)*d*sp;const dist=lerp(82,54,e)*(p.height==='high'?1.2:1);const h=lerp(24,12,e)*(p.height==='high'?1.6:p.height==='low'?0.7:1);
+  const S:[number,number]=[-FACE[1],FACE[0]];const c=Math.cos(az),s=Math.sin(az);
+  const dx=FACE[0]*c+S[0]*s, dz=FACE[1]*c+S[1]*s;
+  return {pos:[P[0]+dx*dist,h,P[2]+dz*dist],tgt:[P[0],lerp(7,5,e),P[2]]};
 }
 // move from pose a to pose b like a real camera: the look-at point glides, the distance changes in proportion
 // (a zoom from 900 m to 90 m feels as smooth as one from 90 m to 9 m) and the direction turns on a sphere

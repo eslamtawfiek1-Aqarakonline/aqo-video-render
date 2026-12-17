@@ -128,7 +128,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {META.corner&&<Chip a={T.orbit+54} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
     {GARDEN.length>3&&<Chip a={T.orbit+84} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
-    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?`عرض ${r.width} م`:`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1480}/>)}
+    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1480}/>)}
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}
     <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
@@ -141,6 +141,8 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)} volume={(fr)=>musicVolume(fr)}/>}
+    {/* the area number lands: soft whoosh + hit (the whoosh starts 0.35 s before the landing) */}
+    {!muted&&<Sequence from={Math.max(0,T.numbers+18-11)} durationInFrames={45} layout="none"><Audio src={staticFile('sfx/drop_hit.wav')} volume={0.55}/></Sequence>}
     {!muted&&VOICE.map((v,k)=><Sequence key={'v'+k} from={v.from} durationInFrames={v.frames} layout="none"><Audio src={staticFile(v.src)} playbackRate={v.rate} volume={1}/></Sequence>)}
     {INTRO==='globe'&&f<160&&<GlobeIntro/>}
   </AbsoluteFill>;

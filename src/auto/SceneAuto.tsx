@@ -6,7 +6,7 @@ import {TextGeometry} from 'three/examples/jsm/geometries/TextGeometry.js';
 import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
-import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN} from './mapAuto';
+import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
 import {radialTexture, labelTexture, pinTexture} from '../textures';
 import {T, clamp, camAt, lineProgress, svcPhase, SLOT, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
@@ -16,6 +16,11 @@ const HEADX=HEAD[0], HEADZ=HEAD[1];
 const SE=FACE;
 const VS:[number,number,number]=[Math.min(1.6,Math.max(0.5,(META.front||20)/20)),1,Math.min(1.8,Math.max(0.5,(META.depth||35)/35))];
 
+// route plot -> main road (Islam, Dec 17: always shown as a moving light / car): a lit trail that grows behind the car
+export const ROUTE_A=T.junction+6, ROUTE_B=T.routes+30;
+export const routeP=(f:number)=>clamp(f,ROUTE_A,ROUTE_B,Easing.inOut(Easing.sin));
+// area number: falls from the sky and lands on the plot (impact = flash + soft hit + light dust)
+export const DROP_AT=T.numbers, LAND=T.numbers+18;
 const rng=(seed:number)=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 const font=new FontLoader().parse(fontJson as any);
 
@@ -169,6 +174,15 @@ export const SceneAuto:React.FC=()=>{
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; void main(){ float x=vUv.x*len; float flow=0.5+0.5*sin((x-t*90.0)/14.0); gl_FragColor=vec4(vec3(0.35,0.95,0.85)*(0.45+0.9*flow)*p,1.0);}'});
     return {geo,mat};}).filter(Boolean) as {geo:THREE.BufferGeometry;mat:THREE.ShaderMaterial}[],[]);
+  const route=useMemo(()=>{const pts=ROUTE.filter((p,i)=>i===0||Math.hypot(p[0]-ROUTE[i-1][0],p[1]-ROUTE[i-1][1])>1.5).map(p=>new THREE.Vector3(p[0],1.8,p[1]));if(pts.length<2)return null;
+    const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.3);const len=curve.getLength();
+    const geo=new THREE.TubeGeometry(curve,Math.min(500,Math.max(40,Math.round(len/3))),2.6,8,false);
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{p:{value:0},t:{value:0},len:{value:len},o:{value:1}},
+      vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; uniform float o; void main(){ if(vUv.x>p) discard; float x=vUv.x*len; float flow=0.5+0.5*sin((x+t*60.0)/9.0); float head=smoothstep(p-24.0/len,p,vUv.x); vec3 c=mix(vec3(1.0,0.72,0.2),vec3(1.0,0.97,0.85),head); gl_FragColor=vec4(c*(0.5+0.7*flow+1.2*head)*o,1.0);}'});
+    // a small car: body + cabin + two headlights
+    const body=new THREE.BoxGeometry(2.0,1.0,4.4).translate(0,0.9,0), cab=new THREE.BoxGeometry(1.8,0.8,2.2).translate(0,1.8,-0.2);
+    return {curve,len,geo,mat,car:mergeGeometries([body,cab])!};},[]);
   const photoMats=useMemo(()=>LANDMARKS.map((l:any)=>{const tex=PHOTO_TEX[LANDMARKS.indexOf(l)];if(!tex)return null;
     return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,uniforms:{map:{value:tex},uP:{value:0},uO:{value:0}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
@@ -267,13 +281,15 @@ export const SceneAuto:React.FC=()=>{
   const boxO=f<T.numbers?1:f<T.orbit-20?0.25:f<T.junction?0.12:1;
   const ring=clamp(f,T.plotIn-10,T.plotIn+30)*(1-clamp(f,T.boxUp+20,T.boxUp+50));
   const pulse=(f%30)/30;
-  const nr=clamp(f,T.numbers,T.numbers+26,Easing.out(Easing.back(1.1)));
+  // the number falls (gravity) from 46 m and lands at LAND with a small settle bounce, then sinks away at the orbit
+  const fall=clamp(f,DROP_AT,LAND,Easing.in(Easing.quad));const settle=f>LAND?Math.max(0,Math.sin((f-LAND)/7*Math.PI))*Math.exp(-(f-LAND)/6)*1.6:0;
   const nOut=clamp(f,T.orbit-10,T.orbit+20);
-  const numY=-13+nr*13-nOut*15;
+  const numY=46*(1-fall)+settle-nOut*15;
   const shake=0; // no tremor when the area number lands (factory rule: no shake in any video)
-  const dp=dust.g.attributes.position as THREE.BufferAttribute;const dt=Math.max(0,(f-(T.numbers+8))/30);
+  const dp=dust.g.attributes.position as THREE.BufferAttribute;const dt=Math.max(0,(f-LAND)/30);
   dust.v.forEach((v,i)=>{dp.setXYZ(i,PLOT.cx+v[0]*dt*1.6,Math.max(0.3,v[1]*dt*1.5-0.6*dt*dt*2),PLOT.cz+v[2]*dt*1.6);});dp.needsUpdate=true;
-  const dustO=f<T.numbers+8?0:Math.max(0,1-(f-T.numbers-8)/80);
+  const dustO=f<LAND?0:Math.max(0,1-(f-LAND)/70)*0.55; // light dust: the voice-over runs over this part
+  if(route){route.mat.uniforms.p.value=routeP(f);route.mat.uniforms.t.value=f/30;route.mat.uniforms.o.value=1-clamp(f,T.routes+50,T.routes+80);}
   const dimO=clamp(f,T.numbers+40,T.numbers+60)*(1-clamp(f,T.orbit-5,T.orbit+10));
   routes.forEach((r,i)=>{r.mat.uniforms.p.value=f<T.routes?0:lineProgress(f,i);});
   const jO=clamp(f,T.junction+30,T.junction+50)*(1-clamp(f,T.routes,T.routes+20));
@@ -328,7 +344,18 @@ export const SceneAuto:React.FC=()=>{
       <mesh geometry={mGeo} material={concrete} position={[numGeo.userData.w/2-3+1.4,0,-0.4]}/>
       <mesh geometry={twoGeo} material={concrete} position={[numGeo.userData.w/2-3+5.7,4.2,-0.2]}/>
     </group>}
-    <points geometry={dust.g} visible={dustO>0}><pointsMaterial map={dustTex} size={7} transparent opacity={dustO*0.8} depthWrite={false}/></points>
+    <points geometry={dust.g} visible={dustO>0}><pointsMaterial map={dustTex} size={6} transparent opacity={dustO} depthWrite={false}/></points>
+    {f>=LAND-1&&f<LAND+24&&<mesh rotation-x={-Math.PI/2} position={[PLOT.cx,1.1,PLOT.cz]} scale={8+(f-LAND)*2.2}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color="#fff2c8" transparent opacity={0.6*(1-(f-LAND)/24)} depthWrite={false} toneMapped={false}/></mesh>}
+    {route&&f>=ROUTE_A&&f<T.routes+80&&(()=>{const p=Math.max(0.0001,routeP(f));const at=route.curve.getPointAt(Math.min(1,p));const tg=route.curve.getTangentAt(Math.min(1,p));const o=1-clamp(f,T.routes+50,T.routes+80);
+      return <group>
+        <mesh geometry={route.geo} material={route.mat}/>
+        <group position={[at.x,0,at.z]} rotation-y={Math.atan2(tg.x,tg.z)}>
+          <mesh geometry={route.car}><meshStandardMaterial color="#f4f1ea" emissive="#ffd36b" emissiveIntensity={0.35+0.65*N} roughness={0.4} metalness={0.3} transparent opacity={o}/></mesh>
+          {[-0.6,0.6].map(x=><mesh key={x} position={[x,0.9,2.25]}><sphereGeometry args={[0.22,8,6]}/><meshBasicMaterial color="#fffbe8" toneMapped={false} transparent opacity={o}/></mesh>)}
+          <mesh rotation-x={-Math.PI/2} position={[0,0.3,7]}><planeGeometry args={[9,16]}/><meshBasicMaterial map={glow} transparent opacity={0.8*o} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
+        </group>
+        <sprite position={[at.x,3,at.z]} scale={[0.055,0.055,1]}><spriteMaterial map={dot} fog={false} sizeAttenuation={false} depthTest={false} transparent opacity={0.95*o} toneMapped={false} color="#fff3c0"/></sprite>
+      </group>;})()}
     {/* dimensions */}
     {sprite('d20',[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],d20,0.04,dimO)}
     {(()=>{const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;const dx=mx-PLOT.cx,dz=mz-PLOT.cz,l=Math.hypot(dx,dz)||1;return sprite('d35',[mx+dx/l*4,2,mz+dz/l*4],d35,0.04,dimO);})()}
