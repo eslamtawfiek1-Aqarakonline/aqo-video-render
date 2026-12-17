@@ -21,3 +21,21 @@ def plot_poly(x,y,r=70,layers=None):
     if P.contains(pt) and 60<P.area<30000 and (best is None or P.area<best.area): best=P
   used=collections.Counter(lays[i] for i in idx if best is not None and geoms[i].distance(best.exterior)<0.3 and geoms[i].length>1)
   return best,used
+
+# v2 (Dec 2026): many plots were missing or cut. Two causes on the city map:
+#  - tiny gaps where a plot line stops short of the curb (polygonize needs exact contact) -> close gaps up to ~2 m
+#  - green-zone outlines drawn across plots -> ignore those layers when finding a plot
+GREENZ = re.compile(r'خضراء|GREEN', re.I)
+from shapely.geometry import Polygon
+def plot_poly_v2(x, y, r=70, tol=1.0):
+  pt = Point(x, y); idx = tree.query(box(x - r, y - r, x + r, y + r))
+  ls = [geoms[i] for i in idx if not GREENZ.search(lays[i])]
+  if not ls: return None
+  u = unary_union([g.buffer(tol, cap_style=2) for g in ls]); best = None
+  for g in getattr(u, 'geoms', [u]):
+    for ring in g.interiors:
+      P = Polygon(ring)
+      if P.contains(pt):
+        P = P.buffer(tol, join_style=2)
+        if 60 < P.area < 30000 and (best is None or P.area < best.area): best = P
+  return best

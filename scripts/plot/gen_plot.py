@@ -56,23 +56,63 @@ n = int(re.sub(r'\D', '', A.plot) or 0)
 cand = [p for p in plots if p[0] == n]
 if not cand: fail(f'رقم القطعة {n} مش موجود على خريطة المدينة')
 pin = parse_pin(A.pin)
-DIST_NAMES = {'الروضة': 1, 'روضة': 1, 'الأشجار': 0, 'الاشجار': 0}
-di = DIST_NAMES.get(A.district.strip().replace('حي ', ''))
-pool = [p for p in cand if di is None or p[4] == di] or cand
+# District polygons (layer حدود_الحيز_المقترح) -> names, matched by the name labels next to them.
+# Polygons overlap a little, so membership is tested geometrically (a plot may sit in two).
+DIST_NAMES = {'الاشجار': 0, 'الروضة': 1, 'البنفسج': 2, 'الريحان': 4, 'الزهور': 5, 'الفردوس': 6, 'الكوثر': 7,
+              'النخيل': 8, 'النرجس': 9, 'النور': 10, 'الورود': 11, 'الياسمين': 12, 'الياقوت': 13}
+def norm_ar(t):
+    t = re.sub('[\u064B-\u0652\u0640]', '', t or '')  # harakat, tatweel
+    t = t.translate(str.maketrans('أإآىؤئ', 'اااياي')); t = re.sub(r'ه\b', 'ة', t)
+    t = re.sub(r'\b(حي|منطقة|منطقه|مدينة السادات|السادات|المجاورة|مجاورة|مج)\b', ' ', t)
+    return re.sub(r'\s+', ' ', t).strip()
+def parse_district(t, muj):
+    t = norm_ar(t); m = re.search(r'\d+', t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+    if m and not muj: muj = m.group()
+    name = re.sub(r'[\d٠-٩]+|[-—–_/,،]', ' ', t).strip().split(' ')[0] if t else ''
+    for k, v in DIST_NAMES.items():
+        if name and (name == k or 'ال' + name == k or name == k[2:]): return k, v, muj
+    return name or None, None, muj
+DNAME, di, MUJ = parse_district(A.district, re.sub(r'\D', '', A.mujawara.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))))
+DPOLY = {}
+def in_district(p, i):
+    if i not in DPOLY:
+        DPOLY[i] = next((dq(d['p']) for d in load('districts') if d['i'] == i), [])
+    return p[4] == i or (DPOLY[i] and pip(p[1], p[2], DPOLY[i]))
+pool = [p for p in cand if di is None or in_district(p, di)]
+# same-number labels that are not house plots (tiny road-island pieces, whole green/service blocks) go last-resort only
+normal = [p for p in pool if 150 <= p[3] <= 6000]
+if normal: pool = normal
+if di is not None and not pool:
+    fail(f'رقم القطعة {n} مش موجود في {DNAME} على خريطة المدينة — راجع الرقم أو اسم المنطقة')
+if di is None and A.district.strip() and not pin:
+    fail(f'اسم المنطقة «{A.district.strip()}» مش متعرف على الخريطة لسه — اكتب اسم الحي زي ما هو على الخريطة (مثلاً الروضة، الفردوس) أو ابعت لوكيشن تقريبي')
 if pin:
     # the pin is only approximate (the area is usually empty on GPS), so rank by distance
     px, py = pin[0] - OX, pin[1] - OY
     pool.sort(key=lambda p: math.hypot(p[1] - px, p[2] - py) - (15 if p[5] else 0))
-    pool = [p for p in pool if math.hypot(p[1] - px, p[2] - py) < 3000]
-    if not pool: fail(f'مفيش قطعة رقمها {n} في حدود 3 كم من اللوكيشن — راجع الرقم أو اللوكيشن')
-elif len(pool) > 1:
-    fail(f'فيه {len(pool)} قطعة رقمها {n} — ابعت لوكيشن تقريبي للمنطقة مع اسم المنطقة والمجاورة')
+    near_pool = [p for p in pool if math.hypot(p[1] - px, p[2] - py) < 3000]
+    if near_pool: pool = near_pool
+    elif di is None: fail(f'مفيش قطعة رقمها {n} في حدود 3 كم من اللوكيشن — راجع الرقم أو اللوكيشن')
+    else: pin = None  # a wrong pin must not beat the district name: fall back to the district alone
+if not pin and len(pool) > 1:
+    if di is None: fail(f'فيه {len(pool)} قطعة رقمها {n} في المدينة — اكتب اسم المنطقة (الحي) والمجاورة')
+    # same number in several mujawaras of one district: no mujawara outlines on the map, so let the person pick
+    # (largest plots last: road-island fragments are rarely the asked plot)
+    # city/mujawara.json = a known point inside a mujawara ({district: {mujawara: [x, y]}}), typed in from the
+    # official mujawara maps; with it the nearest same-number plot wins when it is clearly nearer than the rest
+    MA = json.load(open(f'{C}/mujawara.json', encoding='utf-8')) if os.path.exists(f'{C}/mujawara.json') else {}
+    anc = MA.get(DNAME, {}).get(MUJ) if MUJ else None
+    if anc:
+        pool.sort(key=lambda p: math.hypot(p[1] - anc[0], p[2] - anc[1]))
+        if math.hypot(pool[0][1] - anc[0], pool[0][2] - anc[1]) < 400 < math.hypot(pool[1][1] - anc[0], pool[1][2] - anc[1]): pool = pool[:1]
+    else: pool.sort(key=lambda p: (-p[5], p[1]))
+    px, py = sum(p[1] for p in pool) / len(pool), sum(p[2] for p in pool) / len(pool)
 # several same-number plots near the rough pin -> let the person pick from a numbered map
-if pin and A.choice == 0 and len(pool) > 1:
+if A.choice == 0 and len(pool) > 1:
     d1 = math.hypot(pool[0][1] - px, pool[0][2] - py); d2 = math.hypot(pool[1][1] - px, pool[1][2] - py)
-    if d2 < max(1.6 * d1, d1 + 400):
-        top = pool[:4]; os.makedirs(f'{A.out}/public/auto', exist_ok=True)
-        xs = [p[1] for p in top] + [px]; ys = [p[2] for p in top] + [py]
+    if not pin or d2 < max(1.6 * d1, d1 + 400):
+        top = pool[:4 if pin else 6]; os.makedirs(f'{A.out}/public/auto', exist_ok=True)
+        xs = [p[1] for p in top] + ([px] if pin else []); ys = [p[2] for p in top] + ([py] if pin else [])
         mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2; half = max(max(xs) - min(xs), max(ys) - min(ys)) / 2 + 250
         S = 1080; im = Image.new('RGB', (S, S), (238, 232, 218)); dr = ImageDraw.Draw(im)
         f = lambda x, y: ((x - mx + half) / (2 * half) * S, (half - (y - my)) / (2 * half) * S)
@@ -81,7 +121,7 @@ if pin and A.choice == 0 and len(pool) > 1:
                 P = dq(a)
                 if any(abs(x - mx) < half and abs(y - my) < half for x, y in P[::max(1, len(P) // 4)]):
                     dr.line([f(*q) for q in P], fill=(170, 160, 140) if k == 'parcel' else (110, 110, 120), width=1)
-        X, Y = f(px, py); dr.ellipse([X - 14, Y - 14, X + 14, Y + 14], outline=(40, 110, 220), width=6)
+        if pin: X, Y = f(px, py); dr.ellipse([X - 14, Y - 14, X + 14, Y + 14], outline=(40, 110, 220), width=6)
         from PIL import ImageFont
         try: ft = ImageFont.truetype('DejaVuSans-Bold.ttf', 44)
         except Exception: ft = ImageFont.load_default()
@@ -89,11 +129,12 @@ if pin and A.choice == 0 and len(pool) > 1:
             dr.polygon([f(*q) for q in dq(p[6])], fill=(230, 60, 50))
             X, Y = f(p[1], p[2]); dr.ellipse([X - 34, Y - 34, X + 34, Y + 34], fill=(20, 24, 40)); dr.text((X, Y), str(i + 1), fill='white', font=ft, anchor='mm')
         im.save(f'{A.out}/public/auto/pick.jpg', quality=85)
-        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py))} for i, p in enumerate(top)],
-                          'image': 'public/auto/pick.jpg', 'error': f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن — اختار رقم القطعة الصح من الصورة'}, ensure_ascii=False))
+        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None} for i, p in enumerate(top)],
+                          'image': 'public/auto/pick.jpg', 'error': (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة)') + (' — اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' — دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0
+if di is not None: DI = di
 loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
 if len(PLOT) > 3 and PLOT[0] == PLOT[-1]: PLOT = PLOT[:-1]
@@ -217,6 +258,17 @@ for i in range(len(PLOT)):
     edges.append({'i': i, 'len': round(ln, 1), 'n': [round(nx, 4), round(ny, 4)], 'open': not blocked, 'road_d': round(rd, 1)})
     if best is None or score < best[0]: best = (score, i, nx, ny, ln)
 _, fi, fnx, fny, flen = best
+# a street side drawn as 2+ nearly straight pieces (slight bend at a curb point) is one frontage
+def _dir(k):
+    a, b = PLOT[k % len(PLOT)], PLOT[(k + 1) % len(PLOT)]; l = math.hypot(b[0] - a[0], b[1] - a[1])
+    return ((b[0] - a[0]) / l, (b[1] - a[1]) / l, l) if l else (0, 0, 0)
+d0 = _dir(fi)
+for step in (1, -1):
+    k = fi + step
+    while abs(k - fi) < len(PLOT) - 1:
+        dx, dy, l = _dir(k)
+        if dx * d0[0] + dy * d0[1] < math.cos(math.radians(12)): break
+        flen += l; k += step
 # reorder polygon so that edge (0 -> 1) is the facade
 PLOT = PLOT[fi:] + PLOT[:fi]
 bearing = (math.degrees(math.atan2(fnx, fny)) + 360) % 360
@@ -418,9 +470,9 @@ for night, nm in ((0, 'day'), (1, 'night')):
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
 meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
-        'corner': corner, 'district': A.district.strip().replace('حي ', '') or None, 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
+        'corner': corner, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
-        'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': A.mujawara or None,
+        'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'buildings': bl, 'trees': trees, 'R': R}

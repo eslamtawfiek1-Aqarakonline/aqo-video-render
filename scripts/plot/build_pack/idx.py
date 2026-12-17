@@ -18,8 +18,16 @@ def edges(P):
   c=list(P.exterior.coords)[:-1];return [(c[i],c[(i+1)%len(c)]) for i in range(len(c))]
 def work(t):
   x,y=t[2],t[3];P,u=poly.plot_poly(x,y)
+  # fall back to the gap-tolerant finder only when the plain one fails or the plot is cut by a green-zone outline
+  if P is None or any(poly.GREENZ.search(l) for l in (u or {})):
+    P2=poly.plot_poly_v2(x,y)
+    if P2 is not None: P=P2
   if P is None: return None
   P=P.simplify(0.2)
+  if P.geom_type!='Polygon':
+    ps=[g for g in getattr(P,'geoms',[]) if g.geom_type=='Polygon']
+    if not ps: return None
+    P=max(ps,key=lambda g:g.area)
   a=P.area;n=int(t[1])
   if abs(n-a)<=max(3,0.03*a): return None
   return {'n':n,'l':t[0],'x':x,'y':y,'a':round(a,1),'p':[[round(px,2),round(py,2)] for px,py in list(P.exterior.coords)[:-1]]}
