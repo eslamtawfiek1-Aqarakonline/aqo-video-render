@@ -128,7 +128,7 @@ try {
       catch (e) { console.log('drawing skipped:', e.message); }
     }
     if (marks.length) args.push('--marks', marks.join(';'));
-    if (PREVIEW) args.push('--preview', 'out/preview.jpg', '--tex', '64');
+    if (PREVIEW) { fs.mkdirSync('out', {recursive: true}); args.push('--preview', 'out/preview.jpg', '--tex', '64'); }
     // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
     const photos = [];
     for (const [i, part] of String(job.landmark_photos || '').split(';').filter((x) => x.includes('|')).entries()) {

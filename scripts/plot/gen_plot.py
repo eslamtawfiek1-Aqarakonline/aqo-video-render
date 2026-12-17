@@ -970,6 +970,7 @@ CHOICE = {'zone': letter_of(big) if big is not None else None, 'zone_m': round(Z
           'main': [num_of(r) for r in main_roads], 'main_m': [r['m'] for r in main_roads], 'green': GL, 'green_m': round(gbest[0]) if gbest else None,
           'route': len(ROUTE) > 1, 'route_drawn': bool(OV['route'])}
 if A.preview:
+    os.makedirs(os.path.dirname(os.path.abspath(A.preview)), exist_ok=True)  # CI has no out/ folder yet (the first preview run crashed on it)
     parcels = [[loc(x, y) for x, y in dq(p[6])] for p in plots if abs(p[1] - LX - cx) < OVM.PV_HALF + 80 and abs(p[2] - LY - cy) < OVM.PV_HALF + 80 and len(p[6]) >= 6 and p is not P0]
     OVM.draw_preview(A.preview, cx, cy, PLOT, cblocks, parcels, GREEN_POLYS, oroads, CANDS, STREETS, n)
     ep = lambda q: [round(q[0] + EPSG0[0], 1), round(q[1] + EPSG0[1], 1)]
