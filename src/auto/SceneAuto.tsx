@@ -6,7 +6,7 @@ import {TextGeometry} from 'three/examples/jsm/geometries/TextGeometry.js';
 import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
-import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO} from './mapAuto';
+import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN} from './mapAuto';
 import {radialTexture, labelTexture, pinTexture} from '../textures';
 import {T, clamp, camAt, lineProgress, svcPhase, SLOT, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
@@ -99,6 +99,54 @@ const Villa:React.FC<{f:number;a:number;b:number;D:number;N:number}>=({f,a,b,D,N
     {B([-4,0.15,-11],[6,0.3,9],'#3fb5e0',6,new THREE.Color('#0a3a55'))}
   </group>;};
 
+// ---------- «غير ملتصق»: the extra land beside the corner, dressed as a private garden ----------
+// lawn with a stone border, a low hedge on the free sides, two palms, round shrubs, warm ground lights at dusk
+const Garden:React.FC<{f:number;D:number;N:number;a:number}>=({f,D,N,a})=>{
+  const g=useMemo(()=>{
+    if(GARDEN.length<4)return null;
+    const cx=GARDEN.reduce((s,p)=>s+p[0],0)/4, cz=GARDEN.reduce((s,p)=>s+p[1],0)/4;
+    const shrink=(k:number)=>GARDEN.map(p=>[cx+(p[0]-cx)*k,cz+(p[1]-cz)*k] as [number,number]);
+    const stone=flatGeo(GARDEN as any), lawn=flatGeo(shrink(0.84) as any);
+    // lawn texture: mowing stripes
+    const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d')!;
+    for(let i=0;i<8;i++){x.fillStyle=i%2?'#6fae4f':'#5f9e44';x.fillRect(i*16,0,16,128);}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(0.25,0.25);t.colorSpace=THREE.SRGBColorSpace;
+    const hedges:{p:[number,number,number];l:number;r:number}[]=[];const lights:[number,number][]=[];
+    [[1,2],[2,3],[3,0]].forEach(([i,j])=>{const A=GARDEN[i],B=GARDEN[j];const l=Math.hypot(B[0]-A[0],B[1]-A[1]);
+      hedges.push({p:[(A[0]+B[0])/2,0.55,(A[1]+B[1])/2],l,r:-Math.atan2(B[1]-A[1],B[0]-A[0])});
+      for(let s=1.5;s<l-1;s+=3.2){const u=s/l;const px=A[0]+(B[0]-A[0])*u, pz=A[1]+(B[1]-A[1])*u;lights.push([cx+(px-cx)*0.9,cz+(pz-cz)*0.9]);}});
+    const inset=(i:number,k:number)=>[cx+(GARDEN[i][0]-cx)*k,cz+(GARDEN[i][1]-cz)*k] as [number,number];
+    const palms=[inset(2,0.62),inset(3,0.62)], shrubs=[inset(1,0.55),[cx,cz] as [number,number],inset(0,0.55)];
+    return {stone,lawn,lawnMat:new THREE.MeshStandardMaterial({map:t,roughness:0.95}),hedges,lights,palms,shrubs,c:[cx,cz]};},[]);
+  if(!g||f<a)return null;
+  const grow=(k:number)=>Math.max(0.001,clamp(f,a+k*8,a+k*8+26,Easing.out(Easing.back(1.5))));
+  const lawnIn=clamp(f,a,a+30,Easing.out(Easing.cubic));
+  const lit=Math.max(D,N);
+  return <group>
+    <mesh geometry={g.stone} position={[0,0.1,0]} receiveShadow><meshStandardMaterial color="#d8cdb8" roughness={0.9} transparent opacity={lawnIn}/></mesh>
+    <mesh geometry={g.lawn} position={[0,0.18,0]} receiveShadow material={g.lawnMat} scale={[1,1,1]}/>
+    {g.hedges.map((h,i)=><mesh key={'h'+i} castShadow position={[h.p[0],h.p[1]*grow(1),h.p[2]]} rotation-y={h.r} scale={[1,grow(1),1]}><boxGeometry args={[h.l,1.1,0.8]}/><meshStandardMaterial color="#2f6b2f" roughness={1}/></mesh>)}
+    {g.palms.map((p,i)=><group key={'p'+i} position={[p[0],0,p[1]]} scale={grow(2+i)}>
+      <mesh castShadow position={[0,3.4,0]}><cylinderGeometry args={[0.2,0.32,6.8,6]}/><meshStandardMaterial color="#8a6a48" roughness={1}/></mesh>
+      {[0,1,2,3,4,5,6].map(k=><mesh key={k} castShadow position={[0,6.8,0]} rotation-y={k*Math.PI*2/7+i}><group rotation-x={0.45}><mesh position={[0,0,1.7]}><boxGeometry args={[0.55,0.12,3.4]}/><meshStandardMaterial color="#3f8a36" roughness={1}/></mesh></group></mesh>)}
+    </group>)}
+    {g.shrubs.map((p,i)=><mesh key={'s'+i} castShadow position={[p[0],0.9*grow(3),p[1]]} scale={grow(3)}><icosahedronGeometry args={[0.95,1]}/><meshStandardMaterial color={i===1?'#c8578a':'#4f9a3f'} roughness={1} flatShading/></mesh>)}
+    {lit>0.02&&g.lights.map((p,i)=><mesh key={'l'+i} position={[p[0],0.35,p[1]]}><sphereGeometry args={[0.22,8,6]}/><meshBasicMaterial color="#ffd08a" toneMapped={false} transparent opacity={lit}/></mesh>)}
+  </group>;};
+// ---------- the corner: a glowing golden half circle drawn around the corner point ----------
+const CornerMark:React.FC<{f:number;a:number;b:number;glow:THREE.Texture}>=({f,a,b,glow})=>{
+  if(!CORNER||f<a||f>b)return null;
+  const th=Math.atan2(-CORNER.dz,CORNER.dx); // ring plane angle of the outward direction
+  const p=clamp(f,a,a+30,Easing.inOut(Easing.cubic)), o=1-clamp(f,b-20,b);
+  const echo=((f-a)%45)/45;
+  return <group position={[CORNER.x,0,CORNER.z]}>
+    <mesh rotation-x={-Math.PI/2} position={[0,1.2,0]}><ringGeometry args={[6.2,7.4,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color="#ffc83d" toneMapped={false} transparent opacity={o} side={THREE.DoubleSide} depthWrite={false}/></mesh>
+    <mesh rotation-x={-Math.PI/2} position={[0,1.1,0]}><ringGeometry args={[4.6,9.2,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color="#ffb21a" toneMapped={false} transparent opacity={0.28*o} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false}/></mesh>
+    {p>0.99&&<mesh rotation-x={-Math.PI/2} position={[0,1.0,0]} scale={1+echo*1.6}><ringGeometry args={[6.4,7.0,64,1,th-Math.PI/2,Math.PI]}/><meshBasicMaterial color="#ffe08a" toneMapped={false} transparent opacity={0.7*(1-echo)*o} side={THREE.DoubleSide} depthWrite={false}/></mesh>}
+    <mesh rotation-x={-Math.PI/2} position={[0,1.3,0]}><planeGeometry args={[30,30]}/><meshBasicMaterial map={glow} transparent opacity={0.9*p*o} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
+    <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color="#fff2b0" toneMapped={false} transparent opacity={0.85*o}/></mesh>
+  </group>;};
+
 export const SceneAuto:React.FC=()=>{
   const f=useCurrentFrame();
   const {camera,scene,gl}=useThree();
@@ -149,6 +197,8 @@ export const SceneAuto:React.FC=()=>{
       im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true;im.frustumCulled=false;im.castShadow=true;return im;};
     return [mk(0,tg),mk(1,pg)];},[]);
   const villaLbl=useMemo(()=>labelTexture({title:'تصور توضيحي لفيلا على القطعة',accent:'#ffffff'}),[]);
+  const cornerLbl=useMemo(()=>labelTexture({title:'ناصية',big:true}),[]);
+  const gardenLbl=useMemo(()=>labelTexture({title:'مساحة إضافية كحديقة',icon:'🌿'}),[]);
   const sunTgt=useMemo(()=>new THREE.Object3D(),[]);
   const glow=useMemo(()=>radialTexture('rgba(255,200,80,1)','rgba(255,140,0,0)'),[]);
   const dot=useMemo(()=>radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)'),[]);
@@ -262,7 +312,11 @@ export const SceneAuto:React.FC=()=>{
     </group>}
     {f>T.boxUp+20&&f<T.numbers&&<sprite position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
     <Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>
-    {f>T.orbit+60&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,T.orbit+60,T.orbit+75)*(1-clamp(f,T.junction-15,T.junction)))}
+    {GARDEN.length>3&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
+    <CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>
+    {CORNER&&f>T.boxUp+60&&f<T.junction&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5))+clamp(f,T.orbit+60,T.orbit+75)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
+    {GARDEN.length>3&&f>T.orbit+55&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55,T.orbit+70)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
+    {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
     {/* 700 m² facing south-east (toward the road) */}
     {f>=T.numbers&&f<T.orbit+25&&<group position={[PLOT.cx+shake,numY,PLOT.cz]} rotation-y={FACE_ROT} scale={Math.min(1,26/(numGeo.userData.w+9))}>
       <mesh geometry={numGeo} material={concrete} position={[-3,0,0]}/>

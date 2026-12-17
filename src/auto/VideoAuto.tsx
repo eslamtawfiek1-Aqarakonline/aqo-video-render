@@ -3,7 +3,7 @@ import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRende
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
 import {T, clamp, camAt, svcPhase, SLOT} from './timelineAuto';
-import {LANDMARKS, META, ROADS, INTRO} from './mapAuto';
+import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
 import {PHONES} from '../props';
 import {SunDiagram} from '../Hybrid';
@@ -85,6 +85,19 @@ const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.ou
   </div>;};
 const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=at&&f<at+10?1-(f-at)/10:0;return o?<AbsoluteFill style={{background:'#fff',opacity:o*0.55}}/>:null;};
 
+// cinema language: letterbox bars on the hero moments (descent on the plot, the corner/facade orbit),
+// a warm light leak when the camera reaches the corner, and a soft gold grade during the orbit
+const Cinema:React.FC=()=>{const f=useCurrentFrame();
+  const bars=Math.max(clamp(f,T.plotIn-30,T.plotIn)*(1-clamp(f,T.numbers-20,T.numbers)),clamp(f,T.orbit-10,T.orbit+15)*(1-clamp(f,T.junction-15,T.junction+10)));
+  const leakAt=CORNER?T.orbit+95:T.orbit+60;const leak=clamp(f,leakAt,leakAt+18)*(1-clamp(f,leakAt+22,leakAt+60));
+  const grade=clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-20,T.junction));
+  const H=130*bars;
+  return <>
+    {grade>0&&<AbsoluteFill style={{background:'linear-gradient(160deg, rgba(255,170,60,0.10), rgba(20,40,80,0.10))',opacity:grade,mixBlendMode:'soft-light'}}/>}
+    {leak>0&&<AbsoluteFill style={{background:`radial-gradient(ellipse at ${20+60*clamp(f,leakAt,leakAt+60)}% 30%, rgba(255,190,90,0.55) 0%, rgba(255,120,40,0.18) 35%, rgba(0,0,0,0) 65%)`,opacity:leak,mixBlendMode:'screen'}}/>}
+    {H>0.5&&<><div style={{position:'absolute',top:0,left:0,right:0,height:H,background:'#000'}}/><div style={{position:'absolute',bottom:0,left:0,right:0,height:H,background:'#000'}}/></>}
+  </>;};
+
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
   const f=useCurrentFrame();
   const [ready,setReady]=useState(false);const [h]=useState(()=>delayRender('fonts'));
@@ -95,14 +108,16 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
       <SceneAuto/></ThreeCanvas>}
     <AbsoluteFill style={{background:vign,pointerEvents:'none'}}/>
     <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
+    <Cinema/>
     {INTRO!=='globe'&&<Title a={12} b={135} text="مدينة السادات" sub={INTRO==='night'?'المدينة بتنور… لحد موقعك':'من الخريطة الهندسية للمدينة… إلى موقعك'}/>}
     <Title a={160} b={290} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
     <Title a={T.boxUp+10} b={T.numbers-5} text={SHOW_PLOT?`قطعة رقم ${META.plot}`:'موقع القطعة'} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
     <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
     {META.front>0&&META.depth>0&&<Chip a={T.numbers+60} b={T.orbit} i={1} label="الأبعاد" value={`${Math.round(META.front)} × ${Math.round(META.depth)} م`}/>}
-    <Title a={T.orbit} b={T.junction} text="الموقع والواجهة" sub={FACE_SUB} size={88}/>
+    <Title a={T.orbit} b={T.junction} text={CORNER?'ناصية مميزة':'الموقع والواجهة'} sub={GARDEN.length>3?'ومعاها مساحة إضافية كحديقة':FACE_SUB} size={88}/>
     <Chip a={T.orbit+14} b={T.junction} i={0} label="الواجهة" value={META.facade}/>
     {META.corner&&<Chip a={T.orbit+54} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
+    {GARDEN.length>3&&<Chip a={T.orbit+84} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
     {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?`عرض ${r.width} م`:`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1480}/>)}
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}

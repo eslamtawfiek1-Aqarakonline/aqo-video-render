@@ -1,5 +1,5 @@
 import {Easing, interpolate} from 'remotion';
-import {PLOT, LANDMARKS, FACE, FACE_ANG} from './mapAuto';
+import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER} from './mapAuto';
 import TM from './timing.json';
 // 65 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
 // The frame numbers live in timing.json so scripts/timing-sheet.mjs (voice/music sheet) reads the same values.
@@ -30,6 +30,19 @@ const se=(d:number,h:number):V=>[P[0]+FACE[0]*d,h,P[2]+FACE[1]*d];
 const SD:[number,number]=[-FACE[1],FACE[0]];
 const orbit=(a:number,r:number,h:number)=>({pos:[P[0]+Math.cos(a)*r,h,P[2]+Math.sin(a)*r] as V,tgt:[P[0],6,P[2]] as V});
 
+// Corner plot: the arc slows down in front of the corner (hero shot, low and close), then rises away
+function CORNER_KEYS(){
+  const C=CORNER!;const a=Math.atan2(C.z-P[2],C.x-P[0]);
+  // turn the short way from the facade side to the corner side
+  let da=a-FACE_ANG;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;const s=Math.sign(da)||1;
+  const tgt:V=[lerp(P[0],C.x,0.55),5,lerp(P[2],C.z,0.55)];
+  const at=(ang:number,r:number,h:number)=>({pos:[C.x+Math.cos(ang)*r,h,C.z+Math.sin(ang)*r] as V,tgt});
+  return [
+    {f:T.orbit+70,...at(a-s*0.55,62,26)},
+    {f:T.orbit+125,...at(a+s*0.05,48,20)},
+    {f:T.junction,...orbit(FACE_ANG+da+s*0.6,130,80)},
+  ];
+}
 // Opening keys: slow, steady descent toward the plot, then a short gentle arc around it.
 const start=frame(P,BASE_BACK,BASE_H);
 const KEYS:{f:number;pos:V;tgt:V}[]=[
@@ -39,8 +52,7 @@ const KEYS:{f:number;pos:V;tgt:V}[]=[
   {f:T.numbers,pos:[P[0]-hx*120+FACE[0]*40,110,P[2]-hz*120+FACE[1]*40],tgt:[P[0],5,P[2]]},
   {f:T.numbers+60,pos:se(95,38),tgt:[P[0],7,P[2]]},
   {f:T.orbit,pos:[P[0]+FACE[0]*78+SD[0]*18,30,P[2]+FACE[1]*78+SD[1]*18],tgt:[P[0],7,P[2]]},
-  {f:T.orbit+90,...orbit(FACE_ANG+0.45,95,48)},
-  {f:T.junction,...orbit(FACE_ANG+0.85,130,80)},
+  ...(CORNER?CORNER_KEYS():[{f:T.orbit+90,...orbit(FACE_ANG+0.45,95,48)},{f:T.junction,...orbit(FACE_ANG+0.85,130,80)}]),
   {f:T.routes,...start},
 ];
 function keyCam(f:number){
