@@ -54,7 +54,9 @@ export function buildTimingSheet(plot, TM) {
   const cues = [
     {at: 0, what: 'الموسيقى تبدأ (ممدودة على طول الفيديو)'},
     {at: s(TM.boxUp), what: 'القطعة تطلع — مكان مناسب لصوت صعود'},
+    {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بينزل على القطعة (هزة + غبار)`},
     {at: s(TM.numbers + 18), what: 'ومضة بيضا — ضربة صوت (hit)'},
+    {at: s(TM.numbers + 30), what: 'كارت «المساحة» يظهر تحت'},
     {at: s(TM.junction - 10), what: 'بداية تحويل النهار لليل'},
     ...lms.map((l, i) => ({at: s(TM.routes + i * each + each * TM.slot.go[1]), what: `وصول لـ ${l.name} — صوت تنبيه خفيف`})),
     {at: s(O), what: 'الختام يبدأ — الموسيقى تعلى'},
@@ -62,12 +64,15 @@ export function buildTimingSheet(plot, TM) {
     {at: s(O + 108), what: 'اللوجو يظهر'},
     {at: s(O + 125), what: 'أرقام التليفون تظهر'},
   ];
-  return {plot: meta.plot, district: meta.district || '', fps, duration: s(TM.end), intro, words_per_second: WPS, segments: seg, cues};
+  return {plot: meta.plot, district: meta.district || '', fps, duration: s(TM.end), intro, words_per_second: WPS,
+    area_drop: {at: s(TM.numbers), card: s(TM.numbers + 30), area: meta.area}, segments: seg, cues};
 }
 
 const mmss = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${(x % 60).toFixed(1).padStart(4, '0')}`;
 export function timingText(t, camera = true) {
-  const L = [`⏱️ جدول توقيت فيديو قطعة ${t.plot} (${t.duration} ثانية)`, 'لكل جزء: الوقت • اللي على الشاشة • جملة صوت مقترحة • أقصى عدد كلمات', ''];
+  const L = [`⏱️ جدول توقيت فيديو قطعة ${t.plot} (${t.duration} ثانية)`, 'لكل جزء: الوقت • اللي على الشاشة • جملة صوت مقترحة • أقصى عدد كلمات'];
+  if (t.area_drop) L.push(`📐 إسقاط مساحة القطعة: ثانية ${mmss(t.area_drop.at)} (كارت المساحة ${mmss(t.area_drop.card)})`);
+  L.push('✍️ اسكريبت: سطر لكل جزء بالترتيب، أو ابدأ السطر بالثانية «12: نص»، و«-» يفوّت الجزء', '');
   for (const g of t.segments) {
     L.push(`▪️ ${mmss(g.from)} → ${mmss(g.to)}  ${g.title}`);
     if (g.on_screen.length) L.push(`   📺 ${g.on_screen.join(' • ')}`);
