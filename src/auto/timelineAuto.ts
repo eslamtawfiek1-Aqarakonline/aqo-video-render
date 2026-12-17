@@ -1,9 +1,17 @@
 import {Easing, interpolate} from 'remotion';
 import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER} from './mapAuto';
-import TM from './timing.json';
+import TM0 from './timing.json';
+import {ACTIVE, directedCam, SvcInfo} from './director';
+const TM:any=TM0;
 // 65 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
 // The frame numbers live in timing.json so scripts/timing-sheet.mjs (voice/music sheet) reads the same values.
 const N = Math.max(1, LANDMARKS.length);
+// service slots: equal split, or the lengths the director wrote (TM.svc)
+const SVC_LEN:number[]=Array.isArray(TM.svc)&&TM.svc.length===N?TM.svc:Array.from({length:N},()=>Math.floor((TM.overview-TM.routes)/N));
+const SVC_START:number[]=SVC_LEN.map((_,i)=>TM.routes+SVC_LEN.slice(0,i).reduce((a:number,b:number)=>a+b,0));
+export const svcIndex=(f:number)=>{let i=0;while(i<N-1&&f>=SVC_START[i+1])i++;return i;};
+export const svcStart=(i:number)=>SVC_START[i]??TM.routes;
+export const svcLen=(i:number)=>SVC_LEN[i]??1;
 export const T = {rawda:TM.rawda, plotIn:TM.plotIn, boxUp:TM.boxUp, numbers:TM.numbers, orbit:TM.orbit, junction:TM.junction, routes:TM.routes, routeEach:Math.floor((TM.overview-TM.routes)/N), overview:TM.overview, outro:TM.outro, end:TM.end};
 export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
 type V=[number,number,number];
@@ -63,13 +71,22 @@ function keyCam(f:number){
 // inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
 export const sizeAt=(i:number)=>sizeFor(LANDMARKS[i].m||0);
 export const SLOT={go:TM.slot.go as [number,number],hold:TM.slot.hold};
-export function svcPhase(f:number,i:number){const s=T.routes+i*T.routeEach;return (f-s)/T.routeEach;}
+export function svcPhase(f:number,i:number){return (f-svcStart(i))/svcLen(i);}
 export const lineProgress=(f:number,i:number)=>ease((svcPhase(f,i)-SLOT.go[0])/(SLOT.go[1]-SLOT.go[0]));
-export function camAt(f:number):{pos:V;tgt:V}{
+// what the services part is doing at frame f (shared by the classic camera and the director)
+function svcInfo(f:number):SvcInfo|null{
+  if(f<T.routes||f>=T.overview||!LANDMARKS.length)return null;
+  const i=svcIndex(f);const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
+  const tgo=lineProgress(f,i), tback=ease((u-SLOT.hold)/(1-SLOT.hold));
+  const c=lerpV(lerpV(P,S,tgo),P,tback);const k=Math.max(0,Math.min(1,tgo-tback));
+  return {u,c,back:lerp(BASE_BACK,sz.back,k),h:lerp(BASE_H,sz.h,k),go:SLOT.go,hold:SLOT.hold};
+}
+export function camAt(f:number):{pos:V;tgt:V;fov?:number}{
+  if(ACTIVE) return directedCam(f,svcInfo);
   if(f<T.routes) return keyCam(f);
   if(f<T.overview){
-    const i=Math.min(LANDMARKS.length-1,Math.floor((f-T.routes)/T.routeEach));
-    if(i<0) return start;
+    const i=svcIndex(f);
+    if(i<0||!LANDMARKS.length) return start;
     const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
     const tgo=lineProgress(f,i);
     const tback=ease((u-SLOT.hold)/(1-SLOT.hold));

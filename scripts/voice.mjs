@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync, execFileSync} from 'node:child_process';
+import {scriptRows, splitLine} from './director.mjs';
 
 const DIR = 'public/voice';
 const SR = 24000; // Gemini returns 16-bit mono PCM at 24 kHz
@@ -54,7 +55,8 @@ export function autoLines(t, plot) {
 // the person's script: one line per part, in the order of the timing sheet; "-" or an empty line skips a part.
 // A line may also start with the second it should begin at: "12: نص" or "12.5 - نص".
 export function scriptLines(t, script) {
-  const raw = String(script || '').replace(/\r/g, '').split(/\n|\s*\|\s*/).map((x) => x.trim());
+  // «نص || كاميرا»: only the text before «||» is spoken; the camera part goes to the director (scripts/director.mjs)
+  const raw = scriptRows(script).map((row) => { const m = row.match(/^(\d+(?:\.\d+)?\s*[:\-–]\s*)(.+)$/); return m ? (splitLine(m[2]).voice ? m[1] + splitLine(m[2]).voice : '') : splitLine(row).voice; });
   while (raw.length && !raw[raw.length - 1]) raw.pop();
   const out = [], notes = [];
   raw.forEach((line, i) => {
@@ -168,7 +170,8 @@ export async function buildVoice(job, timing, plot, getFile) {
   let script = String(job.script || '');
   if (!script && job.script_b64) { try { script = Buffer.from(String(job.script_b64), 'base64').toString('utf8'); } catch {} }
   const want = String(job.voice_mode || '').trim().toLowerCase();
-  const mode = job.voice ? 'voice' : script.trim() ? 'script' : ['music', 'none', 'off', 'موسيقى'].includes(want) ? 'music' : 'auto';
+  const spoken = scriptRows(script).some((r) => splitLine(r.replace(/^\d+(?:\.\d+)?\s*[:\-–]\s*/, '')).voice.replace(/^-$/, ''));
+  const mode = job.voice ? 'voice' : spoken ? 'script' : ['music', 'none', 'off', 'موسيقى'].includes(want) ? 'music' : 'auto';
   const res = {mode, engine: '', clips: [], notes: []};
   if (mode === 'music') return res;
   fs.rmSync(DIR, {recursive: true, force: true}); fs.mkdirSync(DIR, {recursive: true});

@@ -10,13 +10,15 @@ import {fileURLToPath} from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WPS = 2.2; // Egyptian Arabic voice-over speed (words per second) used for the word budget
 
-export function buildTimingSheet(plot, TM) {
+export function buildTimingSheet(plot, TM, shots = null) {
   const fps = TM.fps || 30, s = (f) => Math.round((f / fps) * 10) / 10;
   const meta = plot.meta || {}, lms = plot.landmarks || [], roads = meta.main_roads || [];
   const intro = meta.intro || 'clouds';
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
   const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
   const each = Math.floor((TM.overview - TM.routes) / Math.max(1, lms.length));
+  const svcLen = Array.isArray(TM.svc) && TM.svc.length === lms.length ? TM.svc : lms.map(() => each);
+  const svcAt = (i) => TM.routes + svcLen.slice(0, i).reduce((a, b) => a + b, 0);
   const seg = [];
   const add = (id, a, b, title, screen, voice, camera) => {
     const from = s(a), to = s(b);
@@ -40,16 +42,18 @@ export function buildTimingSheet(plot, TM) {
     ['المنطقة حوالين القطعة', ...roads.slice(0, 2).map((r) => (r.on ? `على شارع رئيسي عرض ${r.width} م` : `شارع رئيسي ${r.width} م`))],
     roads.some((r) => r.on) ? 'على شارع رئيسي' : 'وسط خدمات المنطقة', 'طلوع لفوق والجو بيليّل');
   lms.forEach((l, i) => {
-    const a = TM.routes + i * each;
-    add(`service_${i + 1}`, a, a + each, `${l.icon || ''} ${l.name}`.trim(),
+    const a = svcAt(i), len = svcLen[i];
+    add(`service_${i + 1}`, a, a + len, `${l.icon || ''} ${l.name}`.trim(),
       [`${l.name} — ${l.km} من القطعة`, ...(l.items || [])],
-      `${l.name} على بعد ${l.km}`, `خط من القطعة للمكان (يوصل ثانية ${s(a + each * TM.slot.go[1])}) ويرجع`);
+      `${l.name} على بعد ${l.km}`, `خط من القطعة للمكان (يوصل ثانية ${s(a + len * TM.slot.go[1])}) ويرجع`);
   });
   add('overview', TM.overview, TM.outro, 'كل الخدمات', ['كل اللي محتاجه… جنبك', ...lms.map((l) => `${l.name} ${l.km}`)],
     'كل اللي محتاجه… جنبك', 'طلوع واسع فوق القطعة والخدمات');
   add('outro', TM.outro, TM.end, 'الختام', ['لو عندك عقار وعايزه يظهر بالشكل ده ويتباع أسرع', 'تواصل معنا', 'اللوجو + أرقام التليفون'],
     'لو عندك عقار وعايزه يتباع أسرع… كلمنا', 'شاشة الختام');
 
+  // the director's shot for each part (src/auto/shots.json) replaces the default camera description
+  if (shots?.parts?.length) for (const g of seg) { const p = shots.parts.find((x) => x.id === g.id); if (p?.label) g.camera = p.label; }
   const O = TM.outro;
   const cues = [
     {at: 0, what: 'الموسيقى تبدأ (ممدودة على طول الفيديو)'},
@@ -57,8 +61,8 @@ export function buildTimingSheet(plot, TM) {
     {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بينزل على القطعة (هزة + غبار)`},
     {at: s(TM.numbers + 18), what: 'ومضة بيضا — ضربة صوت (hit)'},
     {at: s(TM.numbers + 30), what: 'كارت «المساحة» يظهر تحت'},
-    {at: s(TM.junction - 10), what: 'بداية تحويل النهار لليل'},
-    ...lms.map((l, i) => ({at: s(TM.routes + i * each + each * TM.slot.go[1]), what: `وصول لـ ${l.name} — صوت تنبيه خفيف`})),
+    ...(shots?.parts?.length ? [] : [{at: s(TM.junction - 10), what: 'بداية تحويل النهار لليل'}]),
+    ...lms.map((l, i) => ({at: s(svcAt(i) + svcLen[i] * TM.slot.go[1]), what: `وصول لـ ${l.name} — صوت تنبيه خفيف`})),
     {at: s(O), what: 'الختام يبدأ — الموسيقى تعلى'},
     {at: s(O + 34), what: '«ويتباع أسرع» — ضربة'},
     {at: s(O + 108), what: 'اللوجو يظهر'},
@@ -90,7 +94,8 @@ export function timingText(t, camera = true) {
 export function writeTimingSheet(outDir = path.join(ROOT, 'out')) {
   const plot = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/auto/plot.json'), 'utf8'));
   const TM = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/auto/timing.json'), 'utf8'));
-  const t = buildTimingSheet(plot, TM), txt = timingText(t);
+  let shots = null; try { shots = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/auto/shots.json'), 'utf8')); } catch {}
+  const t = buildTimingSheet(plot, TM, shots), txt = timingText(t);
   fs.mkdirSync(outDir, {recursive: true});
   fs.writeFileSync(path.join(outDir, 'timing.json'), JSON.stringify(t, null, 1));
   fs.writeFileSync(path.join(outDir, 'timing.txt'), txt);
