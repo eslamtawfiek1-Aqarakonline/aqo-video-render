@@ -16,6 +16,7 @@ ap.add_argument('--photos', default='', help='"name|image path; ..." photos of r
 ap.add_argument('--show-plot', default='yes', help='no = never write the plot number in the video')
 ap.add_argument('--show-area', default='yes', help='no = never write the area/district name in the video')
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
+ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
@@ -256,7 +257,7 @@ oroads = [(w, P) for w, P in oroads if any(abs(x) < R + 200 and abs(y) < R + 200
 roads_near = [P for P in L['road'] if near(P, cx, cy, 200)] + [P for w, P in oroads if near(P, cx, cy, 400)]
 
 # facade = open edge (no neighbour plot behind it) closest to a road
-best = None; edges = []
+best = None; edges = []; cands_f = []
 for i in range(len(PLOT)):
     a, b = PLOT[i], PLOT[(i + 1) % len(PLOT)]
     ln = math.hypot(b[0] - a[0], b[1] - a[1])
@@ -268,7 +269,58 @@ for i in range(len(PLOT)):
     rd = min([line_d(mx + nx * 10, my + ny * 10, Q) for Q in roads_near] or [999])
     score = (0 if not blocked else 1000) + rd - ln * 0.3
     edges.append({'i': i, 'len': round(ln, 1), 'n': [round(nx, 4), round(ny, 4)], 'open': not blocked, 'road_d': round(rd, 1)})
-    if best is None or score < best[0]: best = (score, i, nx, ny, ln)
+    cands_f.append((score, i, nx, ny, ln))
+
+# ---------- «غير ملتصق»: extra land beside a corner plot -> private garden ----------
+# On the engineering map the extra piece is an unnumbered strip between the plot line and the service lane / curb:
+# a ray going out of that side crosses the sidewalk line, the far side of the strip and the curb within ~14 m
+# (a plain street side crosses only the curb, then the far curb 10+ m away). Shown only when the person writes
+# «غير ملتصق/ملتصقة» (any field: district, plot, notes) or sends detached=yes.
+DETACHED = bool(re.search(r'غير\s*ملت?ص[قك]|منفصل|detached', ' '.join([A.plot, A.district, A.mujawara, A.detached]))) or A.detached.strip().lower() in ('yes', 'y', '1', 'true', 'نعم', 'اه', 'أيوه')
+SEGS = [(P[k], P[k + 1]) for key in ('parcel', 'road') for P in L[key] if near(P, cx, cy, 60) for k in range(len(P) - 1)]
+def ray_hits(px, py, nx, ny, mx=16):
+    out = []
+    for a, b in SEGS:
+        ex, ey = b[0] - a[0], b[1] - a[1]; den = nx * ey - ny * ex
+        if abs(den) < 1e-9: continue
+        s_ = ((a[0] - px) * ey - (a[1] - py) * ex) / den; t_ = ((a[0] - px) * ny - (a[1] - py) * nx) / den
+        if 0 <= t_ <= 1 and 0.4 < s_ < mx: out.append(s_)
+    out.sort(); dd = []
+    for h in out:  # merge lines drawn twice
+        if not dd or h - dd[-1] > 0.6: dd.append(h)
+    return dd
+def strip_of(e):
+    i = e['i']; a, b = PLOT[i], PLOT[(i + 1) % len(PLOT)]; nx, ny = e['n']; hs = []
+    for t in (0.2, 0.35, 0.5, 0.65, 0.8):
+        hs.append(ray_hits(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, nx, ny))
+    three = [h for h in hs if len(h) >= 3 and h[0] <= 4.5 and 2.5 <= h[1] - h[0] <= 8 and h[2] - h[1] <= 5]
+    two = [h for h in hs if len(h) >= 2 and 3 <= h[1] <= 14]
+    if len(three) >= 3: dep, strong = sorted(h[1] for h in three)[len(three) // 2], True
+    elif len(two) >= 3: dep, strong = sorted(h[1] for h in two)[len(two) // 2], False
+    else:
+        one = [h[0] for h in hs if h and 2 <= h[0] <= 12]
+        if len(one) < 3: return None
+        dep, strong = sorted(one)[len(one) // 2], False
+    # no road centreline may run through the strip: that would be the street itself
+    mx_, my_ = (a[0] + b[0]) / 2 + nx * dep / 2, (a[1] + b[1]) / 2 + ny * dep / 2
+    rd_ = min([line_d(mx_, my_, P) - w / 2 for w, P in oroads if near(P, cx, cy, 120)] or [99])
+    # (OSM roads sit 10-30 m off the engineering map, so they only veto a weak pattern)
+    if rd_ < 0.5 and not strong: return None
+    return {'i': i, 'depth': round(dep, 1), 'strong': strong, 'len': e['len'], 'n': e['n']}
+GARDEN = None
+if sum(1 for e in edges if e['open']) >= 2:  # only corner plots have a free side
+    strips = [st for st in (strip_of(e) for e in edges if e['open'] and e['len'] >= 5) if st]
+    strips.sort(key=lambda st: (not st['strong'], -st['len']))
+    # only when the person says so: a wide boulevard's double sidewalk lines look the same on the map
+    if strips and DETACHED: GARDEN = strips[0]
+if DETACHED and not GARDEN: print(json.dumps({'warn': 'القطعة مكتوب إنها غير ملتصقة بس الحتة الزيادة مش واضحة على الخريطة'}, ensure_ascii=False))
+garden_poly = []
+if GARDEN:
+    i = GARDEN['i']; a, b = PLOT[i], PLOT[(i + 1) % len(PLOT)]; nx, ny = GARDEN['n']; dep = GARDEN['depth']
+    garden_poly = [list(a), list(b), [round(b[0] + nx * dep, 2), round(b[1] + ny * dep, 2)], [round(a[0] + nx * dep, 2), round(a[1] + ny * dep, 2)]]
+# the facade is a street side, never the garden side (when the plot has another open side)
+n_open = sum(1 for e in edges if e['open'])
+best = min(cands_f, key=lambda c: c[0] + (800 if GARDEN and c[1] == GARDEN['i'] and n_open >= 2 else 0))
 _, fi, fnx, fny, flen = best
 # a street side drawn as 2+ nearly straight pieces (slight bend at a curb point) is one frontage
 def _dir(k):
@@ -291,10 +343,20 @@ corner = sum(1 for e in edges if e['open']) >= 2
 # corner plot: name both street sides (the two longest open edges, different directions)
 face_names = [face_name]
 if corner:
-    for e in sorted([e for e in edges if e['open'] and e['i'] != fi and e['len'] >= 5], key=lambda e: (e['road_d'] - e['len'] * 0.3)):
+    for e in sorted([e for e in edges if e['open'] and e['i'] != fi and e['len'] >= 5 and not (GARDEN and e['i'] == GARDEN['i'])], key=lambda e: (e['road_d'] - e['len'] * 0.3)):
         nm = DIRS[int(((math.degrees(math.atan2(e['n'][0], e['n'][1])) + 360) % 360 + 22.5) // 45) % 8]
         if nm not in face_names: face_names.append(nm); break
 face_label = ' و'.join(face_names)
+# the corner itself (for the half-circle mark): the plot vertex between the facade side and the other free side
+corner_pt = None
+if corner:
+    other = next((e for e in edges if GARDEN and e['i'] == GARDEN['i'] and e['i'] != fi), None) or \
+        next((e for e in sorted([e for e in edges if e['open'] and e['i'] != fi and e['len'] >= 5], key=lambda e: (e['road_d'] - e['len'] * 0.3))
+              if abs(e['n'][0] * fnx + e['n'][1] * fny) < 0.7), None)
+    if other:
+        bx_, by_ = fnx + other['n'][0], fny + other['n'][1]; bl_ = math.hypot(bx_, by_) or 1; bx_, by_ = bx_ / bl_, by_ / bl_
+        v = max(PLOT, key=lambda q: q[0] * bx_ + q[1] * by_)
+        corner_pt = {'x': round(v[0], 2), 'y': round(v[1], 2), 'dir': [round(bx_, 4), round(by_, 4)]}
 
 # ---------- district ----------
 dpoly = []
@@ -482,12 +544,12 @@ for night, nm in ((0, 'day'), (1, 'night')):
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
 meta = {'plot': n, 'area': round(AREA), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
-        'corner': corner, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
+        'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
-data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
+data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'district', 'resolved_by')}, ensure_ascii=False))
+print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'garden', 'district', 'resolved_by')}, ensure_ascii=False))
 print(json.dumps([(p['name'], p['km']) for p in pick], ensure_ascii=False))

@@ -15,6 +15,7 @@ parameters:
   intro: {type: string, default: ""}
   show_plot: {type: string, default: ""}
   show_area: {type: string, default: ""}
+  detached: {type: string, default: ""}
   voice_mode: {type: string, default: ""}
   voice_gender: {type: string, default: ""}
   script_b64: {type: string, default: ""}
@@ -44,7 +45,7 @@ jobs:
             export JOB_PIN="<< pipeline.parameters.pin >>" JOB_DISTRICT="<< pipeline.parameters.district >>" JOB_MUJAWARA="<< pipeline.parameters.mujawara >>"
             export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>" JOB_LANDMARKS="<< pipeline.parameters.landmarks >>"
             export JOB_LANDMARK_PHOTOS="<< pipeline.parameters.landmark_photos >>" JOB_INTRO="<< pipeline.parameters.intro >>"
-            export JOB_SHOW_PLOT="<< pipeline.parameters.show_plot >>" JOB_SHOW_AREA="<< pipeline.parameters.show_area >>"
+            export JOB_SHOW_PLOT="<< pipeline.parameters.show_plot >>" JOB_SHOW_AREA="<< pipeline.parameters.show_area >>" JOB_DETACHED="<< pipeline.parameters.detached >>"
             # voice-over: script_b64(+_2,_3,_4) = the person's script in base64, cut in 500-char pieces (CircleCI allows 512 per value,
             # and base64 keeps quotes/newlines out of the shell); voice = Telegram file_id
             export JOB_VOICE_MODE="<< pipeline.parameters.voice_mode >>" JOB_VOICE_GENDER="<< pipeline.parameters.voice_gender >>" JOB_SCRIPT_B64="<< pipeline.parameters.script_b64 >><< pipeline.parameters.script_b64_2 >><< pipeline.parameters.script_b64_3 >><< pipeline.parameters.script_b64_4 >>"

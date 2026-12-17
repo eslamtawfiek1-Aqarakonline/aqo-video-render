@@ -32,9 +32,10 @@ export function buildTimingSheet(plot, TM) {
   add('numbers', TM.numbers, TM.orbit, 'المساحة والأبعاد',
     [`المساحة ${meta.area} م²`, meta.front > 0 && meta.depth > 0 ? `الأبعاد ${Math.round(meta.front)} × ${Math.round(meta.depth)} م` : ''],
     `مساحتها ${meta.area} متر`, 'قريب من الواجهة');
-  add('facade', TM.orbit, TM.junction, 'الواجهة' + (meta.corner ? ' والناصية' : ''),
-    [`الواجهة ${meta.facade || ''}`, meta.corner ? 'القطعة ناصية' : '', 'رسم اتجاه الشمس'],
-    `واجهة ${meta.facade || ''}${meta.corner ? '، وناصية' : ''}`, 'لفة هادية حوالين القطعة');
+  add('facade', TM.orbit, TM.junction, 'الواجهة' + (meta.corner ? ' والناصية' : '') + (meta.garden ? ' والحديقة' : ''),
+    [`الواجهة ${meta.facade || ''}`, meta.corner ? 'القطعة ناصية' : '', meta.garden ? 'غير ملتصقة: مساحة إضافية كحديقة' : '', 'رسم اتجاه الشمس'],
+    `واجهة ${meta.facade || ''}${meta.corner ? '، وناصية' : ''}${meta.garden ? '، ومعاها مساحة زيادة تتعمل حديقة' : ''}`,
+    meta.corner ? 'لفة سينمائية بتقف على الناصية (نص دايرة دهبي)' + (meta.garden ? ' والحديقة بتطلع جنبها' : '') : 'لفة هادية حوالين القطعة');
   add('area', TM.junction, TM.routes, 'المنطقة والشوارع الرئيسية',
     ['المنطقة حوالين القطعة', ...roads.slice(0, 2).map((r) => (r.on ? `على شارع رئيسي عرض ${r.width} م` : `شارع رئيسي ${r.width} م`))],
     roads.some((r) => r.on) ? 'على شارع رئيسي' : 'وسط خدمات المنطقة', 'طلوع لفوق والجو بيليّل');
