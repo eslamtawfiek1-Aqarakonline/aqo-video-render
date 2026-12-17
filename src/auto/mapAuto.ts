@@ -24,3 +24,7 @@ export const INTRO:string=META.intro||'clouds';
 export const CORNER:{x:number;z:number;dx:number;dz:number}|null=META.corner_pt?{x:META.corner_pt.x,z:-META.corner_pt.y,dx:META.corner_pt.dir[0],dz:-META.corner_pt.dir[1]}:null;
 export const GARDEN:V2[]=(d.garden||[]).map(w); // [0]->[1] = the plot side, [2],[3] = the far side
 export const ROUTE:V2[]=(d.route||[]).map(w); // plot -> main road along the streets (moving light / car)
+// «ملف القطعة»: his main-street photos (shown on the main road part), the «مميزات القطعة» gallery and feature notes
+export const STREET_PHOTOS:{photo:string;ar:number;label:string}[]=d.street_photos||[];
+export const GALLERY:{photo:string;ar:number;label:string}[]=d.gallery||[];
+export const FEATURES:string[]=d.features||[];

@@ -57,7 +57,9 @@ export function autoLines(t, plot) {
     if (l.key === 'zone' && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 4).join(' و')}`;
     L[`service_${i + 1}`] = tx;
   });
-  L.overview = 'كل اللي محتاجه… جنبك';
+  // his feature notes («ملف القطعة»): the first two are said over the features screen (the part is ~5 s)
+  const feats = (plot.features || []).filter((x) => x.length <= 40).slice(0, 2);
+  L.overview = feats.length ? `ومن مميزاتها: ${feats.join('، و')}` : 'كل اللي محتاجه… جنبك';
   L.outro = OUTRO_LINE;
   return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
 }

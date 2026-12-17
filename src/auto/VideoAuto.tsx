@@ -2,9 +2,9 @@ import React, {useEffect, useState} from 'react';
 import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt, svcPhase, SLOT, svcLen} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, SLOT, svcLen, svcStart} from './timelineAuto';
 import {FLASHES, directedBars} from './director';
-import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN} from './mapAuto';
+import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN, STREET_PHOTOS, GALLERY, FEATURES} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
 import {PHONES, VOICE, musicVolume} from '../props';
 import {SunDiagram} from '../Hybrid';
@@ -92,6 +92,35 @@ const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.ou
         <span style={{display:'flex',alignItems:'center',gap:18}}><span style={{fontFamily:'"Noto Color Emoji"',fontSize:52}}>{l.icon}</span><span style={{fontWeight:900,fontSize:l.name.length>16?40:48,color:'#fff'}}>{l.name}</span></span>
         <span style={{fontWeight:900,fontSize:52,color:gold,direction:'rtl'}}>{l.km}</span></div>;})}</div>
   </div>;};
+// one of his photos as a framed card: blurred copy behind (any aspect fits 16:9), slow push-in (no shake), caption at the bottom
+const PhotoCard:React.FC<{p:{photo:string;ar:number;label:string};a:number;b:number;top:number;w:number;h:number;left?:number}>=({p,a,b,top,w,h,left})=>{
+  const f=useCurrentFrame();if(f<a-2||f>b+2)return null;
+  const i=clamp(f,a,a+16,Easing.out(Easing.back(1.4)));const o=1-clamp(f,b-12,b);const z=1+0.07*clamp(f,a,b,Easing.linear);
+  return <div style={{position:'absolute',top,left:left??(1080-w)/2,width:w,height:h,borderRadius:28,overflow:'hidden',border:`4px solid ${gold}`,boxShadow:'0 18px 60px rgba(0,0,0,0.55)',
+    opacity:Math.min(1,i)*o,transform:`translateY(${(1-Math.min(1,i))*70}px) scale(${0.9+0.1*Math.min(1,i)})`}}>
+    <Img src={staticFile(p.photo)} style={{position:'absolute',inset:-30,width:w+60,height:h+60,objectFit:'cover',filter:'blur(22px) brightness(0.6)'}}/>
+    <Img src={staticFile(p.photo)} style={{position:'absolute',inset:0,width:w,height:h,objectFit:'contain',transform:`scale(${z})`}}/>
+    {p.label&&<div style={{position:'absolute',left:0,right:0,bottom:0,padding:'34px 24px 14px',background:'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.75) 100%)',direction:'rtl',textAlign:'center',
+      fontFamily:'Cairo',fontWeight:900,fontSize:w>700?52:38,color:'#fff',textShadow:'0 3px 12px rgba(0,0,0,0.8)'}}>{p.label}</div>}
+  </div>;};
+// main road part: his photos of the main street, one after the other
+const StreetPhotos:React.FC=()=>{if(!STREET_PHOTOS.length)return null;const a0=T.junction+18,len=Math.floor((T.routes-a0)/STREET_PHOTOS.length);
+  return <>{STREET_PHOTOS.map((p,k)=><PhotoCard key={'sp'+k} p={p.label?p:{...p,label:'الشارع الرئيسي'}} a={a0+k*len} b={a0+(k+1)*len} top={430} w={940} h={530}/>)}</>;};
+// «مميزات القطعة»: before the final list — his feature photos (up to 4 per screen) then his feature notes
+const Features:React.FC=()=>{const f=useCurrentFrame();const n=GALLERY.length;if(!n&&!FEATURES.length)return null;
+  const a=T.overview,b=T.outro;if(f<a-2||f>b+2)return null;
+  const pages:any[][]=[];for(let k=0;k<n;k+=4)pages.push(GALLERY.slice(k,k+4));
+  const slots=pages.length+(FEATURES.length?1:0);const len=Math.floor((b-a)/Math.max(1,slots));
+  return <>
+    {pages.map((pg,pi)=>{const pa=a+pi*len,pb=pa+len;const one=pg.length===1;
+      return pg.map((p,k)=>{const w=one?940:460,h=one?530:310;const col=k%2,row=Math.floor(k/2);
+        return <PhotoCard key={'g'+pi+'_'+k} p={p} a={pa+k*6} b={pb} top={one?300:280+row*(h+20)} left={one?70:(1080-2*w-20)/2+(1-col)*(w+20)} w={w} h={h}/>;});})}
+    {FEATURES.length>0&&(()=>{const pa=a+pages.length*len,pb=b;if(f<pa-2||f>pb+2)return null;const o=1-clamp(f,pb-12,pb);
+      return <div style={{position:'absolute',top:270,left:60,right:60,display:'flex',flexWrap:'wrap',justifyContent:'center',gap:16,direction:'rtl',opacity:o}}>
+        {FEATURES.map((t,k)=>{const q=clamp(f,pa+k*7,pa+k*7+14,Easing.out(Easing.back(1.8)));
+          return <div key={'ft'+k} style={{padding:'12px 30px',borderRadius:22,background:'rgba(8,14,28,0.82)',border:`3px solid ${gold}`,fontFamily:'Cairo',fontWeight:900,fontSize:t.length>26?36:44,color:'#fff',
+            opacity:Math.min(1,q),transform:`scale(${0.6+0.4*Math.min(1,q)})`}}>✨ {t}</div>;})}</div>;})()}
+  </>;};
 const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=at&&f<at+10?1-(f-at)/10:0;return o?<AbsoluteFill style={{background:'#fff',opacity:o*0.55}}/>:null;};
 
 // cinema language: letterbox bars on the hero moments (descent on the plot, the corner/facade orbit),
@@ -133,7 +162,10 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}
     <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
+    <StreetPhotos/>
+    {LANDMARKS.map((l:any,i:number)=>l.photo_card?<PhotoCard key={'stp'+i} p={{photo:l.photo,ar:l.photo_ar,label:l.photo_label||''}} a={Math.round(svcStart(i)+svcLen(i)*(SLOT.go[1]-0.02))} b={Math.round(svcStart(i)+svcLen(i)*0.95)} top={330} w={940} h={530}/>:null)}
     <Overview/>
+    <Features/>
     <Flash at={T.numbers+18}/>
     {FLASHES.map((a,k)=><Flash key={'df'+k} at={a}/>)}
     <Compass/>

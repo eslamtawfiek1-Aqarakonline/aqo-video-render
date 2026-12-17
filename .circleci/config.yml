@@ -21,6 +21,12 @@ parameters:
   edits_b64_2: {type: string, default: ""}
   edits_b64_3: {type: string, default: ""}
   edits_b64_4: {type: string, default: ""}
+  dossier_b64: {type: string, default: ""}
+  dossier_b64_2: {type: string, default: ""}
+  dossier_b64_3: {type: string, default: ""}
+  dossier_b64_4: {type: string, default: ""}
+  dossier_b64_5: {type: string, default: ""}
+  dossier_b64_6: {type: string, default: ""}
   preview: {type: string, default: ""}
   marks: {type: string, default: ""}
   voice_mode: {type: string, default: ""}
@@ -68,6 +74,7 @@ jobs:
             # preview=1: lettered map + timing sheet + proposed script to Telegram, no render; marks = Telegram file ids of his drawings
             export JOB_PREVIEW="<< pipeline.parameters.preview >>" JOB_MARKS="<< pipeline.parameters.marks >>"
             export JOB_EDITS_B64="<< pipeline.parameters.edits_b64 >><< pipeline.parameters.edits_b64_2 >><< pipeline.parameters.edits_b64_3 >><< pipeline.parameters.edits_b64_4 >>"
+            export JOB_DOSSIER_B64="<< pipeline.parameters.dossier_b64 >><< pipeline.parameters.dossier_b64_2 >><< pipeline.parameters.dossier_b64_3 >><< pipeline.parameters.dossier_b64_4 >><< pipeline.parameters.dossier_b64_5 >><< pipeline.parameters.dossier_b64_6 >>"
             # voice-over: script_b64(+_2,_3,_4) = the person's script in base64, cut in 500-char pieces (CircleCI allows 512 per value,
             # and base64 keeps quotes/newlines out of the shell); voice = Telegram file_id
             export JOB_VOICE_MODE="<< pipeline.parameters.voice_mode >>" JOB_VOICE_GENDER="<< pipeline.parameters.voice_gender >>" JOB_SCRIPT_B64="<< pipeline.parameters.script_b64 >><< pipeline.parameters.script_b64_2 >><< pipeline.parameters.script_b64_3 >><< pipeline.parameters.script_b64_4 >><< pipeline.parameters.script_b64_5 >><< pipeline.parameters.script_b64_6 >><< pipeline.parameters.script_b64_7 >><< pipeline.parameters.script_b64_8 >>"

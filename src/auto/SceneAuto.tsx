@@ -28,7 +28,7 @@ function loadTex(name:string){const h=delayRender('tex '+name);const t=new THREE
   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;return t;}
 const texFar=loadTex('auto/night_far.jpg'), texNear=loadTex('auto/night_near.jpg');
 const dayFar=loadTex('auto/day_far.jpg'), dayNear=loadTex('auto/day_near.jpg');
-const PHOTO_TEX=LANDMARKS.map((l:any)=>l.photo?loadTex(l.photo):null); // load before the first frame
+const PHOTO_TEX=LANDMARKS.map((l:any)=>l.photo&&!l.photo_card?loadTex(l.photo):null); // «ملف القطعة» photos are flat cards (VideoAuto) // load before the first frame
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
 const duskClassic=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing.sin));
 const introNight=(f:number)=>INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
