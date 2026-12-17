@@ -487,7 +487,7 @@ for x0, y0, _, _ in SV:
 # Islam's rules (Dec 17): «أكبر منطقة خدمات» = the block with mosque, schools, institutes, malls, nursery, hospital;
 # «قريب من منطقة خدمات» / an edit naming the empty area = the NEAREST empty block. His saved edits (--edits) are read here.
 EDN = ar_norm(A.edits)
-ED_ZONE = 'خدمات' in EDN and any(w in EDN for w in ('فارغ', 'فاضي', 'قدام', 'امام', 'كبير', 'مقابل', 'الجزء', 'المنطقه', 'المساحه'))
+ED_ZONE = 'خدمات' in EDN and any(w in EDN for w in ('فارغ', 'فاضي', 'قدام', 'امام', 'كبير', 'مقابل', 'الجزء', 'منطقه', 'المساحه', 'قريب', 'جنب', 'بجوار'))
 ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN)
 EDITS_DONE = []
 # open land with no curb block at all (e.g. the wide empty band in front of 576 النرجس 7 that serves the whole
