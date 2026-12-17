@@ -22,9 +22,23 @@ ap.add_argument('--edits', default='', help="the person's edits for this plot (b
 ap.add_argument('--marks', default='', help='annotated images (the preview map with his drawing): "path;path"')
 ap.add_argument('--preview', default='', help='write the lettered preview map to this path (+ preview.json beside it) and skip the video textures')
 ap.add_argument('--safe', action='store_true', help='skip the optional extras (open-land zone, street route search): used by run-job to retry after a crash, so a render is never lost')
+ap.add_argument('--dossier', default='', help='«ملف القطعة» JSON from run-job: his photos (sorted by caption or Gemini) + feature texts')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
+# «ملف القطعة»: everything the person sent about this plot (photos + texts), already sorted by run-job (scripts/dossier.mjs)
+try: DOS = json.load(open(A.dossier, encoding='utf-8')) if A.dossier else {}
+except Exception: DOS = {}
+DOS_ITEMS = [it for it in DOS.get('items', []) if it.get('path') and os.path.exists(it['path'])]
+DOSSIER_DONE = []  # what was done with each photo, for the «فهمت كده» list
+def is_preview_photo(path):
+    # a photo of the preview map (magenta frame) = his drawing: read by read_marks, not shown as a photo
+    try:
+        import numpy as np
+        im = Image.open(path).convert('RGB'); im.thumbnail((400, 400)); a = np.asarray(im).astype(np.int16)
+        mag = (a[..., 0] > 170) & (a[..., 2] > 170) & (a[..., 1] < 120); k = 0.28 * min(mag.shape)
+        return int((mag.sum(1) > k).sum()) >= 2 and int((mag.sum(0) > k).sum()) >= 2
+    except Exception: return False
 def load(k):
     with gzip.open(f'{C}/{k}.json.gz', 'rt', encoding='utf-8') as f: return json.load(f)
 def dq(a): return [(a[i] / 10, a[i + 1] / 10) for i in range(0, len(a), 2)]
@@ -570,7 +584,10 @@ for kind, c in OVM.parse_text(A.edits, CANDS, STREETS, EPSG0):
         OV[kind] = c; other = 'green' if kind == 'zone' else 'zone'
         if OV[other] is c: OV[other] = None
     elif kind == 'main': OV['main'] = {'line': c['line'], 'num': c['num']}
-for mp in [q.strip() for q in A.marks.split(';') if q.strip()]:
+DOS_MARKS = []
+for it in DOS_ITEMS:
+    if is_preview_photo(it['path']): it['role'] = 'drawing'; DOS_MARKS.append(it['path'])
+for mp in [q.strip() for q in A.marks.split(';') if q.strip()] + DOS_MARKS:
     strokes, prob = OVM.read_marks(mp, cx, cy)
     if prob: MARK_NOTES.append(prob)
     for st in strokes:
@@ -840,6 +857,23 @@ if OV['route'] and len(OV['route']) > 1: ROUTE = [[round(x, 1), round(y, 1)] for
 if len(pick) > 7:
     must = [p_ for p_ in pick if p_['key'] in ('zone', 'green') or p_.get('nearest_block')]
     pick = sorted(must + [p_ for p_ in pick if p_ not in must][:max(0, 7 - len(must))], key=lambda p: p['m'])
+def prep_photo(ph, fn, nm=''):
+    """trim flat letterbox bars (phone screenshots), keep a small copy for the video -> (public name, aspect) or None"""
+    try:
+        im = Image.open(ph).convert('RGB'); W_, H_ = im.size; g_ = im.convert('L').resize((64, H_))
+        rows = [max(g_.getpixel((x_, y_)) for x_ in range(64)) - min(g_.getpixel((x_, y_)) for x_ in range(64)) for y_ in range(H_)]
+        runs, st_, gap = [], None, 0  # longest band of busy rows = the photo itself (bars may hold small icons)
+        for y_ in range(H_ + 1):
+            busy = y_ < H_ and rows[y_] > 40
+            if busy: st_ = y_ if st_ is None else st_; gap = 0
+            elif st_ is not None:
+                gap += 1
+                if gap > 6 or y_ == H_: runs.append((st_, y_ - gap)); st_ = None; gap = 0
+        top, bot = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, H_ - 1)
+        if bot - top > H_ * 0.25: im = im.crop((0, top, W_, bot + 1))
+        im.thumbnail((1000, 1000)); os.makedirs(f'{A.out}/public/auto', exist_ok=True)
+        im.save(f'{A.out}/public/{fn}', quality=85); return fn, round(im.size[0] / im.size[1], 3)
+    except Exception as ex: print(json.dumps({'warn': f'صورة {nm}: {ex}'}, ensure_ascii=False)); return None
 # photos of requested places
 PHOTOS = {}
 for part in [q for q in re.split(r'[;\n]', A.photos) if '|' in q]:
@@ -849,21 +883,55 @@ for nm, k, x, y, d in EXTRA:
     pick.append(as_pick({'k': k, 'i': {'uni': '🎓', 'mosque': '🕌', 'school': '🏫', 'health': '🏥'}.get(k, '📍'), 'name': nm, 'src': 'request'}, x, y, d, True))
     ph = PHOTOS.get(nm) or next((v for kk, v in PHOTOS.items() if kk and (kk in nm or nm in kk or kk in ORIG.get(nm, ''))), None)
     if ph and os.path.exists(ph):
-        try:  # trim flat letterbox bars (phone screenshots) and keep a small copy for the video
-            im = Image.open(ph).convert('RGB'); W_, H_ = im.size; g_ = im.convert('L').resize((64, H_))
-            rows = [max(g_.getpixel((x_, y_)) for x_ in range(64)) - min(g_.getpixel((x_, y_)) for x_ in range(64)) for y_ in range(H_)]
-            runs, st_, gap = [], None, 0  # longest band of busy rows = the photo itself (bars may hold small icons)
-            for y_ in range(H_ + 1):
-                busy = y_ < H_ and rows[y_] > 40
-                if busy: st_ = y_ if st_ is None else st_; gap = 0
-                elif st_ is not None:
-                    gap += 1
-                    if gap > 6 or y_ == H_: runs.append((st_, y_ - gap)); st_ = None; gap = 0
-            top, bot = max(runs, key=lambda r: r[1] - r[0]) if runs else (0, H_ - 1)
-            if bot - top > H_ * 0.25: im = im.crop((0, top, W_, bot + 1))
-            im.thumbnail((900, 900)); os.makedirs(f'{A.out}/public/auto', exist_ok=True)
-            fn = f'auto/lm{len(pick)}.jpg'; im.save(f'{A.out}/public/{fn}', quality=85); pick[-1]['photo'] = fn; pick[-1]['photo_ar'] = round(im.size[0] / im.size[1], 3)
-        except Exception as ex: print(json.dumps({'warn': f'صورة {nm}: {ex}'}, ensure_ascii=False))
+        r_ = prep_photo(ph, f'auto/lm{len(pick)}.jpg', nm)
+        if r_: pick[-1]['photo'], pick[-1]['photo_ar'] = r_
+
+# ---------- «ملف القطعة»: put each of his photos where it belongs ----------
+# zone -> the services-zone stop; mosque/school/... -> that service's stop; «معلم: اسم | حرف» -> its own stop;
+# main street -> a photo card while the camera is on the main road; anything else -> «مميزات القطعة» gallery near the end
+STREET_PHOTOS, GALLERY = [], []
+DKIND_AR = {'mosque': 'مسجد', 'school': 'مدرسة', 'health': 'مستشفى / وحدة صحية', 'nursery': 'حضانة', 'market': 'منطقة تجارية / مول', 'club': 'نادي',
+           'uni': 'جامعة', 'green': 'مسطح أخضر', 'zone': 'منطقة الخدمات', 'street': 'الشارع الرئيسي', 'landmark': 'معلم', 'feature': 'ميزة', 'map': 'سكرين خريطة'}
+def dos_label(it): return (it.get('label') or it.get('name') or DKIND_AR.get(it.get('kind') or it.get('role'), '')).strip()[:40]
+added_stops = 0
+for k_, it in enumerate(DOS_ITEMS):
+    no = it.get('no', k_ + 1); role = it.get('role') or 'feature'; kind = it.get('kind') or ''; how = ' (فرز تلقائي)' if it.get('src') == 'gemini' else ''
+    if role == 'drawing': DOSSIER_DONE.append(f'صورة {no}: رسمك على المعاينة، اتقرت على الخريطة'); continue
+    if role == 'map': DOSSIER_DONE.append(f'صورة {no}: سكرين خريطة، المصنع مايقدرش يحدد مكانها. ارسم نفس الحاجة على صورة المعاينة'); continue
+    fn = f'auto/dz{k_}.jpg'; target = None
+    if role == 'zone': target = next((p_ for p_ in pick if p_['key'] == 'zone' and not p_.get('photo')), None) or next((p_ for p_ in pick if p_.get('nearest_block') and not p_.get('photo')), None)
+    elif role == 'kind' and kind:
+        target = next((p_ for p_ in sorted(pick, key=lambda q: q['m']) if p_['key'] == kind and not p_.get('photo')), None)
+        if not target and kind in ('market', 'mosque', 'school', 'nursery', 'health'):  # often inside the services zone
+            target = next((p_ for p_ in pick if p_['key'] == 'zone' and not p_.get('photo')), None)
+    elif role == 'landmark':
+        nm_ = (it.get('name') or '').strip(); place = (it.get('place') or '').strip()
+        target = next((p_ for p_ in pick if nm_ and (nm_ in p_['name'] or p_['name'] in nm_) and not p_.get('photo')), None)
+        lc = next((c for c in CANDS if place and OVM._letter_key(c['letter']) == OVM._letter_key(place)), None) if not target and place else None
+        if lc and added_stops < 2:
+            x_, y_ = lc['pt']; d_ = math.hypot(x_ - cx, y_ - cy)
+            pick.append(as_pick({'k': kind or 'services', 'i': '📍', 'name': nm_ or 'معلم', 'src': 'request'}, x_, y_, d_, True)); target = pick[-1]; added_stops += 1
+    if target:
+        r_ = prep_photo(it['path'], fn, dos_label(it))
+        if r_:
+            target['photo'], target['photo_ar'] = r_; target['photo_card'] = True  # a flat card on screen (a hologram that close would fill the frame)
+            if not target.get('photo_label'): target['photo_label'] = dos_label(it) if it.get('src') == 'caption' or it.get('label') else ''
+            DOSSIER_DONE.append(f'صورة {no}{how}: على وقفة «{target["name"]}» ({target["km"]})'); continue
+    r_ = prep_photo(it['path'], fn, dos_label(it))
+    if not r_: DOSSIER_DONE.append(f'صورة {no}: ماتفتحتش'); continue
+    card = {'photo': r_[0], 'ar': r_[1], 'label': dos_label(it)}
+    if role == 'street' and len(STREET_PHOTOS) < 2: STREET_PHOTOS.append(card); DOSSIER_DONE.append(f'صورة {no}{how}: كارت صورة والكاميرا على الشارع الرئيسي')
+    elif len(GALLERY) < 8:
+        GALLERY.append(card); why = '' if role in ('feature', 'street') else f' (مالقيتش {DKIND_AR.get(kind or role, "مكانها")} قريب على الخريطة)'
+        DOSSIER_DONE.append(f'صورة {no}{how}: في «مميزات القطعة» قرب الآخر — {card["label"] or "من غير عنوان"}{why}')
+    else: DOSSIER_DONE.append(f'صورة {no}: زيادة عن 8 صور مميزات، ماظهرتش')
+FEATURES = []
+for t_ in DOS.get('texts', []):
+    for ln in re.split(r'[\n،,؛;]+|\s-\s', str(t_)):
+        ln = re.sub(r'\s+', ' ', ln).strip(' .-•*')
+        if 3 <= len(ln) <= 60 and ln not in FEATURES: FEATURES.append(ln)
+FEATURES = FEATURES[:6]
+if FEATURES: DOSSIER_DONE.append('المميزات اللي هتتكتب وتتقال: ' + '، '.join(FEATURES))
 
 # ---------- buildings / trees ----------
 random.seed(n * 7919 + int(LX))
@@ -978,7 +1046,7 @@ if A.preview:
     pv = {'plot': n, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'half_m': OVM.PV_HALF, 'px': OVM.PV_N, 'center_epsg': ep((cx, cy)),
           'letters': [{'l': c['letter'], 'kind': c['kind'], 'kind_ar': KIND_AR[c['kind']], 'm': round(c['gap']), 'm2': round(c['a']), 'at': ep(c['pt']),
                        'named': c.get('named', [])[:3]} for c in CANDS],
-          'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES}
+          'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE}
     json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
 else:
     for night, nm in ((0, 'day'), (1, 'night')):
@@ -989,10 +1057,10 @@ meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': ro
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'detached_nostrip': DETACHED_NOSTRIP, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
-        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES,
+        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
-        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'buildings': bl, 'trees': trees, 'R': R}
+        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'street_photos': STREET_PHOTOS, 'gallery': GALLERY, 'features': FEATURES, 'buildings': bl, 'trees': trees, 'R': R}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'garden', 'district', 'resolved_by')}, ensure_ascii=False))
 print(json.dumps([(p['name'], p['km']) for p in pick], ensure_ascii=False))
