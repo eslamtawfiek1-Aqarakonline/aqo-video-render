@@ -243,6 +243,12 @@ def cut(arr, r):
         if any(abs(x) < r and abs(y) < r for x, y in P): out.append(P)
     return out
 L = {k: cut(v, R) for k, v in lines.items()}
+# city blocks (scripts/plot/build_pack/blocks.py): [area, plot labels inside, flat dm ints], kept near the plot only
+cblocks = []
+if os.path.exists(f'{C}/blocks.json.gz'):
+    for a_, nl, fl in load('blocks'):
+        if abs(fl[0] / 10 - LX) < R + 900 and abs(fl[1] / 10 - LY) < R + 900:
+            cblocks.append((a_, nl, [loc(x, y) for x, y in dq(fl)]))
 # Overture (OSM) roads/buildings/greens come from GPS imagery and sit 10-30 m off the engineering map.
 # Find the local shift that puts road centrelines in the open space between the map's parcel/curb lines.
 def overture_shift():
@@ -416,6 +422,18 @@ if DI >= 0:
 # official neighbourhood maps (many neighbourhoods have no service labels in the DXF), plus --landmarks from the request.
 svc = load('services')
 if os.path.exists(f'{C}/services_extra.json'): svc += json.load(open(f'{C}/services_extra.json', encoding='utf-8'))
+# big blocks with NO plot numbers between the streets = service / open land of the neighbourhood (e.g. the «خدمات»
+# triangle in front of 576 النرجس 7, which the DXF does not name). Added as «منطقة خدمات» unless a named service or a
+# green area already sits in it.
+EMPTY = []
+for a_, nl, P in cblocks:
+    if nl or a_ < 1500 or a_ > 120000: continue
+    bx = sum(q[0] for q in P) / len(P); by = sum(q[1] for q in P) / len(P)
+    if not pip(bx, by, P) or math.hypot(bx - cx, by - cy) > 1500: continue
+    if any(len(g) > 2 and pip(bx, by, g) for g in L['green']): continue
+    if any(pip(s_['x'] - LX, s_['y'] - LY, P) for s_ in svc): continue
+    EMPTY.append((a_, bx, by, P))
+    svc.append({'k': 'services', 'i': '🏛️', 'name': 'منطقة خدمات', 'x': bx + LX, 'y': by + LY, 'src': 'map-block', 'block_m2': a_})
 AR_NAMES = {'Al Ryada University': 'جامعة الريادة', 'Sadat City University': 'جامعة مدينة السادات', 'University of Sadat City': 'جامعة مدينة السادات'}
 CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'وحدة صحية', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
 PRIO = ['mosque', 'school', 'nursery', 'health', 'market', 'club', 'uni', 'police', 'services']  # greens come from the map polygons below
@@ -447,6 +465,15 @@ for x0, y0, _, _ in SV:
     fresh = {t[3]['name'] for t in mem if (round(t[0]), round(t[1])) not in taken}
     sc = len(fresh) - math.hypot(x0 - cx, y0 - cy) / 500
     if len(names) >= 4 and len(fresh) >= 3 and (best_z is None or sc > best_z[0]): best_z = (sc, mem)
+# a big service block close by (Islam: the «خدمات» block in front of 576 النرجس 7 serves the whole district) beats a far cluster
+big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 300 and e[0] >= 4000), key=lambda e: e[0], default=None)
+if big: best_z = None
+elif not best_z: big = max((e for e in EMPTY if math.hypot(e[1] - cx, e[2] - cy) < 1200 and e[0] >= 6000), key=lambda e: e[0], default=None)
+if not best_z and EMPTY:
+    if big:
+        pick = [p_ for p_ in pick if not (p_['src'] == 'map-block' and abs(p_['x'] - big[1]) < 1 and abs(p_['y'] - big[2]) < 1)]
+        z = as_pick({'k': 'zone', 'i': '🏛️', 'name': 'منطقة الخدمات الرئيسية', 'src': 'map-block'}, big[1], big[2], max(10, math.hypot(big[1] - cx, big[2] - cy)))
+        z['items'] = []; z['block_m2'] = big[0]; pick.append(z); pick.sort(key=lambda p: p['m'])
 if best_z:
     mem = best_z[1]; zx = sum(t[0] for t in mem) / len(mem); zy = sum(t[1] for t in mem) / len(mem); zd = math.hypot(zx - cx, zy - cy)
     items = []
@@ -600,12 +627,6 @@ def draw(half, ox, oy, N, out, night):
         if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
-# city blocks (scripts/plot/build_pack/blocks.py): [area, plot labels inside, flat dm ints], kept near the plot only
-cblocks = []
-if os.path.exists(f'{C}/blocks.json.gz'):
-    for a_, nl, fl in load('blocks'):
-        if abs(fl[0] / 10 - LX) < R + 900 and abs(fl[1] / 10 - LY) < R + 900:
-            cblocks.append((a_, nl, [loc(x, y) for x, y in dq(fl)]))
 for night, nm in ((0, 'day'), (1, 'night')):
     draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
