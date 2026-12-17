@@ -44,8 +44,16 @@ const Outro:React.FC=()=>{const f=useCurrentFrame();if(f<T.outro)return null;con
   const pill=clamp(f,O+62,O+76,Easing.out(Easing.back(2)));
   const logo=clamp(f,O+108,O+130,Easing.out(Easing.back(1.4)));const ph=clamp(f,O+125,O+142,Easing.out(Easing.back(1.6)));const chips=clamp(f,O+140,O+156);
   const beat=1+0.04*Math.max(0,Math.sin((f-O)/4.5))*(1-ph2);
+  const soc=clamp(f,O+14,O+30,Easing.out(Easing.cubic));
   return <AbsoluteFill style={{background:`radial-gradient(ellipse at 50% 40%, rgba(12,20,40,${(0.8+0.17*ph2)*bg}) 0%, rgba(3,6,14,${(0.94+0.05*ph2)*bg}) 75%)`,direction:'rtl',fontFamily:'Cairo'}}>
-    <div style={{position:'absolute',top:lerpN(520,150,ph2),width:'100%',transform:`scale(${lerpN(1,0.74,ph2)*beat})`,transformOrigin:'50% 0%'}}>
+    {/* always on the last screen, at the very top: like / share / follow */}
+    <div style={{position:'absolute',top:28,width:'100%',display:'flex',flexDirection:'column',alignItems:'center',gap:8,opacity:Math.min(1,soc),transform:`translateY(${(1-Math.min(1,soc))*-50}px)`}}>
+      <div style={{fontWeight:900,fontSize:50,color:'#fff',textShadow:'0 4px 18px rgba(0,0,0,0.7)'}}>لو عجبك الفيديو</div>
+      <div style={{display:'flex',gap:18}}>{[['👍','لايك'],['↗️','شير'],['🔔','متابعة']].map(([ic,tx],k)=>{const o=clamp(f,O+22+k*7,O+34+k*7,Easing.out(Easing.back(2)));
+        return <div key={tx} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 30px',borderRadius:40,background:'rgba(255,255,255,0.10)',border:`3px solid ${gold}`,opacity:Math.min(1,o),transform:`scale(${0.6+0.4*o})`}}>
+          <span style={{fontFamily:'"Noto Color Emoji"',fontSize:44,transform:`rotate(${Math.sin((f-O)/6+k)*8}deg)`}}>{ic}</span><span style={{fontWeight:900,fontSize:46,color:gold}}>{tx}</span></div>;})}</div>
+    </div>
+    <div style={{position:'absolute',top:lerpN(520,285,ph2),width:'100%',transform:`scale(${lerpN(1,0.74,ph2)*beat})`,transformOrigin:'50% 0%'}}>
       <Words text="لو عندك عقار" at={O+6} size={96}/>
       <Words text="وعايزه يظهر بالشكل ده" at={O+18} size={78} weight={700} color="#dbe4f5"/>
       <div style={{marginTop:14}}><Words text="ويتباع أسرع" at={O+34} size={150} sweep/></div>

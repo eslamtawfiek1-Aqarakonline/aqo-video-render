@@ -30,6 +30,9 @@ export function spokenDistance(m) {
   return rest ? `${k} و${rest} متر` : k;
 }
 
+// last line of EVERY video (also added after the person's script when it has no line for the ending)
+export const OUTRO_LINE = 'لو عجبك الفيديو، لايك وشير وتابعنا… ولو عندك عقار وعايزه يتباع أسرع، كلمنا';
+
 // commentary the factory writes on its own (Egyptian Arabic, short enough for each part)
 export function autoLines(t, plot) {
   const meta = plot.meta || {}, lms = plot.landmarks || [];
@@ -48,7 +51,7 @@ export function autoLines(t, plot) {
   L.area = roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
   lms.forEach((l, i) => { L[`service_${i + 1}`] = `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`; });
   L.overview = 'كل اللي محتاجه… جنبك';
-  L.outro = 'لو عندك عقار وعايزه يتباع أسرع… كلمنا';
+  L.outro = OUTRO_LINE;
   return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
 }
 
@@ -190,7 +193,11 @@ export async function buildVoice(job, timing, plot, getFile) {
   }
 
   let lines;
-  if (mode === 'script') { const s = scriptLines(timing, script); lines = s.lines; res.notes.push(...s.notes); }
+  if (mode === 'script') {
+    const s = scriptLines(timing, script); lines = s.lines; res.notes.push(...s.notes);
+    const end = timing.segments.find((g) => g.id === 'outro');
+    if (end && !lines.some((l) => l.id === 'outro' || l.from >= end.from)) lines.push({id: 'outro', from: end.from, to: end.to, text: OUTRO_LINE});
+  }
   else lines = autoLines(timing, plot);
   if (!lines.length) { res.notes.push('مفيش نص للصوت'); return res; }
 

@@ -49,8 +49,8 @@ export function buildTimingSheet(plot, TM, shots = null) {
   });
   add('overview', TM.overview, TM.outro, 'كل الخدمات', ['كل اللي محتاجه… جنبك', ...lms.map((l) => `${l.name} ${l.km}`)],
     'كل اللي محتاجه… جنبك', 'طلوع واسع فوق القطعة والخدمات');
-  add('outro', TM.outro, TM.end, 'الختام', ['لو عندك عقار وعايزه يظهر بالشكل ده ويتباع أسرع', 'تواصل معنا', 'اللوجو + أرقام التليفون'],
-    'لو عندك عقار وعايزه يتباع أسرع… كلمنا', 'شاشة الختام');
+  add('outro', TM.outro, TM.end, 'الختام', ['لو عجبك الفيديو: لايك • شير • متابعة (فوق خالص)', 'لو عندك عقار وعايزه يظهر بالشكل ده ويتباع أسرع', 'تواصل معنا', 'اللوجو + أرقام التليفون'],
+    'لو عجبك الفيديو لايك وشير وتابعنا… ولو عندك عقار وعايزه يتباع أسرع كلمنا', 'شاشة الختام');
 
   // the director's shot for each part (src/auto/shots.json) replaces the default camera description
   if (shots?.parts?.length) for (const g of seg) { const p = shots.parts.find((x) => x.id === g.id); if (p?.label) g.camera = p.label; }
@@ -76,7 +76,7 @@ const mmss = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${(x % 60).t
 export function timingText(t, camera = true) {
   const L = [`⏱️ جدول توقيت فيديو قطعة ${t.plot} (${t.duration} ثانية)`, 'لكل جزء: الوقت • اللي على الشاشة • جملة صوت مقترحة • أقصى عدد كلمات'];
   if (t.area_drop) L.push(`📐 إسقاط مساحة القطعة: ثانية ${mmss(t.area_drop.at)} (كارت المساحة ${mmss(t.area_drop.card)})`);
-  L.push('✍️ اسكريبت: سطر لكل جزء بالترتيب، أو ابدأ السطر بالثانية «12: نص»، و«-» يفوّت الجزء', '');
+  L.push('✍️ اسكريبت: سطر لكل جزء بالترتيب، «النص : حركة الكاميرا»، أو ابدأ السطر بالثانية «12: نص»، و«-» يفوّت الجزء', '');
   for (const g of t.segments) {
     L.push(`▪️ ${mmss(g.from)} → ${mmss(g.to)}  ${g.title}`);
     if (g.on_screen.length) L.push(`   📺 ${g.on_screen.join(' • ')}`);

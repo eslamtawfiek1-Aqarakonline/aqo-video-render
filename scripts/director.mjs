@@ -99,11 +99,15 @@ export function parseCamera(text) {
   return out;
 }
 
-// a script line -> {voice, camera}. «نص || كاميرا»; «|| كاميرا» = camera only; a line made only of camera words counts as camera.
+// a script line -> {voice, camera}. «نص : كاميرا» or «نص || كاميرا»; «: كاميرا» / «|| كاميرا» = camera only; a line made only of camera words counts as camera.
 export function splitLine(line) {
   const s = String(line || '');
   const i = s.indexOf('||');
   if (i >= 0) return {voice: s.slice(0, i).trim(), camera: s.slice(i + 2).replace(/^\|+/, '').trim()};
+  // Islam's preferred mark: «النص : الكاميرا» (last colon). Only counts when the part after it holds camera words,
+  // so a normal sentence with a colon («المميزات: ناصية») stays spoken text.
+  const c = Math.max(s.lastIndexOf(':'), s.lastIndexOf('：'));
+  if (c >= 0) { const cam = s.slice(c + 1).trim(), p = parseCamera(cam); if (cam && (p.move || p.light || p.fx.length)) return {voice: s.slice(0, c).trim(), camera: cam, cameraOnly: !s.slice(0, c).trim()}; }
   const p = parseCamera(s);
   const words = norm(s).split(/\s+/).filter(Boolean).length;
   if ((p.move || p.light) && words <= 10 && p.unknown.length <= Math.max(1, Math.floor(words * 0.3))) return {voice: '', camera: s.trim(), cameraOnly: true};
@@ -278,7 +282,7 @@ export function directorNote(plan, short = false) {
 
 // the dictionary as a Telegram message (bot command «كلمات الإخراج»)
 export function vocabularyText() {
-  const L = ['🎬 كلمات الإخراج (اكتبها بعد «||» في سطر الاسكريبت):', ''];
+  const L = ['🎬 كلمات الإخراج (اكتبها بعد «:» في سطر الاسكريبت، مثال: قطعة رقم 98 : زووم سريع + فلاش):', ''];
   for (const m of Object.values(MOVES)) L.push(`🎥 ${m.ar}: ${m.words.filter((w) => /[\u0600-\u06FF]/.test(w)).slice(0, 4).join(' / ')}`);
   L.push('', '⚡ السرعة: بطيء / سلو موشن / سريع', '📏 الارتفاع: واطي / عالي • الاتجاه: يمين / شمال • اللفة: نص دايرة / كاملة',
     '🌅 الإضاءة: نهار / ساعة ذهبية / غروب / فجر / ليل', '✨ مؤثرات: فلاش / هزة / قطع / سينما', '⏱️ المدة: «6 ثواني»',
