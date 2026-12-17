@@ -270,7 +270,7 @@ export const SceneAuto:React.FC=()=>{
   const nr=clamp(f,T.numbers,T.numbers+26,Easing.out(Easing.back(1.1)));
   const nOut=clamp(f,T.orbit-10,T.orbit+20);
   const numY=-13+nr*13-nOut*15;
-  const shake=f>T.numbers&&f<T.numbers+40?Math.sin(f*2.3)*0.25*(1-(f-T.numbers)/40):0;
+  const shake=0; // no tremor when the area number lands (factory rule: no shake in any video)
   const dp=dust.g.attributes.position as THREE.BufferAttribute;const dt=Math.max(0,(f-(T.numbers+8))/30);
   dust.v.forEach((v,i)=>{dp.setXYZ(i,PLOT.cx+v[0]*dt*1.6,Math.max(0.3,v[1]*dt*1.5-0.6*dt*dt*2),PLOT.cz+v[2]*dt*1.6);});dp.needsUpdate=true;
   const dustO=f<T.numbers+8?0:Math.max(0,1-(f-T.numbers-8)/80);

@@ -58,7 +58,7 @@ export function buildTimingSheet(plot, TM, shots = null) {
   const cues = [
     {at: 0, what: 'الموسيقى تبدأ (ممدودة على طول الفيديو)'},
     {at: s(TM.boxUp), what: 'القطعة تطلع — مكان مناسب لصوت صعود'},
-    {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بينزل على القطعة (هزة + غبار)`},
+    {at: s(TM.numbers), what: `إسقاط مساحة القطعة: رقم ${meta.area} م² بينزل على القطعة (غبار)`},
     {at: s(TM.numbers + 18), what: 'ومضة بيضا — ضربة صوت (hit)'},
     {at: s(TM.numbers + 30), what: 'كارت «المساحة» يظهر تحت'},
     ...(shots?.parts?.length ? [] : [{at: s(TM.junction - 10), what: 'بداية تحويل النهار لليل'}]),

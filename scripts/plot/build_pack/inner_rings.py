@@ -58,7 +58,8 @@ if __name__ == '__main__':
         if F is not None: groups[F.wkb_hex[:300] + str(round(F.area, 1))].append((i, F))
     P = json.load(gzip.open(SRC, 'rt', encoding='utf-8'))
     unq = lambda a: [(a[i] / 10, a[i + 1] / 10) for i in range(0, len(a), 2)]
-    pq = lambda pts: [int(round(v * 10)) for x, y in pts for v in (x, y)]
+    pq = lambda pts: [int(round(v * 10)) for x, y in pts for v in (x - OX, y - OY)]  # faces come in EPSG metres -> pack local
+    pql = lambda pts: [int(round(v * 10)) for x, y in pts for v in (x, y)]  # already local (pack polygons)
     byk = {(p[0], p[1], p[2]): p for p in P}
     # typical plot sizes per district = areas many single-label faces share
     sing = collections.defaultdict(collections.Counter)
@@ -117,7 +118,7 @@ if __name__ == '__main__':
             cells.append(c)
         if any(c is None or c.is_empty or c.area < 60 for c in cells): continue
         for p, c in zip(g, cells):
-            c = c.simplify(0.2); p[3] = round(c.area, 1); p[6] = pq(list(c.exterior.coords)[:-1])
+            c = c.simplify(0.2); p[3] = round(c.area, 1); p[6] = pql(list(c.exterior.coords)[:-1])
         k2 += len(g)
     print('split by labels (pack-wide)', k2)
     print('labels near footprint lines', len(near), 'faces', len(groups), 'patched', patched, 'rejected splits', rej)

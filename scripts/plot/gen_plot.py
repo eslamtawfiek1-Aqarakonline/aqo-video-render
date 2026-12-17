@@ -559,10 +559,24 @@ def draw(half, ox, oy, N, out, night):
         for i in range(5000):
             x = rr.uniform(ox - half, ox + half); y = rr.uniform(oy - half, oy + half); r = rr.uniform(4, 40) * s
             v = rr.randint(-10, 8); X, Y = f(x, y); dr.ellipse([X - r, Y - r, X + r, Y + r], fill=(190 + v, 187 + v, 181 + v, 50))
+    # streets straight from the city map (curb blocks), so new districts with nothing on OpenStreetMap still show
+    # their real street grid: asphalt ring around every block, then the block itself; big blocks with no plot
+    # numbers (service / open land) get their own colour
+    for A_, nlab, P in cblocks:
+        if not vis(P): continue
+        Q = [f(*q) for q in P] + [f(*P[0])]
+        dr.line(Q, fill=(24, 30, 44, 255) if night else (96, 98, 104, 255), width=max(2, int(22 * s)), joint='curve')
+    for A_, nlab, P in cblocks:
+        if not vis(P): continue
+        Q = [f(*q) for q in P]
+        fill = ((46, 56, 78, 255) if night else (214, 209, 199, 255)) if nlab else ((40, 70, 66, 255) if night else (206, 200, 172, 255))
+        dr.polygon(Q, fill=fill)
+        dr.line(Q + [Q[0]], fill=(150, 200, 255, 220) if night else (244, 242, 236, 255), width=max(1, int(0.9 * s)))
+    if not night:
         for P in blocks:  # every plot of the map as a paved block, a bit lighter than the ground
             if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], fill=(212, 207, 197, 255))
     for P in L['parcel']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(70, 120, 200, 150) if night else (160, 154, 142, 170), width=max(1, int(0.5 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=(90, 140, 220, 190) if night else (140, 132, 118, 210), width=max(1, int(0.6 * s)))
     for P in greens:
         if vis(P): dr.polygon([f(*q) for q in P], fill=(30, 90, 60, 200) if night else (124, 160, 96, 220))
     for P in L['road']:
@@ -577,6 +591,12 @@ def draw(half, ox, oy, N, out, night):
         if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
+# city blocks (scripts/plot/build_pack/blocks.py): [area, plot labels inside, flat dm ints], kept near the plot only
+cblocks = []
+if os.path.exists(f'{C}/blocks.json.gz'):
+    for a_, nl, fl in load('blocks'):
+        if abs(fl[0] / 10 - LX) < R + 900 and abs(fl[1] / 10 - LY) < R + 900:
+            cblocks.append((a_, nl, [loc(x, y) for x, y in dq(fl)]))
 for night, nm in ((0, 'day'), (1, 'night')):
     draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
     draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
