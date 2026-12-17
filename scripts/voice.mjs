@@ -48,7 +48,7 @@ export function autoLines(t, plot) {
     ? `مساحتها ${meta.area} متر، ${Math.round(meta.front)} في ${Math.round(meta.depth)}`
     : `مساحتها ${meta.area} متر`;
   L.facade = meta.corner ? `واجهتها ${meta.facade || ''}، وكمان ناصية` : `واجهتها ${meta.facade || ''}`;
-  if (meta.detached) L.facade += '، ومعاها مساحة زيادة تعملها جنينة';
+  if (meta.detached) L.facade += meta.detached_nostrip ? '، وغير ملتصقة، يعني مفيش مباني ملاصقة ليها' : '، ومعاها مساحة زيادة تعملها جنينة';
   const fr = roads.find((r) => r.on && r.note);
   L.area = fr ? `على شارع رئيسي ${fr.note}` : roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
   lms.forEach((l, i) => {

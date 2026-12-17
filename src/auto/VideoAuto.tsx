@@ -127,6 +127,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <Chip a={T.orbit+14} b={T.junction} i={0} label="الواجهة" value={META.facade}/>
     {META.corner&&<Chip a={T.orbit+54} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
     {GARDEN.length>3&&<Chip a={T.orbit+84} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
+    {META.detached_nostrip&&<Chip a={T.orbit+84} b={T.junction} i={META.corner?2:1} label="غير ملتصقة" value="مفيش مباني ملاصقة"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
     {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1480}/>)}
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1600}/>}

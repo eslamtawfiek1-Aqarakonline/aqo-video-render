@@ -21,6 +21,7 @@ ap.add_argument('--detached', default='', help='yes = corner plot «غير مل�
 ap.add_argument('--edits', default='', help="the person's edits for this plot (bot «تعديل N: ...»), plain text read by rules")
 ap.add_argument('--marks', default='', help='annotated images (the preview map with his drawing): "path;path"')
 ap.add_argument('--preview', default='', help='write the lettered preview map to this path (+ preview.json beside it) and skip the video textures')
+ap.add_argument('--safe', action='store_true', help='skip the optional extras (open-land zone, street route search): used by run-job to retry after a crash, so a render is never lost')
 ap.add_argument('--landmarks', default='', help='extra places the person wants shown: "name|lat,lng or Google Maps link; name|..."')
 A = ap.parse_args()
 C = A.city
@@ -385,7 +386,9 @@ if sum(1 for e in edges if e['open']) >= 2:  # only corner plots have a free sid
     strips.sort(key=lambda st: (not st['strong'], -st['len']))
     # only when the person says so: a wide boulevard's double sidewalk lines look the same on the map
     if strips and DETACHED: GARDEN = strips[0]
-if DETACHED and not GARDEN: print(json.dumps({'warn': 'القطعة مكتوب إنها غير ملتصقة بس الحتة الزيادة مش واضحة على الخريطة'}, ensure_ascii=False))
+# Islam (Dec 17): when he writes «غير ملتصقة» it IS detached, even if the map shows no extra strip: never stop or warn.
+# Detached = no planned buildings next to it; the open space around it is the benefit, shown as a chip.
+DETACHED_NOSTRIP = bool(DETACHED and not GARDEN)
 garden_poly = []
 if GARDEN:
     i = GARDEN['i']; a, b = PLOT[i], PLOT[(i + 1) % len(PLOT)]; nx, ny = GARDEN['n']; dep = GARDEN['depth']
@@ -537,7 +540,9 @@ def open_lands():
         rr, cc = np.nonzero(deep); j = int(np.argmin((rr - pr) ** 2 + (cc - pc) ** 2))
         out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1])), 'mask': (x0, y0 + 2 * HW, RES, reg)}))
     return out
-OPEN_ALL = open_lands()
+try: OPEN_ALL = [] if A.safe else open_lands()
+except Exception as ex_:
+    print('open-land search skipped:', repr(ex_), file=sys.stderr); OPEN_ALL = []
 OPEN = OPEN_ALL if ED_ZONE else []  # open land counts only when the person said the plot is near a services zone
 GAP = {}
 def gap_of(e):
@@ -767,6 +772,7 @@ pick.sort(key=lambda p: p['m'])
 # route from the plot to the main road along the streets (shown as a moving light / car in the video)
 ROUTE = []
 def street_route(sx, sy, gx, gy):
+    if A.safe: return []
     try:
         import numpy as np
         from scipy import ndimage
@@ -979,7 +985,7 @@ else:
         draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
 
 meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
-        'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
+        'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'detached_nostrip': DETACHED_NOSTRIP, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
         'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES,

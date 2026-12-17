@@ -139,8 +139,16 @@ try {
     if (photos.length) args.push('--photos', photos.join(';'));
     // a different opening each video (clouds / globe / night) unless the request names one
     args.push('--intro', String(job.intro || ['clouds', 'globe', 'night'][Number(String(jobId).replace(/\D/g, '').slice(-6) || Date.now()) % 3]));
+    const runMap = (extra = []) => execFileSync(process.env.PYTHON || 'python3', [...args, ...extra], {encoding: 'utf8', maxBuffer: 64 << 20});
     try {
-      console.log(execFileSync(process.env.PYTHON || 'python3', args, {encoding: 'utf8'}));
+      try { console.log(runMap()); }
+      catch (err0) {
+        // a crash (not a clean «plot not found» / «pick one» answer) must never lose the video: log the real error and retry
+        // once without the optional extras (open-land zone, street route search)
+        if (err0.status === 2 || err0.status === 3) throw err0;
+        console.log('map step crashed, retrying in safe mode:', String(err0.stderr || err0.message).trim().split('\n').slice(-4).join(' | '));
+        console.log(runMap(['--safe']));
+      }
     } catch (err) {
       const out = String(err.stdout || '');
       if (err.status === 3) { // several same-number plots near the rough pin: send a numbered map, the person replies with the right one
@@ -152,8 +160,10 @@ try {
         console.log('n8n choose webhook:', r.status);
         process.exit(0);
       }
-      let msg = out; try { msg = JSON.parse(out.trim().split('\n').pop()).error || out; } catch {}
-      throw new Error(msg || 'map step failed');
+      let msg = ''; try { msg = JSON.parse(out.trim().split('\n').pop()).error || ''; } catch {}
+      // no clean error message: show the real reason (last lines of stderr), not a warning line from stdout
+      if (!msg) msg = 'map step failed: ' + String(err.stderr || err.message || '').trim().split('\n').slice(-3).join(' | ').slice(0, 500);
+      throw new Error(msg);
     }
     comp = 'PlotAuto';
     try {
