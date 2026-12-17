@@ -9,7 +9,7 @@ const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.en
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED,
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE,
   voice_mode: E.JOB_VOICE_MODE, voice_gender: E.JOB_VOICE_GENDER, script_b64: E.JOB_SCRIPT_B64, direction_b64: E.JOB_DIRECTION_B64, director: E.JOB_DIRECTOR, voice: E.JOB_VOICE, voice_from: E.JOB_VOICE_FROM, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
@@ -64,6 +64,7 @@ try {
     if (job.landmarks) args.push('--landmarks', String(job.landmarks));
     if (job.show_plot) args.push('--show-plot', String(job.show_plot));
     if (job.show_area) args.push('--show-area', String(job.show_area));
+    if (job.size) args.push('--size', String(job.size)); // plot area typed in the form
     if (job.detached) args.push('--detached', String(job.detached)); // corner «غير ملتصق» -> garden
     // photos of requested places: "name|telegram_file_id;..." -> downloaded through n8n, passed as "name|path"
     const photos = [];
