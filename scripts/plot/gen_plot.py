@@ -172,6 +172,15 @@ loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
 PLOT = [loc(x, y) for x, y in dq(PQ)]
 if len(PLOT) > 3 and PLOT[0] == PLOT[-1]: PLOT = PLOT[:-1]
 cx = sum(p[0] for p in PLOT) / len(PLOT); cy = sum(p[1] for p in PLOT) / len(PLOT)
+# guard: the plot polygon must sit on its own number. A polygon stored in EPSG metres instead of pack-local ones
+# (Dec 17 pack bug) is moved back; anything still far away falls back to a 20 m box around the number, never a
+# scene drawn kilometres away from the plot
+if math.hypot(cx, cy) > 60 and all(abs(x) > 100000 for x, _ in PLOT[:2]):
+    PLOT = [(round(x - OX, 2), round(y - OY, 2)) for x, y in PLOT]
+    cx = sum(p[0] for p in PLOT) / len(PLOT); cy = sum(p[1] for p in PLOT) / len(PLOT)
+if math.hypot(cx, cy) > 60:
+    print(f'warning: plot polygon {round(math.hypot(cx, cy))} m from its number -> box around the number', file=sys.stderr)
+    h_ = max(6.0, math.sqrt(max(AREA_MAP, 100)) / 2); PLOT = [(-h_, -h_), (h_, -h_), (h_, h_), (-h_, h_)]; cx = cy = 0.0
 def resolve_place(t):
     t = t.strip()
     if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
