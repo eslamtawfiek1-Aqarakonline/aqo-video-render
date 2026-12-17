@@ -20,6 +20,6 @@ export function pinTexture(text:string){
   const W=300,H=400;const c=canvas(W,H);const g=c.getContext('2d')!;
   g.fillStyle='#e8242f';g.beginPath();g.arc(150,140,120,Math.PI*0.82,Math.PI*0.18);g.lineTo(150,390);g.closePath();g.fill();
   g.lineWidth=10;g.strokeStyle='#fff';g.stroke();
-  g.fillStyle='#fff';g.font='900 120px Cairo';g.textAlign='center';g.fillText(text,150,180);
+  g.fillStyle='#fff';if(text){g.font='900 120px Cairo';g.textAlign='center';g.fillText(text,150,180);}else{g.beginPath();g.arc(150,140,46,0,Math.PI*2);g.fill();}
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return {tex:t,aspect:W/H};
 }

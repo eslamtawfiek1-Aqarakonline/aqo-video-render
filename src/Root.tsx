@@ -10,5 +10,5 @@ export const FPS = 30;
 export const Root: React.FC = () => (<>
   <Composition id="Plot98" component={Video} durationInFrames={1500} fps={FPS} width={1080} height={1920} />
     <Composition id="Hybrid98" component={Hybrid} durationInFrames={1380} fps={FPS} width={1080} height={1920} />
-  <Composition id="PlotAuto" component={VideoAuto} durationInFrames={1500} fps={FPS} width={1080} height={1920} />
+  <Composition id="PlotAuto" component={VideoAuto} durationInFrames={1950} fps={FPS} width={1080} height={1920} />
 </>);

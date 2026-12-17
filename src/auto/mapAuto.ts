@@ -17,3 +17,6 @@ export const BUILDINGS=d.buildings.map((b:any)=>({p:b.p.map(w),h:b.h,c:b.c??0.5,
 export const TREES:number[][]=d.trees;
 export const R:number=d.R||2600;
 export const NEAR={x:META.near_center[0],z:-META.near_center[1],half:META.near_half};
+export const ROADS:any[]=(META.main_roads||[]).map((r:any)=>({...r,z:-r.y}));
+export const ROAD_LINES:V2[][]=(d.road_lines||[]).map((L:number[][])=>L.map(w));
+export const INTRO:string=META.intro||'clouds';
