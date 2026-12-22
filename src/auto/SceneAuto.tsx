@@ -8,7 +8,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
 import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
 import {radialTexture, labelTexture, pinTexture} from '../textures';
-import {T, clamp, camAt, lineProgress, svcPhase, SLOT, INTRO_O, sizeAt} from './timelineAuto';
+import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
 import {HEAD} from './timelineAuto';
 import {ACTIVE, directedLight} from './director';
@@ -369,13 +369,13 @@ export const SceneAuto:React.FC=()=>{
     </>}
     {clouds&&f<150&&clouds.list.map((c,i)=><sprite key={'c'+i} position={c.p} scale={[c.s,c.s*0.62,1]}><spriteMaterial map={clouds.tex} transparent opacity={0.6*(1-clamp(f,100,140))} depthWrite={false} fog={false} rotation={c.r}/></sprite>)}
     {roadTubes.map((r,i)=>r.mat.uniforms.p.value>0.001&&<mesh key={'rd'+i} geometry={r.geo} material={r.mat}/>)}
-    {f>=T.routes&&photoMats.map((m,i)=>{if(!m)return null;const l=LANDMARKS[i];const ph=svcPhase(f,i);if(ph<SLOT.go[1]-0.04||ph>1.05)return null;
-      m.uniforms.uP.value=clamp(ph,SLOT.go[1]-0.03,SLOT.go[1]+0.12,Easing.inOut(Easing.cubic));m.uniforms.uO.value=1-clamp(ph,0.95,1.04);
+    {f>=T.routes&&photoMats.map((m,i)=>{if(!m)return null;const l=LANDMARKS[i];const ph=svcPhase(f,i);if(ph<slotAt(i).go[1]-0.04||ph>1.05)return null;
+      m.uniforms.uP.value=clamp(ph,slotAt(i).go[1]-0.03,slotAt(i).go[1]+0.12,Easing.inOut(Easing.cubic));m.uniforms.uO.value=1-clamp(ph,0.95,1.04);
       const hgt=sizeAt(i).h*0.3, wid=hgt*(l.photo_ar||1.4);
       return <mesh key={'ph'+i} material={m} position={[l.x,hgt*0.5+4,l.z]} quaternion={camera.quaternion.clone()}><planeGeometry args={[wid,hgt]}/></mesh>;})}
     {/* routes + landmarks */}
-    {f>=T.routes&&routes.map((r,i)=>{const l=LANDMARKS[i];const ph=svcPhase(f,i);const o=clamp(ph,SLOT.go[1]-0.06,SLOT.go[1]+0.04,Easing.out(Easing.cubic));
-      const mine=ph>=SLOT.go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,0.96,1.02)):0;const pop=0.085*(0.6+0.4*clamp(ph,SLOT.go[1]-0.04,SLOT.go[1]+0.06,Easing.out(Easing.back(2.2))));
+    {f>=T.routes&&routes.map((r,i)=>{const l=LANDMARKS[i];const ph=svcPhase(f,i);const o=clamp(ph,slotAt(i).go[1]-0.06,slotAt(i).go[1]+0.04,Easing.out(Easing.cubic));
+      const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,0.96,1.02)):0;const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
       const ring=((f%40)/40);return <group key={i}>
       <mesh geometry={r.geo} material={r.mat}/>
       <mesh position={[l.x,60,l.z]}><cylinderGeometry args={[6,10,120,16,1,true]}/><meshBasicMaterial color="#ffd36b" transparent opacity={0.35*o} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false}/></mesh>

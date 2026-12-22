@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt, svcPhase, SLOT, svcLen, svcStart} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, slotAt, svcLen, svcStart} from './timelineAuto';
 import {FLASHES, directedBars} from './director';
 import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN, STREET_PHOTOS, GALLERY, FEATURES} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
@@ -71,8 +71,8 @@ const lerpN=(a:number,b:number,t:number)=>a+(b-a)*t;
 const kmNum=(l:any,t:number)=>l.m>=1000?`${(l.m*t/1000).toFixed(1)} كم`:`${Math.round(l.m*t/10)*10} م`;
 // motion-graphics card for the service the camera has just reached: icon + name + distance counting up
 const SvcCard:React.FC<{i:number;l:any}>=({i,l})=>{const f=useCurrentFrame();const ph=svcPhase(f,i);
-  if(ph<SLOT.go[1]-0.08||ph>1)return null;
-  const inn=clamp(ph,SLOT.go[1]-0.08,SLOT.go[1]+0.04,Easing.out(Easing.back(1.5)));const out=clamp(ph,0.9,1);const cnt=clamp(ph,SLOT.go[1]-0.04,SLOT.go[1]+0.14,Easing.out(Easing.cubic));
+  if(ph<slotAt(i).go[1]-0.08||ph>1)return null;
+  const inn=clamp(ph,slotAt(i).go[1]-0.08,slotAt(i).go[1]+0.04,Easing.out(Easing.back(1.5)));const out=clamp(ph,0.9,1);const cnt=clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.14,Easing.out(Easing.cubic));
   return <div style={{position:'absolute',bottom:250,width:'100%',display:'flex',justifyContent:'center',opacity:Math.min(1,inn)*(1-out),transform:`translateY(${(1-inn)*80+out*-40}px) scale(${0.85+0.15*Math.min(1,inn)})`}}>
     <div style={{direction:'rtl',display:'flex',alignItems:'center',gap:30,padding:'22px 46px',borderRadius:34,background:'linear-gradient(135deg, rgba(10,18,36,0.92), rgba(23,50,84,0.92))',border:`4px solid ${gold}`,boxShadow:`0 0 40px rgba(255,200,61,0.35), 0 16px 50px rgba(0,0,0,0.5)`,fontFamily:'Cairo'}}>
       <div style={{fontSize:96,lineHeight:1,fontFamily:'"Noto Color Emoji"',transform:`rotate(${(1-Math.min(1,inn))*-25}deg)`}}>{l.icon}</div>
@@ -80,7 +80,7 @@ const SvcCard:React.FC<{i:number;l:any}>=({i,l})=>{const f=useCurrentFrame();con
         <div style={{fontWeight:900,fontSize:l.name.length>14?54:66,color:'#fff',lineHeight:1.15}}>{l.name}</div>
         <div style={{display:'flex',gap:14,alignItems:'baseline'}}><span style={{fontWeight:700,fontSize:38,color:'#cfd8ea'}}>من القطعة</span><span style={{fontWeight:900,fontSize:60,color:gold}}>{kmNum(l,cnt)}</span></div>
         {l.area&&<div style={{fontWeight:700,fontSize:34,color:'#9fe6c8'}}>مساحة حوالي {l.area>=10000?`${Math.round(l.area/1000)} ألف`:Math.round(l.area/100)*100} م²</div>}
-        {l.items&&<div style={{display:'flex',flexWrap:'wrap',gap:8,maxWidth:620,marginTop:6}}>{l.items.map((t:string,k:number)=><span key={k} style={{fontWeight:700,fontSize:30,color:'#0b1222',background:gold,borderRadius:12,padding:'2px 14px',opacity:clamp(ph,SLOT.go[1]+0.02+k*0.04,SLOT.go[1]+0.08+k*0.04),transform:`scale(${0.6+0.4*clamp(ph,SLOT.go[1]+0.02+k*0.04,SLOT.go[1]+0.08+k*0.04,Easing.out(Easing.back(2)))})`}}>{t}</span>)}</div>}
+        {l.items&&<div style={{display:'flex',flexWrap:'wrap',gap:8,maxWidth:620,marginTop:6}}>{l.items.map((t:string,k:number)=><span key={k} style={{fontWeight:700,fontSize:30,color:'#0b1222',background:gold,borderRadius:12,padding:'2px 14px',opacity:clamp(ph,slotAt(i).go[1]+0.02+k*0.04,slotAt(i).go[1]+0.08+k*0.04),transform:`scale(${0.6+0.4*clamp(ph,slotAt(i).go[1]+0.02+k*0.04,slotAt(i).go[1]+0.08+k*0.04,Easing.out(Easing.back(2)))})`}}>{t}</span>)}</div>}
       </div></div></div>;};
 // final wide shot: every service with its distance, one row after the other
 const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.outro+10)return null;
@@ -163,7 +163,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80} top={170}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
     <StreetPhotos/>
-    {LANDMARKS.map((l:any,i:number)=>l.photo_card?<PhotoCard key={'stp'+i} p={{photo:l.photo,ar:l.photo_ar,label:l.photo_label||''}} a={Math.round(svcStart(i)+svcLen(i)*(SLOT.go[1]-0.02))} b={Math.round(svcStart(i)+svcLen(i)*0.95)} top={330} w={940} h={530}/>:null)}
+    {LANDMARKS.map((l:any,i:number)=>l.photo_card?<PhotoCard key={'stp'+i} p={{photo:l.photo,ar:l.photo_ar,label:l.photo_label||''}} a={Math.round(svcStart(i)+svcLen(i)*(slotAt(i).go[1]-0.02))} b={Math.round(svcStart(i)+svcLen(i)*0.95)} top={330} w={940} h={530}/>:null)}
     <Overview/>
     <Features/>
     <Flash at={T.numbers+18}/>

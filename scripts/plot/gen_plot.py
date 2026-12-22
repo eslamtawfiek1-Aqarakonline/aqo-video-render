@@ -206,6 +206,13 @@ if A.choice == 0 and (len(pool) > 1 or RELAX):
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0[:7]
 AREA_MAP = AREA
+# a tiny nick in the drawn outline must not change the plot's official size (397 الزيتون 1: drawn 207, sold as 209):
+# within 2 % of the size most plots around it share, that size is the one shown
+_near = {}
+for p in plots:
+    if len(p) < 8 and abs(p[1] - LX) < 250 and abs(p[2] - LY) < 250: _near[round(p[3])] = _near.get(round(p[3]), 0) + 1
+_std = max(_near, key=_near.get, default=0)
+if _near.get(_std, 0) >= 20 and abs(AREA - _std) <= 0.02 * _std: AREA = _std
 if SIZE and abs(AREA - SIZE) > 0.05 * SIZE: AREA = SIZE  # the typed (exact) area is what the video shows
 if di is not None: DI = di
 if MUJ_POLYS and not MUJ: MUJ = muj_of(P0) or ''
