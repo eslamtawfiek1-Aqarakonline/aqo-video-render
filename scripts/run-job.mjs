@@ -57,8 +57,11 @@ function previewText(pv, meta, notes = []) {
   L.push(`👀 معاينة ${who} (قبل التصنيع، لسه مفيش فيديو)`, '', '📍 اللي المصنع فاهمه:');
   if (c.zone) L.push(`🏛️ أكبر منطقة خدمات: ${c.zone === 'رسمك' ? 'اللي ظللتها' : 'حرف ' + c.zone} — على بعد ${dist(c.zone_m)}${c.zone_front ? ' (قدام القطعة، الشارع بس اللي بينهم)' : ''}`);
   else L.push('🏛️ أكبر منطقة خدمات: مش محددة (هيعرض أقرب الخدمات من الخريطة)');
-  const mains = (c.main || []).map((n, i) => (n ? `${n === 'رسمك' ? 'اللي رسمته' : 'شارع ' + n} (${dist(c.main_m[i])})` : null)).filter(Boolean);
-  L.push(`🛣️ الشارع الرئيسي: ${mains.length ? mains.join(' و') : (c.main_m || []).length ? `على بعد ${dist(c.main_m[0])} (برا الخريطة دي)` : 'مش لاقي'}`);
+  const mains = (c.main || []).map((n, i) => {
+    const m = c.main_m[i];  // a street without a number is off the map only when it is really far: the preview shows 175 m each way
+    return n ? `${n === 'رسمك' ? 'اللي رسمته' : 'شارع ' + n} (${dist(m)})` : `شارع من غير رقم على بعد ${dist(m)}${m > 240 ? ' (برا الخريطة دي)' : ''}`;
+  });
+  L.push(`🛣️ الشارع الرئيسي: ${mains.length ? mains.join(' و') : 'مش لاقي'}`);
   if (c.green) L.push(`🌳 أقرب مسطح أخضر: حرف ${c.green} — ${dist(c.green_m)}`);
   else if (c.green_m) L.push(`🌳 أقرب مسطح أخضر: على بعد ${dist(c.green_m)}`);
   L.push(c.route ? `🚗 مسار منوّر وعربية من القطعة للشارع الرئيسي${c.route_drawn ? ' (على المسار اللي رسمته)' : ''}` : '🚗 مسار للشارع الرئيسي: مش لاقي طريق واضح');
