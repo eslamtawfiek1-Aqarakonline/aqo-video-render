@@ -117,7 +117,17 @@ def in_district(p, i):
     if i not in DPOLY:
         DPOLY[i] = next((dq(d['p']) for d in load('districts') if d['i'] == i), [])
     return p[4] == i or (DPOLY[i] and pip(p[1], p[2], DPOLY[i]))
-pool = [p for p in cand if di is None or in_district(p, di)]
+# official mujawara outlines (city/mujawaras.json.gz, traced from the engineers' mujawara PDFs onto the city map)
+MUJ_POLYS = [m for m in load('mujawaras') if m['district'] == DNAME] if DNAME and os.path.exists(f'{C}/mujawaras.json.gz') else []
+for m in MUJ_POLYS: m['q'] = dq(m['p']); m['has'] = any(pip(p[1], p[2], m['q']) for p in cand)
+def muj_of(p):
+    for m in MUJ_POLYS:
+        if pip(p[1], p[2], m['q']): return m['muj']
+    # the traced outlines run a little inside the real border and cut edge plots off (397 الزيتون 1 was 4 m outside):
+    # a plot just outside belongs to the nearest mujawara that has no plot of this number yet
+    d, m = min(((min(seg_d(p[1], p[2], m['q'][i - 1], m['q'][i]) for i in range(len(m['q']))), m) for m in MUJ_POLYS if not m['has']), key=lambda t: t[0], default=(1e9, None))
+    return m['muj'] if d <= 90 else None
+pool = [p for p in cand if di is None or in_district(p, di) or muj_of(p)]
 RELAX = ''  # never answer "plot not found" for a number that exists: widen the search and let the person confirm on the pick map
 if di is not None and not pool:
     pool = list(cand); RELAX = f'رقم {n} مش لاقيه جوه حدود {DNAME} على الخريطة، لكن موجود في أماكن تانية'
@@ -131,16 +141,13 @@ if pin:
     if near_pool: pool = near_pool
     elif di is None: fail(f'مفيش قطعة رقمها {n} في حدود 3 كم من اللوكيشن — راجع الرقم أو اللوكيشن')
     else: pin = None  # a wrong pin must not beat the district name: fall back to the district alone
-# official mujawara outlines (city/mujawaras.json.gz, traced from the engineers' mujawara PDFs onto the city map)
-MUJ_POLYS = [m for m in load('mujawaras') if m['district'] == DNAME] if DNAME and os.path.exists(f'{C}/mujawaras.json.gz') else []
-def muj_of(p):
-    for m in MUJ_POLYS:
-        if pip(p[1], p[2], dq(m['p'])): return m['muj']
-    return None
 if MUJ_POLYS and MUJ:
     inm = [p for p in pool if muj_of(p) == MUJ]
     if inm: pool = inm
     elif not RELAX: RELAX = f'رقم {n} مش لاقيه جوه {DNAME} المجاورة {MUJ}، لكن موجود في مجاورات تانية'
+# outlines borrowed from a neighbour plot (8th value = 1, build_pack/relabel.py) only when no measured one is left
+measured = [p for p in pool if len(p) < 8]
+if measured: pool = measured
 # same-number labels that are not house plots (road-island scraps, whole green/service blocks) go last-resort only
 normal = [p for p in pool if 60 <= p[3] <= 6000]
 if normal: pool = normal
@@ -197,7 +204,7 @@ if A.choice == 0 and (len(pool) > 1 or RELAX):
                           'image': 'public/auto/pick.jpg', 'error': (RELAX + ' — ' if RELAX else '') + (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —')) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
-n, LX, LY, AREA, DI, _, PQ = P0
+n, LX, LY, AREA, DI, _, PQ = P0[:7]
 AREA_MAP = AREA
 if SIZE and abs(AREA - SIZE) > 0.05 * SIZE: AREA = SIZE  # the typed (exact) area is what the video shows
 if di is not None: DI = di
