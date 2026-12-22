@@ -71,16 +71,18 @@ function keyCam(f:number){
 }
 // inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
 export const sizeAt=(i:number)=>sizeFor(LANDMARKS[i].m||0);
-export const SLOT={go:TM.slot.go as [number,number],hold:TM.slot.hold};
+// voice-fit.mjs writes one rhythm per service (TM.slots) so the card shows up when the voice names the place
+export type Slot={go:[number,number];hold:number};
+export const slotAt=(i:number):Slot=>(Array.isArray(TM.slots)&&TM.slots.length===N&&TM.slots[i])||TM.slot;
 export function svcPhase(f:number,i:number){return (f-svcStart(i))/svcLen(i);}
-export const lineProgress=(f:number,i:number)=>ease((svcPhase(f,i)-SLOT.go[0])/(SLOT.go[1]-SLOT.go[0]));
+export const lineProgress=(f:number,i:number)=>{const {go}=slotAt(i);return ease((svcPhase(f,i)-go[0])/(go[1]-go[0]));};
 // what the services part is doing at frame f (shared by the classic camera and the director)
 function svcInfo(f:number):SvcInfo|null{
   if(f<T.routes||f>=T.overview||!LANDMARKS.length)return null;
   const i=svcIndex(f);const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
-  const tgo=lineProgress(f,i), tback=ease((u-SLOT.hold)/(1-SLOT.hold));
+  const tgo=lineProgress(f,i), tback=ease((u-slotAt(i).hold)/(1-slotAt(i).hold));
   const c=lerpV(lerpV(P,S,tgo),P,tback);const k=Math.max(0,Math.min(1,tgo-tback));
-  return {u,c,back:lerp(BASE_BACK,sz.back,k),h:lerp(BASE_H,sz.h,k),go:SLOT.go,hold:SLOT.hold};
+  return {u,c,back:lerp(BASE_BACK,sz.back,k),h:lerp(BASE_H,sz.h,k),go:slotAt(i).go,hold:slotAt(i).hold};
 }
 export function camAt(f:number):{pos:V;tgt:V;fov?:number}{
   if(ACTIVE) return directedCam(f,svcInfo);
@@ -90,7 +92,7 @@ export function camAt(f:number):{pos:V;tgt:V;fov?:number}{
     if(i<0||!LANDMARKS.length) return start;
     const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
     const tgo=lineProgress(f,i);
-    const tback=ease((u-SLOT.hold)/(1-SLOT.hold));
+    const tback=ease((u-slotAt(i).hold)/(1-slotAt(i).hold));
     const c=lerpV(lerpV(P,S,tgo),P,tback);
     const k=Math.max(0,Math.min(1,tgo-tback));
     const back=lerp(BASE_BACK,sz.back,k), h=lerp(BASE_H,sz.h,k);

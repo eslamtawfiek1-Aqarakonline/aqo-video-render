@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {writeTimingSheet} from './timing-sheet.mjs';
-import {buildVoice, autoLines, scriptLines} from './voice.mjs';
+import {buildVoice, autoLinesFor, scriptLines} from './voice.mjs';
+import {refitShots} from './voice-fit.mjs';
+import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
 
@@ -83,7 +85,7 @@ async function sendPreview() {
   let lines = [], own = false;
   if (timing) {
     if (script.trim()) { lines = scriptLines(timing.json, script).lines; own = true; }
-    if (!lines.length) lines = autoLines(timing.json, plotData);
+    if (!lines.length) lines = autoLinesFor(timing.json, plotData, JSON.parse(fs.readFileSync('src/auto/timing.json', 'utf8')));
   }
   const fmt = (x) => (Math.round(x * 10) / 10).toString();
   const scriptText = (own ? '🎙️ اسكريبتك على التوقيت:\n' : '🎙️ الاسكريبت المقترح (انسخه وعدّل فيه وابعته «اسكريبت ' + plot + ': …»):\n') +
@@ -192,7 +194,15 @@ try {
     if (timing) {
       try {
         const plotData = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8'));
-        voice = await buildVoice(job, timing.json, plotData, getClip);
+        // the parts are re-timed to the real length of each spoken line, so picture and voice stay together
+        const tmFile = 'src/auto/timing.json', TM = JSON.parse(fs.readFileSync(tmFile, 'utf8'));
+        voice = await buildVoice(job, timing.json, plotData, getClip, TM, (T2) => {
+          fs.writeFileSync(tmFile, JSON.stringify(T2));
+          const segs = buildTimingSheet(plotData, T2).segments;
+          if (shots?.parts?.length) { shots = refitShots(shots, segs, T2.fps || 30); fs.writeFileSync('src/auto/shots.json', JSON.stringify(shots)); }
+          timing = writeTimingSheet();
+          return timing.json;
+        });
         console.log('voice:', voice.mode, voice.engine, voice.clips.length, 'clips', voice.notes.join(' | '));
       } catch (e) {
         console.log('voice-over skipped:', e.message);

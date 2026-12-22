@@ -10,10 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawnSync, execFileSync} from 'node:child_process';
 import {scriptRows, splitLine} from './director.mjs';
+import {fitTiming, serviceLead, spokenSeconds, MAX_RATE} from './voice-fit.mjs';
 
 const DIR = 'public/voice';
 const SR = 24000; // Gemini returns 16-bit mono PCM at 24 kHz
-const MAX_RATE = 1.15; // a line longer than its part is sped up at most 15%
 const LEAD = 0.3, GAP = 0.15; // seconds after the part starts / between two lines
 const VOICES = {
   gemini: {female: 'Kore', male: 'Charon'},
@@ -35,7 +35,8 @@ export function spokenDistance(m) {
 export const OUTRO_LINE = 'لو عجبك الفيديو، لايك وشير وتابعنا… ولو عندك عقار وعايزه يتباع أسرع، كلمنا';
 
 // commentary the factory writes on its own (Egyptian Arabic, short enough for each part)
-export function autoLines(t, plot) {
+// tight: 0 = full lines, 1 = short service lines, 2 = also one feature only at the end, 3 = no summary line
+export function autoLines(t, plot, tight = 0) {
   const meta = plot.meta || {}, lms = plot.landmarks || [];
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
   const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
@@ -52,16 +53,29 @@ export function autoLines(t, plot) {
   const fr = roads.find((r) => r.on && r.note);
   L.area = fr ? `على شارع رئيسي ${fr.note}` : roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
   lms.forEach((l, i) => {
-    let tx = `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`;
+    const first = i === 0 || l.key === 'zone';
+    let tx = tight && !first ? `${l.name}، ${spokenDistance(l.m ?? 0)}` : `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`;
     // the district's services zone: say what is in it (Islam: mosque, schools, institutes, malls, nursery, hospital)
-    if (l.key === 'zone' && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 4).join(' و')}`;
+    if (l.key === 'zone' && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 3).join(' و')}`;
     L[`service_${i + 1}`] = tx;
   });
   // his feature notes («ملف القطعة»): the first two are said over the features screen (the part is ~5 s)
-  const feats = (plot.features || []).filter((x) => x.length <= 40).slice(0, 2);
+  const feats = (plot.features || []).filter((x) => x.length <= 40).slice(0, tight > 1 ? 1 : 2);
   L.overview = feats.length ? `ومن مميزاتها: ${feats.join('، و')}` : 'كل اللي محتاجه… جنبك';
+  if (tight > 2) L.overview = '';
   L.outro = OUTRO_LINE;
   return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
+}
+
+// the fullest automatic text that fits the video length (estimated before the voice is made)
+export function autoLinesFor(t, plot, TM) {
+  for (let tight = 0; tight < 3; tight++) {
+    const lines = autoLines(t, plot, tight), secs = {};
+    lines.forEach((l) => { secs[l.id] = spokenSeconds(l.text) * 1.15; });
+    const fit = fitTiming(TM, t.segments, secs);
+    if (fit && fit.rate <= 1.08) return lines;
+  }
+  return autoLines(t, plot, 3);
 }
 
 // the person's script: one line per part, in the order of the timing sheet; "-" or an empty line skips a part.
@@ -91,8 +105,9 @@ function wav(pcm, file) {
   fs.writeFileSync(file, Buffer.concat([h, pcm]));
 }
 
-// split one long PCM (all lines read with pauses between them) at the n-1 longest silences
-export function splitPcm(pcm, n) {
+// split one long PCM (all lines read with pauses between them) at the pauses that match the texts
+export function splitPcm(pcm, texts) {
+  const n = texts.length;
   const win = Math.round(SR * 0.02), samples = Math.floor(pcm.length / 2), rms = [];
   for (let i = 0; i + win <= samples; i += win) {
     let s = 0; for (let k = i; k < i + win; k++) { const v = pcm.readInt16LE(k * 2); s += v * v; }
@@ -102,15 +117,32 @@ export function splitPcm(pcm, n) {
   const gaps = []; let st = -1;
   rms.forEach((r, i) => { if (r < quiet) { if (st < 0) st = i; } else if (st >= 0) { gaps.push([st, i]); st = -1; } });
   const first = rms.findIndex((r) => r >= quiet), last = rms.length - 1 - [...rms].reverse().findIndex((r) => r >= quiet);
-  const inner = gaps.filter(([a, b]) => a > first && b <= last && (b - a) * 0.02 >= 0.35);
+  const inner = gaps.filter(([a, b]) => a > first && b <= last && (b - a) * 0.02 >= 0.2);
   if (inner.length < n - 1) return null;
-  const cut = inner.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0])).slice(0, n - 1).sort((x, y) => x[0] - y[0]);
+  // choose the n-1 pauses so that every piece is as long as its own text should take. The longest pauses alone are not enough:
+  // a pause after a comma can be longer than the one between two lines, and then every following line plays over the wrong part
+  const span = last + 1 - first, sumW = texts.reduce((a, t) => a + spokenSeconds(t), 0);
+  const want = texts.map((t) => spokenSeconds(t) / sumW), quietIn = inner.reduce((a, [x, y]) => a + (y - x), 0);
+  const talk = Math.max(1, span - Math.min(quietIn, (n - 1) * 100)); // windows of speech, pauses between lines (about 2 s) left out
+  const pts = [[first, first], ...inner, [last + 1, last + 1]], K = pts.length;
+  const cost = (i, j, k) => { const d = pts[j][0] - pts[i][1]; return d <= 0 ? 1e9 : Math.log(d / (want[k] * talk)) ** 2 - (j < K - 1 ? 0.12 * Math.min(2, (pts[j][1] - pts[j][0]) * 0.02) : 0); };
+  let best = pts.map((_, j) => (j ? cost(0, j, 0) : Infinity)); const from = [];
+  for (let k = 1; k < n; k++) {
+    const nb = Array(K).fill(Infinity), fr = Array(K).fill(-1);
+    for (let j = k + 1; j < K; j++) for (let i = k; i < j; i++) { const c = best[i] + cost(i, j, k); if (c < nb[j]) { nb[j] = c; fr[j] = i; } }
+    best = nb; from.push(fr);
+  }
+  const cutIdx = []; for (let k = n - 2, j = K - 1; k >= 0; k--) { j = from[k][j]; if (j < 1) return null; cutIdx.unshift(j); }
+  const cut = cutIdx.map((j) => pts[j]);
   const bounds = [first, ...cut.flatMap(([a, b]) => [a, b]), last + 1];
   const parts = [];
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, bounds[2 * i] - 3) * win, b = Math.min(rms.length, bounds[2 * i + 1] + 4) * win;
     parts.push(pcm.subarray(a * 2, b * 2));
   }
+  // a piece far from its expected length = a line skipped, merged or cut in the wrong place: use another engine instead
+  const secs = parts.map((x) => x.length / 2 / SR), scale = secs.reduce((a, b) => a + b, 0) / sumW;
+  if (secs.some((x, i) => x / (spokenSeconds(texts[i]) * scale) > 2.2 || x / (spokenSeconds(texts[i]) * scale) < 0.42)) return null;
   return parts;
 }
 
@@ -132,8 +164,8 @@ async function geminiTTS(lines, gender) {
   // direction for a human, unhurried performance (not an "announcer" read)
   const prompt = 'أنت معلّق بشري حقيقي بتحكي لصاحبك عن فرصة عقارية عجبتك فعلاً، بلهجة مصرية عادية وطبيعية جداً. ' +
     'اتكلم بنبرة دافية وهادية وواثقة، من غير مبالغة ولا صوت إعلانات ولا قراءة حروف. ' +
-    'خلّي الإيقاع طبيعي: ابطأ شوية عند الأرقام والمسافات، وخد نفس بسيط عند الفاصلة، وانزل بصوتك آخر كل جملة زي ما الناس بتتكلم. ' +
-    'اسكت ثانيتين كاملين بين كل جملة والتانية، ومتقولش أرقام الجمل:\n\n' + lines.map((l) => l.text).join('\n\n');
+    'خلّي الإيقاع طبيعي ونشيط من غير مط، وخد نفس بسيط عند الفاصلة، وانزل بصوتك آخر كل جملة زي ما الناس بتتكلم. ' +
+    'اسكت ثانيتين كاملين بين كل جملة والتانية، ومتقولش أرقام الجمل:\n\n' + lines.map((l) => l.text.replace(/\s*…\s*/g, '، ')).join('\n\n');
   const fails = [];
   for (const model of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -145,7 +177,7 @@ async function geminiTTS(lines, gender) {
     const j = await r.json();
     const b64 = j?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data;
     if (!b64) { fails.push(`${model}: no audio`); continue; }
-    const parts = splitPcm(Buffer.from(b64, 'base64'), lines.length);
+    const parts = splitPcm(Buffer.from(b64, 'base64'), lines.map((l) => l.text));
     if (!parts) { fails.push(`${model}: could not split into lines`); continue; }
     const clips = parts.map((p, i) => { const f = path.join(DIR, `v${i}.wav`); wav(p, f); return {file: f, sec: p.length / 2 / SR}; });
     clips.model = model;
@@ -165,14 +197,17 @@ function edgeTTS(lines, gender) {
 }
 
 // ---------- placement ----------
-export function place(lines, clips, fps, end) {
+export function place(lines, clips, fps, end, fitRate = 0) {
   const out = [], notes = [];
   let prevEnd = 0;
   lines.forEach((l, i) => {
     const c = clips[i]; if (!c || !c.sec) return;
-    const start = Math.max(l.from + LEAD, prevEnd + GAP);
+    // a service is named when its card shows up, not while the camera is still on its way
+    const lead = fitRate && l.id.startsWith('service_') ? serviceLead(l.to - l.from) : LEAD;
+    const start = Math.max(l.from + lead, prevEnd + (fitRate ? 0.05 : GAP));
     const room = Math.max(0.5, l.to - start - 0.1);
-    const rate = Math.min(MAX_RATE, Math.max(1, c.sec / room));
+    // the closing line has no next part to run into, but it must finish before the video does
+    const rate = Math.min(l.id === 'outro' ? 1.35 : Math.max(MAX_RATE, fitRate), Math.max(fitRate || 1, c.sec / room));
     const len = c.sec / rate;
     if (start + len > l.to + 0.05) notes.push(`«${l.text.slice(0, 30)}» أطول من مكانها بـ ${(start + len - l.to).toFixed(1)} ث`);
     if (start + len > end) { notes.push(`«${l.text.slice(0, 30)}» بتعدّي آخر الفيديو فاتشالت`); return; }
@@ -183,7 +218,8 @@ export function place(lines, clips, fps, end) {
 }
 
 // main entry: returns {mode, engine, clips, notes} for the video props
-export async function buildVoice(job, timing, plot, getFile) {
+// retime(new timing) saves it and returns the new timing sheet: the parts are stretched to fit the spoken lines
+export async function buildVoice(job, timing, plot, getFile, TM = null, retime = null) {
   const fps = timing.fps || 30, end = timing.duration;
   const gender = /male|راجل|رجل|ذكر/i.test(String(job.voice_gender || '')) && !/female|ست|انث/i.test(String(job.voice_gender || '')) ? 'male' : 'female';
   let script = String(job.script || '');
@@ -214,7 +250,7 @@ export async function buildVoice(job, timing, plot, getFile) {
     const end = timing.segments.find((g) => g.id === 'outro');
     if (end && !lines.some((l) => l.id === 'outro' || l.from >= end.from)) lines.push({id: 'outro', from: end.from, to: end.to, text: OUTRO_LINE});
   }
-  else lines = autoLines(timing, plot);
+  else lines = TM ? autoLinesFor(timing, plot, TM) : autoLines(timing, plot);
   if (!lines.length) { res.notes.push('مفيش نص للصوت'); return res; }
 
   let clips;
@@ -226,7 +262,27 @@ export async function buildVoice(job, timing, plot, getFile) {
     else res.notes.push('⚠️ Google مردّش (' + e.message.slice(0, 150) + ') فاتعمل بصوت Microsoft (آلي).');
     clips = edgeTTS(lines, gender); res.engine = `Microsoft (${VOICES.edge[gender]})`;
   }
-  const p = place(lines, clips, fps, end);
+  const usable = clips.every((c) => c?.sec);
+  let fitRate = 0;
+  if (TM && retime && usable) {
+    const total = () => { const t = {}; lines.forEach((l, i) => { t[l.id] = (t[l.id] || 0) + clips[i].sec + (t[l.id] ? 0.06 : 0); }); return t; };
+    let fit = fitTiming(TM, timing.segments, total());
+    if (!fit && mode === 'auto') { // the voice came out slower than expected: leave out lines whose words are on screen anyway, one by one
+      const generic = (plot.landmarks || []).map((l, i) => (l.key === 'services' ? `service_${i + 1}` : '')).filter(Boolean);
+      const far = (plot.landmarks || []).map((l, i) => ({id: `service_${i + 1}`, l})).filter((x) => x.l.key !== 'zone' && x.l.src !== 'request').reverse().map((x) => x.id);
+      for (const id of [...new Set(['overview', ...generic, 'district', 'area', ...far])]) {
+        const k = lines.findIndex((l) => l.id === id); if (k < 0) continue;
+        lines = lines.filter((_, i) => i !== k); clips = clips.filter((_, i) => i !== k);
+        fit = fitTiming(TM, timing.segments, total()); if (fit) break;
+      }
+    }
+    if (!fit && mode === 'script') fit = fitTiming(TM, timing.segments, total(), 1.3); // his own words are never cut: a bit faster instead
+    if (fit) {
+      const sheet = retime(fit.timing), at = Object.fromEntries(sheet.segments.map((g) => [g.id, g]));
+      lines = lines.map((l) => ({...l, from: at[l.id].from, to: at[l.id].to})); fitRate = fit.rate;
+    } else res.notes.push('الكلام أطول من مدة الفيديو، فممكن الصوت يتأخر عن الصورة. قصّر الاسكريبت شوية');
+  }
+  const p = place(lines, clips, fps, end, fitRate);
   res.clips = p.clips; res.notes.push(...p.notes);
   return res;
 }
