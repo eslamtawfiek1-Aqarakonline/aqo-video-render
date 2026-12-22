@@ -933,12 +933,17 @@ for k_, it in enumerate(DOS_ITEMS):
         DOSSIER_DONE.append(f'صورة {no}{how}: في «مميزات القطعة» قرب الآخر — {card["label"] or "من غير عنوان"}{why}')
     else: DOSSIER_DONE.append(f'صورة {no}: زيادة عن 8 صور مميزات، ماظهرتش')
 FEATURES = []
+# lines that explain his drawing to the factory («الخطوط الصفراء التي بالصورة تدل على...») are not features: never written or spoken
+EXPLAINS = re.compile(r'(?:ال)?(?:خط|خطوط|سهم|اسهم|لون)\s+(?:ال)?(?:ا?صفر|صفراء|احمر|حمراء|ازرق|زرقاء|اخضر|خضراء|برتقالي)|(?:ال)?سهم\s+(?:بيشير|يشير)|(?:في|ب|علي)\s*ال(?:صوره|صورة)|بالصور[هة]|(?:الخط|الخطوط|السهم|اللون).*\s(?:تدل|يدل|معناه|معناها|يشير|تشير)\s')
+EXPLAINED = []
 for t_ in DOS.get('texts', []):
     for ln in re.split(r'[\n،,؛;]+|\s-\s', str(t_)):
         ln = re.sub(r'\s+', ' ', ln).strip(' .-•*')
+        if EXPLAINS.search(ar_norm(ln)): EXPLAINED.append(ln); continue
         if 3 <= len(ln) <= 60 and ln not in FEATURES: FEATURES.append(ln)
 FEATURES = FEATURES[:6]
 if FEATURES: DOSSIER_DONE.append('المميزات اللي هتتكتب وتتقال: ' + '، '.join(FEATURES))
+if EXPLAINED: DOSSIER_DONE.append('شرح للرسم، مش هيتكتب ولا يتقال: ' + '، '.join(EXPLAINED)[:200])
 
 # ---------- buildings / trees ----------
 random.seed(n * 7919 + int(LX))
