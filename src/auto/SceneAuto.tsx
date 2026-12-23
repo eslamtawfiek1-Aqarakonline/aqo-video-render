@@ -12,6 +12,7 @@ import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt} from '
 const VILLAS:any[]=[];
 import {HEAD} from './timelineAuto';
 import {ACTIVE, directedLight} from './director';
+import type {Still} from './stills';
 const HEADX=HEAD[0], HEADZ=HEAD[1];
 const SE=FACE;
 const VS:[number,number,number]=[Math.min(1.6,Math.max(0.5,(META.front||20)/20)),1,Math.min(1.8,Math.max(0.5,(META.depth||35)/35))];
@@ -157,8 +158,9 @@ const CornerMark:React.FC<{f:number;a:number;b:number;glow:THREE.Texture}>=({f,a
     <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color="#fff2b0" toneMapped={false} transparent opacity={0.85*o}/></mesh>
   </group>;};
 
-export const SceneAuto:React.FC=()=>{
-  const f=useCurrentFrame();
+// still = a clean picture for the AI clips: fixed moment, own camera and light, no labels or marks
+export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
+  const frame=useCurrentFrame();const f=still?still.f:frame;
   const {camera,scene,gl}=useThree();
 
   const bm=useMemo(()=>buildingMaterial(),[]);
@@ -258,10 +260,10 @@ export const SceneAuto:React.FC=()=>{
       gl_FragColor=vec4(c,1.0);}`}),[]);
 
   // ---------- per-frame ----------
-  const {pos,tgt,fov}=camAt(f);
+  const {pos,tgt,fov}:{pos:number[];tgt:number[];fov?:number}=still?still.cam:camAt(f);
   camera.position.set(pos[0],pos[1],pos[2]);camera.lookAt(tgt[0],tgt[1],tgt[2]);
   const cam=camera as THREE.PerspectiveCamera;cam.far=14000;cam.near=1;cam.fov=fov||52;cam.updateProjectionMatrix();
-  const D=dusk(f), N=night(f);
+  const D=still?still.D:dusk(f), N=still?still.N:night(f);
   scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
   gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;
   gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -278,7 +280,7 @@ export const SceneAuto:React.FC=()=>{
   const rawdaO=clamp(f,T.rawda,T.rawda+30)*(1-clamp(f,T.plotIn-20,T.plotIn+10));
 
   const boxH=12*clamp(f,T.boxUp,T.boxUp+40,Easing.out(Easing.back(1.4)));
-  const boxO=f<T.numbers?1:f<T.orbit-20?0.25:f<T.junction?0.12:1;
+  const boxO=still?1:f<T.numbers?1:f<T.orbit-20?0.25:f<T.junction?0.12:1;
   const ring=clamp(f,T.plotIn-10,T.plotIn+30)*(1-clamp(f,T.boxUp+20,T.boxUp+50));
   const pulse=(f%30)/30;
   // the number falls (gravity) from 46 m and lands at LAND with a small settle bounce, then sinks away at the orbit
@@ -293,7 +295,7 @@ export const SceneAuto:React.FC=()=>{
   const dimO=clamp(f,T.numbers+40,T.numbers+60)*(1-clamp(f,T.orbit-5,T.orbit+10));
   routes.forEach((r,i)=>{r.mat.uniforms.p.value=f<T.routes?0:lineProgress(f,i);});
   const jO=clamp(f,T.junction+30,T.junction+50)*(1-clamp(f,T.routes,T.routes+20));
-  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>o>0.001&&<sprite key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect,sc,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
+  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>!still&&o>0.001&&<sprite key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect,sc,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
 
   // facade arrow points SE from frontage midpoint
   const arrowRot=Math.atan2(SE[0],SE[1]);
@@ -324,7 +326,7 @@ export const SceneAuto:React.FC=()=>{
     {/* target rings */}
     {ring>0.001&&[0,1,2].map(k=>{const s=((pulse+k/3)%1);return <mesh key={k} rotation-x={-Math.PI/2} position={[PLOT.cx,0.8,PLOT.cz]} scale={10+s*55}><ringGeometry args={[0.92,1,64]}/><meshBasicMaterial color="#ff5a3c" transparent opacity={ring*(1-s)} depthWrite={false} toneMapped={false}/></mesh>;})}
     {/* golden box = real plot 98 polygon */}
-    {boxH>0.05&&<group>
+    {boxH>0.05&&(!still||still.box)&&<group>
       <mesh rotation-x={-Math.PI/2}><extrudeGeometry args={[plotShape,{depth:boxH,bevelEnabled:false}]}/><meshBasicMaterial color="#ffb21a" transparent opacity={lerp(0.5,0.32,N)*boxO} depthWrite={false} toneMapped={false} blending={N>0.5?THREE.AdditiveBlending:THREE.NormalBlending}/></mesh>
       <lineSegments rotation-x={-Math.PI/2}><edgesGeometry args={[new THREE.ExtrudeGeometry(plotShape,{depth:boxH,bevelEnabled:false})]}/><lineBasicMaterial color="#ffe08a" toneMapped={false}/></lineSegments>
       <mesh geometry={plotFlat} position={[0,0.9,0]} renderOrder={-5}><meshBasicMaterial color="#ffc23d" transparent opacity={0.55*(1-0.85*clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-10,T.junction+10)))} depthTest={false} toneMapped={false} depthWrite={false}/></mesh>
@@ -332,9 +334,9 @@ export const SceneAuto:React.FC=()=>{
       <mesh geometry={plotFlat} position={[0,((f*0.25)%1)*boxH+0.5,0]}><meshBasicMaterial color="#fff2b0" transparent opacity={0.25*boxO} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} side={THREE.DoubleSide}/></mesh>
     </group>}
     {f>T.boxUp+20&&f<T.numbers&&<sprite position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
-    <Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>
-    {GARDEN.length>3&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
-    <CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>
+    {(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
+    {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
+    {!still&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}
     {CORNER&&f>T.boxUp+60&&f<T.junction&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5))+clamp(f,T.orbit+60,T.orbit+75)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
     {GARDEN.length>3&&f>T.orbit+55&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55,T.orbit+70)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
     {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
@@ -360,7 +362,7 @@ export const SceneAuto:React.FC=()=>{
     {sprite('d20',[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],d20,0.04,dimO)}
     {(()=>{const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;const dx=mx-PLOT.cx,dz=mz-PLOT.cz,l=Math.hypot(dx,dz)||1;return sprite('d35',[mx+dx/l*4,2,mz+dz/l*4],d35,0.04,dimO);})()}
     {/* orbit: facade + road */}
-    {f>T.orbit+10&&f<T.junction+20&&<>
+    {!still&&f>T.orbit+10&&f<T.junction+20&&<>
       <group position={[FRONT_MID[0]+SE[0]*(10+3*Math.sin(f/6)),1.6,FRONT_MID[1]+SE[1]*(10+3*Math.sin(f/6))]} rotation-y={Math.atan2(SE[0],SE[1])} scale={clamp(f,T.orbit+5,T.orbit+25,Easing.out(Easing.back(2)))}>
         <mesh rotation-x={-Math.PI/2} position={[0,0,4]}><planeGeometry args={[6,12]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>
         <mesh rotation-x={-Math.PI/2} position={[0,0.05,14]}><shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-8,0),new THREE.Vector2(8,0),new THREE.Vector2(0,-11)])]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>

@@ -7,6 +7,7 @@ import {refitShots} from './voice-fit.mjs';
 import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
+import {kitShots, kitCaption} from './ai-kit.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
@@ -22,6 +23,9 @@ const jobId = String(job.job_id || Date.now());
 const PREVIEW = /^(1|yes|true|preview|معاينة)$/i.test(String(job.preview || '').trim());
 const plot = String(job.plot || '').trim();
 const line = String(job.line || 'code');
+// «نص أوتوماتيك»: with his 3 AI clips -> the video; without them -> the start images + prompts to make them
+const clipIds = (job.clips || []).filter(Boolean).slice(0, 3);
+const KIT = line === 'semi' && clipIds.length < 3;
 const phones = Array.isArray(job.phones) ? job.phones : undefined;
 let timing = null; // set for PlotAuto videos
 let shots = null; // the director's plan for PlotAuto videos
@@ -102,6 +106,44 @@ async function sendPreview() {
   console.log('n8n preview webhook:', r.status);
 }
 
+// ---------- «نص أوتوماتيك»: start images + prompts for the AI clips ----------
+const chromeFlags = ['--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),
+  ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing'])];
+// a long spawnSync blocks node, so it misses that n8n closed an idle connection and the next upload fails (EPIPE): let it notice first
+const settle = () => new Promise((ok) => setTimeout(ok, 200));
+async function sendKit() {
+  const dir = 'out/kit';
+  fs.rmSync(dir, {recursive: true, force: true});
+  const r = spawnSync('npx', ['remotion', 'render', 'src/index.ts', 'PlotStill', dir, '--sequence', '--image-format=jpeg', '--jpeg-quality=92', '--scale=0.6667', ...chromeFlags], {encoding: 'utf8', maxBuffer: 64 << 20});
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => /\.jpe?g$/.test(x)).sort() : [];
+  if (r.status !== 0 || files.length < 3) throw new Error('start images failed: ' + String(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ').slice(0, 400));
+  await settle();
+  const shots3 = kitShots(JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')));
+  for (const [i, s] of shots3.entries()) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({job_id: jobId, plot, line, status: 'kit', clip: s.n, caption: kitCaption(plot, s)})) fd.append(k, String(v));
+    fd.append('image', new Blob([fs.readFileSync(`${dir}/${files[i]}`)], {type: 'image/jpeg'}), `aqo_${plot}_clip${s.n}.jpg`);
+    const res = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
+    console.log(`n8n kit webhook ${s.n}:`, res.status);
+    if (!res.ok) throw new Error(`kit image ${s.n} not delivered (${res.status})`);
+    await new Promise((ok) => setTimeout(ok, 2500)); // n8n answers before it sends: keep 1, 2, 3 in order in the chat
+  }
+}
+// his clips -> public/ai_clipN.mp4, with their real length
+async function getAiClips() {
+  const list = [];
+  for (const [i, id] of clipIds.entries()) {
+    const src = `ai_clip${i + 1}.mp4`;
+    try { await getClip(id, `public/${src}`); }
+    catch (e) { throw new Error(`مقطع ${i + 1} مانزلش من تليجرام. ابعته تاني كفيديو أقل من 20 ميجا (${e.message})`); }
+    const p = spawnSync('npx', ['remotion', 'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', `public/${src}`], {encoding: 'utf8'});
+    let dur = 0; try { const j = JSON.parse(p.stdout.slice(p.stdout.indexOf('{'))); dur = j.streams?.length ? Number(j.format.duration) : 0; } catch {}
+    if (!(dur > 1)) throw new Error(`مقطع ${i + 1} مش فيديو سليم. نزّله تاني من Flow وابعته للبوت`);
+    list.push({src, dur: Math.round(dur * 100) / 100});
+  }
+  return list;
+}
+
 async function getClip(fileId, out, minSize = 50_000) {
   const r = await fetch(`${BASE}/webhook/aqo-video-file?file_id=${encodeURIComponent(fileId)}`, {headers: {'x-render-key': KEY}});
   if (!r.ok) throw new Error(`clip download failed (${r.status})`);
@@ -115,7 +157,7 @@ try {
   if (!['code', 'semi'].includes(line)) throw new Error(`line ${line} is not available yet`);
   let comp = 'Plot98';
   // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
-  if (line === 'code' && (plot !== '98' || job.force_auto || PREVIEW)) {
+  if (line === 'semi' || plot !== '98' || job.force_auto || PREVIEW) {
     const args = ['scripts/plot/gen_plot.py', plot];
     // «ملف القطعة»: download his photos, sort them by caption (or one Gemini request), keep his feature notes
     try { dossier = await prepareDossier(job, getClip); } catch (e) { console.log('dossier skipped:', e.message); dossier.notes.push('ملف القطعة ماتقراش: ' + String(e.message).slice(0, 80)); }
@@ -152,7 +194,7 @@ try {
     photos.push(...dossier.photos);
     if (photos.length) args.push('--photos', photos.join(';'));
     // a different opening each video (clouds / globe / night) unless the request names one
-    args.push('--intro', String(job.intro || ['clouds', 'globe', 'night'][Number(String(jobId).replace(/\D/g, '').slice(-6) || Date.now()) % 3]));
+    args.push('--intro', line === 'semi' ? 'clouds' : String(job.intro || ['clouds', 'globe', 'night'][Number(String(jobId).replace(/\D/g, '').slice(-6) || Date.now()) % 3]));
     const runMap = (extra = []) => execFileSync(process.env.PYTHON || 'python3', [...args, ...extra], {encoding: 'utf8', maxBuffer: 64 << 20});
     try {
       try { console.log(runMap()); }
@@ -179,7 +221,13 @@ try {
       if (!msg) msg = 'map step failed: ' + String(err.stderr || err.message || '').trim().split('\n').slice(-3).join(' | ').slice(0, 500);
       throw new Error(msg);
     }
+    if (KIT) { await sendKit(); process.exit(0); }
     comp = 'PlotAuto';
+    if (line === 'semi') {
+      const pj = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8'));
+      pj.meta.ai_clips = await getAiClips();
+      fs.writeFileSync('src/auto/plot.json', JSON.stringify(pj));
+    }
     try {
       const m = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta || {};
       if (m.edits) editsNote = (m.edits_done || []).length ? 'اتطبق من تعديلاتك: ' + m.edits_done.join('، ') : 'تعديلاتك وصلت، بس مافيهاش حاجة المصنع يعرف يطبقها لوحده لسه';
@@ -209,23 +257,15 @@ try {
         voice = {mode: 'error', engine: '', clips: [], notes: [`الصوت ماتركبش (${String(e.message).slice(0, 120)}) — الفيديو طالع بالموسيقى بس`]};
       }
     }
-  } else if (plot !== '98') throw new Error(`plot ${plot}: semi line has only the plot 98 template so far`);
-  if (line === 'semi') {
-    const clips = job.clips || [];
-    if (clips.length < 3) throw new Error('semi line needs 3 clips (day, villa, night)');
-    const names = ['ai_day.mp4', 'ai_villa.mp4', 'ai_night.mp4'];
-    for (let i = 0; i < 3; i++) await getClip(clips[i], `public/${names[i]}`);
-    comp = 'Hybrid98';
   }
   const out = `out/AQO_plot${plot}_${line}.mp4`;
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify({...(phones ? {phones} : {}), ...(voice?.clips.length ? {voice: voice.clips} : {})});
   fs.writeFileSync('out/props.json', props);
-  const total = {Plot98: 1500, PlotAuto: 1950, Hybrid98: 1380}[comp];
+  const total = {Plot98: 1500, PlotAuto: 1950}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
-  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),
-    ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing']), '--props=out/props.json', '--log=info'];
+  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', ...chromeFlags, '--props=out/props.json', '--log=info'];
   let r;
   if (procs === 1) r = spawnSync('npx', [...base, out, ...flags], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   else {
@@ -264,6 +304,7 @@ try {
     const tail = (errs.length ? errs : lines.slice(-4)).join(' | ');
     throw new Error(`render failed (code ${r.status}${r.signal ? ', signal ' + r.signal : ''}): ${tail}`);
   }
+  await settle();
   const mb = fs.statSync(out).size / 1e6;
   console.log('rendered', out, mb.toFixed(1), 'MB');
   await done({status: 'ok', size_mb: mb.toFixed(1)}, out);
