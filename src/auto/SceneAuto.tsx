@@ -15,6 +15,7 @@ import {ACTIVE, directedLight} from './director';
 import {LK, CLASSIC, LENS, lensFov} from './look';
 import {styledBuildings, styledTrees, clip} from './lookScene';
 const V0=new THREE.Vector3();
+import type {Still} from './stills';
 const HEADX=HEAD[0], HEADZ=HEAD[1];
 const SE=FACE;
 const labelTexture=(o:Parameters<typeof labelTex0>[0])=>labelTex0({...o,theme:LK.label});
@@ -164,8 +165,9 @@ const CornerMark:React.FC<{f:number;a:number;b:number;glow:THREE.Texture}>=({f,a
     <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color={CLASSIC?'#fff2b0':LK.accent2} toneMapped={false} transparent opacity={0.85*o*(1-clamp(f,T.numbers-10,T.numbers)*(1-clamp(f,T.orbit-5,T.orbit+15)))}/></mesh>
   </group>;};
 
-export const SceneAuto:React.FC=()=>{
-  const f=useCurrentFrame();
+// still = a clean picture for the AI clips: fixed moment, own camera and light, no labels or marks
+export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
+  const frame=useCurrentFrame();const f=still?still.f:frame;
   const {camera,scene,gl}=useThree();
 
   const styled=useMemo(()=>CLASSIC?null:styledBuildings([...BUILDINGS,...VILLAS]),[]);
@@ -268,13 +270,13 @@ export const SceneAuto:React.FC=()=>{
       gl_FragColor=vec4(c,1.0);}`}),[]);
 
   // ---------- per-frame ----------
-  const {pos,tgt,fov}=camAt(f);
+  const {pos,tgt,fov}:{pos:number[];tgt:number[];fov?:number}=still?still.cam:camAt(f);
   const cam=camera as THREE.PerspectiveCamera;
   // longer lens: same framing from further back; buildings and trees are cut where the original camera stood, so nothing in between hides the plot
   const d0=Math.hypot(pos[0]-tgt[0],pos[1]-tgt[1],pos[2]-tgt[2]), extra=(LENS-1)*d0;
   camera.position.set(tgt[0]+(pos[0]-tgt[0])*LENS,tgt[1]+(pos[1]-tgt[1])*LENS,tgt[2]+(pos[2]-tgt[2])*LENS);camera.lookAt(tgt[0],tgt[1],tgt[2]);
   cam.far=14000*LENS;cam.near=1+extra*0.5;clip.normal.set(tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]).normalize();clip.constant=-clip.normal.dot(V0.set(pos[0],pos[1],pos[2]));gl.localClippingEnabled=!CLASSIC;cam.fov=lensFov(fov||52);cam.updateProjectionMatrix();
-  const D=dusk(f), N=night(f);
+  const D=still?still.D:dusk(f), N=still?still.N:night(f);
   if(!CLASSIC)scene.fog=new THREE.Fog(LK.fog,extra+2200,extra+9000);
   else scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
   gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;if(!CLASSIC)gl.toneMapping=THREE.NoToneMapping; // drawn colours stay as chosen
@@ -292,7 +294,7 @@ export const SceneAuto:React.FC=()=>{
   const rawdaO=clamp(f,T.rawda,T.rawda+30)*(1-clamp(f,T.plotIn-20,T.plotIn+10));
 
   const boxH=12*clamp(f,T.boxUp,T.boxUp+40,Easing.out(Easing.back(1.4)));
-  const boxO=f<T.numbers?1:f<T.orbit-20?0.25:f<T.junction?0.12:1;
+  const boxO=still?1:f<T.numbers?1:f<T.orbit-20?0.25:f<T.junction?0.12:1;
   const ring=clamp(f,T.plotIn-10,T.plotIn+30)*(1-clamp(f,T.boxUp+20,T.boxUp+50));
   const pulse=(f%30)/30;
   // the number falls (gravity) from 46 m and lands at LAND with a small settle bounce, then sinks away at the orbit
@@ -307,7 +309,7 @@ export const SceneAuto:React.FC=()=>{
   const dimO=clamp(f,T.numbers+40,T.numbers+60)*(1-clamp(f,T.orbit-5,T.orbit+10));
   routes.forEach((r,i)=>{r.mat.uniforms.p.value=f<T.routes?0:lineProgress(f,i);});
   const jO=clamp(f,T.junction+30,T.junction+50)*(1-clamp(f,T.routes,T.routes+20));
-  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>o>0.001&&<sprite renderOrder={20} key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect/LENS,sc/LENS,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
+  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>!still&&o>0.001&&<sprite renderOrder={20} key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect/LENS,sc/LENS,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
 
   // facade arrow points SE from frontage midpoint
   const arrowRot=Math.atan2(SE[0],SE[1]);
@@ -376,7 +378,7 @@ export const SceneAuto:React.FC=()=>{
     {sprite('d20',[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],d20,0.04,dimO)}
     {(()=>{const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;const dx=mx-PLOT.cx,dz=mz-PLOT.cz,l=Math.hypot(dx,dz)||1;return sprite('d35',[mx+dx/l*4,2,mz+dz/l*4],d35,0.04,dimO);})()}
     {/* orbit: facade + road */}
-    {f>T.orbit+10&&f<T.junction+20&&<>
+    {!still&&f>T.orbit+10&&f<T.junction+20&&<>
       <group position={[FRONT_MID[0]+SE[0]*(10+3*Math.sin(f/6)),1.6,FRONT_MID[1]+SE[1]*(10+3*Math.sin(f/6))]} rotation-y={Math.atan2(SE[0],SE[1])} scale={clamp(f,T.orbit+5,T.orbit+25,Easing.out(Easing.back(2)))}>
         <mesh rotation-x={-Math.PI/2} position={[0,0,4]}><planeGeometry args={[6,12]}/><meshBasicMaterial color={LK.plot.arrow} toneMapped={false} side={THREE.DoubleSide}/></mesh>
         <mesh rotation-x={-Math.PI/2} position={[0,0.05,14]}><shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-8,0),new THREE.Vector2(8,0),new THREE.Vector2(0,-11)])]}/><meshBasicMaterial color={LK.plot.arrow} toneMapped={false} side={THREE.DoubleSide}/></mesh>

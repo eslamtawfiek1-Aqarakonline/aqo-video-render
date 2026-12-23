@@ -55,6 +55,8 @@ export function buildTimingSheet(plot, TM, shots = null) {
 
   // the director's shot for each part (src/auto/shots.json) replaces the default camera description
   if (shots?.parts?.length) for (const g of seg) { const p = shots.parts.find((x) => x.id === g.id); if (p?.label) g.camera = p.label; }
+  // «نص أوتوماتيك»: these parts show his AI clips (timelineAuto.ts AI_AT)
+  if (meta.ai_clips?.length) for (const [id, t] of [['intro', 'لقطة ذكاء اصطناعي 1: الأرض بالنهار'], ['facade', 'سهم الواجهة، وبعده لقطة ذكاء اصطناعي 2: الفيلا'], ['overview', 'لقطة ذكاء اصطناعي 3: المنطقة بالليل']]) { const g = seg.find((x) => x.id === id); if (g) g.camera = t; }
   const O = TM.outro;
   const cues = [
     {at: 0, what: 'الموسيقى تبدأ (ممدودة على طول الفيديو)'},
