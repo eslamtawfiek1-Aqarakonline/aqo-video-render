@@ -89,6 +89,23 @@ def parse_pin(s):
 OX, OY = 565000, 855000
 plots = load('plots')  # [n, x, y, area, district, isDim, poly]
 n = int(re.sub(r'\D', '', A.plot) or 0)
+N_SALE = LETTER = None
+_area_txt = f'{A.district} {A.mujawara}'
+if 'متميز' in _area_txt and os.path.exists(f'{C}/plot_alias.json'):
+    # الحي المتميز is sold («بيت الوطن») with a letter + number («C 45»), the city map numbers the same plots differently
+    # (city/plot_alias.json). The letter may be typed in the plot, district or mujawara field.
+    _txt = f'{_area_txt} {A.plot}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))
+    _m = re.search(r'(?<![A-Za-z])([A-Da-d])(?![A-Za-z])', _txt)
+    if _m:
+        LETTER = _m.group(1).upper()
+        _mj = re.search(r'\d+', re.sub(r'[A-Da-d]\s*-?\s*\d+', ' ', f'{A.mujawara} {A.district}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))))
+        with open(f'{C}/plot_alias.json', encoding='utf-8') as f: _al = json.load(f)['الحي المتميز']
+        _t = _al.get(_mj.group() if _mj else '', {}).get(LETTER)
+        if not _mj: fail(f'قطعة {LETTER} {n} في الحي المتميز: اكتب رقم المجاورة كمان (مثلاً «الحي المتميز المجاورة 1 حرف {LETTER}»)')
+        if _t is None and _mj.group() in _al: fail(f'مجاورة {_mj.group()} في الحي المتميز مفيهاش حرف {LETTER} في خريطة الطرح. راجع الحرف')
+        if isinstance(_t, dict):
+            if str(n) not in _t: fail(f'قطعة {LETTER} {n} مش مكتوبة في خريطة طرح مجاورة {_mj.group()} في الحي المتميز. راجع الرقم أو الحرف')
+            N_SALE, n = n, _t[str(n)]
 cand = [p for p in plots if p[0] == n]
 if not cand:
     allnums = sorted({p[0] for p in plots}); near_n = sorted(allnums, key=lambda v: abs(v - n))[:6]
@@ -98,15 +115,24 @@ pin = parse_pin(A.pin)
 # Polygons overlap a little, so membership is tested geometrically (a plot may sit in two).
 DIST_NAMES = {'الاشجار': 0, 'الروضة': 1, 'البنفسج': 2, 'الريحان': 4, 'الزهور': 5, 'الفردوس': 6, 'الكوثر': 7,
               'النخيل': 8, 'النرجس': 9, 'النور': 10, 'الورود': 11, 'الياسمين': 12, 'الياقوت': 13,
-              'الزيتون': 14}  # 14 = drawn around its plots (the map has no closed outline for it)
+              'الزيتون': 14,  # 14-16 = drawn around their plots (the map has no closed outline for them)
+              'الحي المتميز': 15, 'بيت الوطن': 16}
 def norm_ar(t):
     t = re.sub('[\u064B-\u0652\u0640]', '', t or '')  # harakat, tatweel
     t = t.translate(str.maketrans('أإآىؤئ', 'اااياي')); t = re.sub(r'ه\b', 'ة', t)
     t = re.sub(r'\b(حي|منطقة|منطقه|مدينة السادات|السادات|المجاورة|مجاورة|مج)\b', ' ', t)
     return re.sub(r'\s+', ' ', t).strip()
 def parse_district(t, muj):
-    t = norm_ar(t); m = re.search(r'\d+', t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
+    raw, t = t or '', norm_ar(t)
+    if re.search(r'متميز', t): t = re.sub(r'ال?حي|ال?متميز|بيت الوطن|\b[A-Da-d]\b|[A-Da-d](?=\s*\d)', ' ', t); special = 'الحي المتميز'  # sold as «بيت الوطن — الحي المتميز»
+    elif re.search(r'بيت ال?وطن', t): special = 'بيت الوطن'
+    else: special = None
+    m = re.search(r'\d+', t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
     if m and not muj: muj = m.group()
+    if special == 'بيت الوطن' or re.search(r'منطق[ةه]\s*(?:السكني[ةه])?\s*(?:رقم)?\s*\(?\s*(?:17|١٧)', raw):
+        # zone 17 (phase 9 of بيت الوطن) is not drawn on the city map: never answer with another area's plot
+        if re.search(r'(?<!\d)17(?!\d)', f'{raw} {A.mujawara}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))) or re.search(r'سابع[ةه]? عشر', raw): fail('المنطقة السكنية 17 (بيت الوطن — غرب دار مصر) مش مرسومة على خريطة المدينة لسه. محتاجين لوكيشن دقيق ليها أو ملف الأوتوكاد بتاعها')
+    if special: return special, DIST_NAMES[special], muj if special == 'الحي المتميز' else ''
     name = re.sub(r'[\d٠-٩]+|[-—–_/,،]', ' ', t).strip().split(' ')[0] if t else ''
     for k, v in DIST_NAMES.items():
         if name and (name == k or 'ال' + name == k or name == k[2:]): return k, v, muj
@@ -118,7 +144,12 @@ def in_district(p, i):
         DPOLY[i] = next((dq(d['p']) for d in load('districts') if d['i'] == i), [])
     return p[4] == i or (DPOLY[i] and pip(p[1], p[2], DPOLY[i]))
 # official mujawara outlines (city/mujawaras.json.gz, traced from the engineers' mujawara PDFs onto the city map)
-MUJ_POLYS = [m for m in load('mujawaras') if m['district'] == DNAME] if DNAME and os.path.exists(f'{C}/mujawaras.json.gz') else []
+_MUJ = [m for m in load('mujawaras') if m['district'] == DNAME] if DNAME and os.path.exists(f'{C}/mujawaras.json.gz') else []
+MUJ_POLYS = [m for m in _MUJ if not m.get('group')]
+# البنفسج / الأشجار: every neighbourhood is numbered from 1 but the map never writes the neighbourhood's own number, so its
+# outline is stored under a letter (group=1). The person picks on the map; a typed mujawara number cannot be checked.
+GROUPS = [dict(m, q=dq(m['p'])) for m in _MUJ if m.get('group')]
+def group_of(p): return next((m['muj'] for m in GROUPS if pip(p[1], p[2], m['q'])), None)
 for m in MUJ_POLYS: m['q'] = dq(m['p']); m['has'] = any(pip(p[1], p[2], m['q']) for p in cand)
 def muj_of(p):
     for m in MUJ_POLYS:
@@ -146,8 +177,9 @@ if MUJ_POLYS and MUJ:
     if inm: pool = inm
     elif not RELAX: RELAX = f'رقم {n} مش لاقيه جوه {DNAME} المجاورة {MUJ}، لكن موجود في مجاورات تانية'
 # outlines borrowed from a neighbour plot (8th value = 1, build_pack/relabel.py) only when no measured one is left
-measured = [p for p in pool if len(p) < 8]
-if measured: pool = measured
+_unit = lambda p: muj_of(p) or group_of(p)
+_has = {_unit(p) for p in pool if len(p) < 8}
+if _has: pool = [p for p in pool if len(p) < 8 or (_unit(p) and _unit(p) not in _has)]
 # same-number labels that are not house plots (road-island scraps, whole green/service blocks) go last-resort only
 normal = [p for p in pool if 60 <= p[3] <= 6000]
 if normal: pool = normal
@@ -182,7 +214,7 @@ if not pin and (len(pool) > 1 or RELAX):
 if A.choice == 0 and (len(pool) > 1 or RELAX):
     d1 = math.hypot(pool[0][1] - px, pool[0][2] - py); d2 = math.hypot(pool[1][1] - px, pool[1][2] - py) if len(pool) > 1 else 1e9
     if RELAX or not pin or d2 < max(1.6 * d1, d1 + 400):
-        top = pool[:4 if pin else 6]; os.makedirs(f'{A.out}/public/auto', exist_ok=True)
+        top = pool[:4 if pin else 16 if GROUPS else 6]; os.makedirs(f'{A.out}/public/auto', exist_ok=True)
         xs = [p[1] for p in top] + ([px] if pin else []); ys = [p[2] for p in top] + ([py] if pin else [])
         mx, my = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2; half = max(max(xs) - min(xs), max(ys) - min(ys)) / 2 + 250
         S = 1080; im = Image.new('RGB', (S, S), (238, 232, 218)); dr = ImageDraw.Draw(im)
@@ -200,11 +232,12 @@ if A.choice == 0 and (len(pool) > 1 or RELAX):
             dr.polygon([f(*q) for q in dq(p[6])], fill=(230, 60, 50))
             X, Y = f(p[1], p[2]); dr.ellipse([X - 34, Y - 34, X + 34, Y + 34], fill=(20, 24, 40)); dr.text((X, Y), str(i + 1), fill='white', font=ft, anchor='mm')
         im.save(f'{A.out}/public/auto/pick.jpg', quality=85)
-        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None, 'mujawara': muj_of(p)} for i, p in enumerate(top)],
-                          'image': 'public/auto/pick.jpg', 'error': (RELAX + ' — ' if RELAX else '') + (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —')) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
+        print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None, 'mujawara': muj_of(p) or group_of(p)} for i, p in enumerate(top)],
+                          'image': 'public/auto/pick.jpg', 'error': (RELAX + ' — ' if RELAX else '') + (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else (f'خريطة {DNAME} مافيهاش أرقام المجاورات، ورقم {n} متكرر في {len(pool)} مجاورات —' if GROUPS else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —'))) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
 n, LX, LY, AREA, DI, _, PQ = P0[:7]
+if N_SALE: n = N_SALE  # the video says the number the plot is sold with
 AREA_MAP = AREA
 # a tiny nick in the drawn outline must not change the plot's official size (397 الزيتون 1: drawn 207, sold as 209):
 # within 2 % of the size most plots around it share, that size is the one shown

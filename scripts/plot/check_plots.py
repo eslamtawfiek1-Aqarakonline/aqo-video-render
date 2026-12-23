@@ -2,16 +2,27 @@
 """Fast regression check of the plot finder (no rendering): run before every pack/gen_plot change.
 Each reference plot must resolve, keep its area, and the scene must be centred on the plot."""
 import gzip, json, subprocess, sys, os, tempfile, math
+from concurrent.futures import ThreadPoolExecutor
 REF = [  # args, expected area m² (±3 %)
     (['98', '--district', 'الروضة'], 700), (['72', '--district', 'الروضة'], 809), (['1689', '--district', 'الروضة'], 567),
     (['1', '--district', 'الفردوس', '--mujawara', '1'], 276), (['576', '--district', 'النرجس', '--mujawara', '7'], 209),
     (['576', '--district', 'النرجس', '--mujawara', '6'], 276), (['741', '--district', 'النخيل', '--choice', '1'], 209),
     (['100', '--district', 'الزيتون', '--mujawara', '3'], 209),
     (['397', '--district', 'الزيتون', '--mujawara', '1'], 209), (['397', '--district', 'الزيتون 1'], 209),  # number written on a divider line, 4 m outside the traced mujawara
-    (['701', '--district', 'الزيتون', '--mujawara', '1'], 209), (['458', '--district', 'الزيتون', '--mujawara', '2'], 209), (['767', '--district', 'الفردوس', '--mujawara', '1'], 276)]
+    (['701', '--district', 'الزيتون', '--mujawara', '1'], 209), (['458', '--district', 'الزيتون', '--mujawara', '2'], 209), (['767', '--district', 'الفردوس', '--mujawara', '1'], 276),
+    # الحي المتميز: official outlines; sale number «حرف + رقم» = another number on the city map; بيت الوطن = 1-300 on the central axis
+    (['300', '--district', 'الحي المتميز', '--mujawara', '4'], 630), (['1', '--district', 'بيت الوطن - الحي المتميز المجاورة 6'], 659),
+    (['30', '--district', 'الحي المتميز حرف D', '--mujawara', '1'], 630), (['A 45', '--district', 'الحي المتميز', '--mujawara', '3'], 693),
+    (['150', '--district', 'بيت الوطن'], 750),
+    # البنفسج / الأشجار: a number found in one neighbourhood only resolves, a repeated one asks (PICK) and every choice works
+    (['432', '--district', 'الأشجار'], 403), (['300', '--district', 'حي البنفسج'], 459),
+    (['100', '--district', 'الاشجار', '--choice', '15'], None)]
+PICK = [(['100', '--district', 'الأشجار'], 15), (['100', '--district', 'البنفسج', '--mujawara', '3'], 14), (['50', '--district', 'الحي المتميز'], 6)]
+FAIL = [(['5', '--district', 'بيت الوطن منطقة 17'], '17'), (['99', '--district', 'الحي المتميز C', '--mujawara', '1'], 'C 99')]
 bad = 0
 
 # coverage: inside a mujawara the plots are numbered 1, 2, 3... so a hole in the series = a lost plot («مش موجودة»)
+NEW = ('الحي المتميز', 'البنفسج', 'الاشجار')  # outlines built around their own plots: no edge plots outside
 def coverage():
     from shapely.geometry import Point, Polygon
     from shapely.strtree import STRtree
@@ -23,16 +34,39 @@ def coverage():
     inside = {i: set(v) for i, v in have.items()}
     for k in range(len(P)):  # edge plots just outside: same rule as muj_of in gen_plot.py
         if k in used: continue
-        near = [(g.distance(pts[k]), i) for i, (d, m, g) in enumerate(M) if P[k][0] not in inside[i]]
+        near = [(g.distance(pts[k]), i) for i, (d, m, g) in enumerate(M) if P[k][0] not in inside[i] and d not in NEW]
         if near and min(near)[0] <= 90: have[min(near)[1]].add(P[k][0])
     holes = {f'{d} {m}': [n for n in range(1, max(have[i])) if n not in have[i]] for i, (d, m, g) in enumerate(M) if have[i]}
+    holes['بيت الوطن'] = sorted(set(range(1, 301)) - {p[0] for p in P if p[4] == 16})
+    # areas added from their own series (new_areas.py): a number must never repeat inside one outline, nor two outlines share a plot
+    seen = set()
+    for i, (d, m, g) in enumerate(M):
+        if d not in NEW: continue
+        ids = tree.query(g, predicate='contains').tolist(); ns = [P[k][0] for k in ids]
+        if len(ns) != len(set(ns)) or seen & set(ids): holes[f'{d} {m} repeated'] = sorted({n for n in ns if ns.count(n) > 1}) or ['shared']
+        seen |= set(ids)
     return {k: v for k, v in holes.items() if v}
 holes = coverage(); print('mujawara number series:', 'complete' if not holes else holes); bad += bool(holes)
-for args, area in REF:
+
+
+def run(args):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto')
     r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--out', d], capture_output=True, text=True)
     try: m = json.load(open(f'{d}/src/auto/plot.json'))['meta']
-    except Exception: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
-    nc = m['near_center']; ok = abs(m['area'] - area) <= 0.005 * area and math.hypot(*nc) < 40 and 'warning' not in r.stderr
-    print('ok  ' if ok else 'FAIL', ' '.join(args), m['area'], nc, m['osm_shift'], m['facade']); bad += not ok
+    except Exception: m = None
+    return r, m
+
+
+last = lambda r: json.loads(r.stdout.strip().split('\n')[-1])
+with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL))
+for (args, area), (r, m) in zip(REF, done):
+    if m is None: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
+    nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and math.hypot(*nc) < 40 and 'warning' not in r.stderr
+    print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade']); bad += not ok
+for (args, k), (r, _) in zip(PICK, done[len(REF):]):
+    ok = r.returncode == 3 and len(last(r)['choose']) == k
+    print('ok  ' if ok else 'FAIL', 'pick', ' '.join(args), r.stdout[-400:] if not ok else last(r)['error'], r.stderr[-300:]); bad += not ok
+for (args, word), (r, _) in zip(FAIL, done[len(REF) + len(PICK):]):
+    ok = r.returncode == 2 and word in last(r)['error']
+    print('ok  ' if ok else 'FAIL', 'refuse', ' '.join(args), r.stdout[-300:], r.stderr[-300:]); bad += not ok
 sys.exit(1 if bad else 0)
