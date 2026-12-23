@@ -54,7 +54,7 @@ jobs:
       - checkout
       - run: |
           curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - >/dev/null
-          sudo apt-get install -y -qq nodejs fonts-noto-color-emoji libgbm1 libnss3 libasound2t64 python3-pil python3-pyproj python3-numpy python3-scipy >/dev/null
+          sudo apt-get install -y -qq nodejs ffmpeg fonts-noto-color-emoji libgbm1 libnss3 libasound2t64 python3-pil python3-pyproj python3-numpy python3-scipy >/dev/null
           node -v
       # preview (map + plan, no video) needs no Remotion / Chrome: saves ~2 minutes
       - unless:

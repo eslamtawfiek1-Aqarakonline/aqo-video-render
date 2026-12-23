@@ -2,7 +2,7 @@
 
 ماكينة رندر فيديوهات AQO (Remotion على GitHub Actions).
 
-- n8n يبعت `repository_dispatch` نوعه `render` ومعاه: `job_id`, `plot`, `line` (`code` أو `semi`), `clips` (3 file_id من تليجرام لخط semi), `phones`.
+- n8n يبعت `repository_dispatch` نوعه `render` ومعاه: `job_id`, `plot`, `line` (`code` أو `semi`), `clips` (3 file_id من تليجرام لخط semi؛ من غيرهم خط semi بيبعت 3 صور بداية وأوامرها `status=kit` عشان المقاطع تتعمل في Flow), `phones`.
 - الماكينة تنزّل المقاطع من `N8N_BASE/webhook/aqo-video-file?file_id=…`، وترندر، وتبعت الفيديو على `N8N_BASE/webhook/aqo-video-done` (multipart: job_id, plot, line, status, video).
 - الطلبات للـ webhooks معاها الهيدر `x-render-key`. القيمة بتيجي من n8n جوه الطلب نفسه (`render_key`)، أو من سر المستودع `RENDER_KEY` لو اتضاف.
 - حاليًا القطعة 98 بس جاهزة. أي قطعة تانية بترجع `status=error`.
@@ -27,6 +27,11 @@
 
 - اختيارات لكل طلب: `show_plot` / `show_area` = `no` بيخفوا رقم القطعة / اسم المنطقة من الفيديو (الدبوس بينزل مكانه برضه)، `intro` = `clouds` | `globe` | `night` (فاضي = بتتبدل).
 - الرندر لازم يبقى `--concurrency=1` لكل عملية (لو عايز سرعة شغّل كذا عملية على أجزاء فريمات زي `RENDER_PROCS`). أكتر من 1 في نفس العملية بيطلع فريمات بترجع لورا (رعشة). `scripts/jitter_check.py video.mp4` بيكشفها.
+
+## أحجام النشر
+الفيديو الطولي (9:16) هو مقاس ريلز وتيك توك. بعد ما يتبعت، `scripts/sizes.mjs` بيعمل منه بـ ffmpeg نسخة بوست فيسبوك/إنستجرام 4:5 (1080×1350) من غير رندر
+تاني ومن غير قص. بتتبعت على `aqo-video-done` بـ `status=size` و`size=feed` وبتتمسح من الماكينة. لو حصلت مشكلة هنا الفيديو الأصلي بيكون وصل خلاص.
+محتاج `ffmpeg` كامل على الجهاز (بتاع Remotion ناقصه الفلاتر). تجربة: `node scripts/sizes.mjs video.mp4 out`.
 
 ## المخرج (حركة الكاميرا من الاسكريبت)
 `scripts/director.mjs` بيقرا الكلام اللي بعد «||» في كل سطر من الاسكريبت (وخانة «وصف الإخراج» → `direction_b64`) ويكتب

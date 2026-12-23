@@ -78,7 +78,7 @@ export const Video:React.FC<{muted?:boolean}>=({muted})=>{
     <Flash at={T.numbers+18}/>
     <Compass/>
     <Outro/>
-    {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
+    {f<T.outro&&<Img src={staticFile('islam_badge.png')} style={{position:'absolute',top:10,right:36,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 6px rgba(0,0,0,0.75))'}}/>}
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Audio src={staticFile('score.mp3')}/>}
