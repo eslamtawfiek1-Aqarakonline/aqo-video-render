@@ -7,6 +7,7 @@ import {refitShots} from './voice-fit.mjs';
 import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
+import {makeSizes, factsFrom} from './sizes.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
@@ -27,6 +28,9 @@ let timing = null; // set for PlotAuto videos
 let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
 let editsNote = ''; // which of the person's edits were applied
+let comp = 'Plot98';
+const chromeFlags = ['--gl=' + (process.env.REMOTION_GL || 'swangle'),
+  ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing'])];
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
 
 async function done(fields, file) {
@@ -49,6 +53,22 @@ async function done(fields, file) {
   }
   const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
   console.log('n8n done webhook:', r.status);
+}
+
+// the same video in the publishing sizes (16:9, 4:5), each sent to the bot on its own. Runs after the main video was
+// delivered, so a problem here never costs the person the video itself.
+async function sendSizes(file) {
+  const auto = line === 'code' && comp === 'PlotAuto';
+  const meta = auto ? JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta
+    : {plot: '98', area: 700, front: 20, depth: 35, facade: 'جنوبية شرقية', district: 'الروضة'}; // Plot98 / Hybrid98 are hand-made
+  for (const {size, file: f} of makeSizes(file, {facts: factsFrom(meta), phones, renderFlags: chromeFlags})) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({job_id: jobId, plot, line, status: 'size', size, size_mb: (fs.statSync(f).size / 1e6).toFixed(1)})) fd.append(k, String(v));
+    fd.append('video', new Blob([fs.readFileSync(f)], {type: 'video/mp4'}), f.split('/').pop());
+    const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
+    console.log(`n8n size webhook (${size}):`, r.status);
+    fs.rmSync(f, {force: true}); // Telegram keeps the only copy
+  }
 }
 
 // ---------- preview (before any render) ----------
@@ -113,7 +133,6 @@ async function getClip(fileId, out, minSize = 50_000) {
 try {
   if (!BASE || !KEY) throw new Error('missing N8N_BASE or RENDER_KEY');
   if (!['code', 'semi'].includes(line)) throw new Error(`line ${line} is not available yet`);
-  let comp = 'Plot98';
   // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
   if (line === 'code' && (plot !== '98' || job.force_auto || PREVIEW)) {
     const args = ['scripts/plot/gen_plot.py', plot];
@@ -224,8 +243,7 @@ try {
   const total = {Plot98: 1500, PlotAuto: 1950, Hybrid98: 1380}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
-  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', '--gl=' + (process.env.REMOTION_GL || 'swangle'),
-    ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : ['--chrome-mode=chrome-for-testing']), '--props=out/props.json', '--log=info'];
+  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', '--concurrency=1', ...chromeFlags, '--props=out/props.json', '--log=info'];
   let r;
   if (procs === 1) r = spawnSync('npx', [...base, out, ...flags], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   else {
@@ -267,6 +285,7 @@ try {
   const mb = fs.statSync(out).size / 1e6;
   console.log('rendered', out, mb.toFixed(1), 'MB');
   await done({status: 'ok', size_mb: mb.toFixed(1)}, out);
+  try { await sendSizes(out); } catch (e) { console.log('publishing sizes skipped:', e.message); }
 } catch (e) {
   console.error(e);
   await done({status: 'error', error: String(e.message || e).slice(0, 700)}).catch(() => {});
