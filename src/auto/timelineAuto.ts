@@ -1,5 +1,5 @@
 import {Easing, interpolate} from 'remotion';
-import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER} from './mapAuto';
+import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER, META} from './mapAuto';
 import TM0 from './timing.json';
 import {ACTIVE, directedCam, SvcInfo} from './director';
 const TM:any=TM0;
@@ -108,3 +108,12 @@ export function camAt(f:number):{pos:V;tgt:V;fov?:number}{
   const t=Math.min(1,(f-T.outro)/(T.end-T.outro));
   return {pos:lerpV(wide.pos,wider.pos,t),tgt:lerpV(wide.tgt,wider.tgt,t)};
 }
+
+// «نص أوتوماتيك»: his three AI clips (day land, villa, night) play over these parts; the map, area number, route and services stay ours.
+// The villa starts after the facade arrow has been seen; the night clip runs behind the final list and the start of the outro.
+const AI_SRC:{src:string;dur:number}[]=Array.isArray(META.ai_clips)?META.ai_clips:[];
+const AI_AT:[number,number][]=[[0,165],[T.orbit+35,T.junction+8],[T.overview-6,T.outro+30]];
+export const AI_CLIPS=AI_SRC.slice(0,3).map((c,i)=>({...c,from:AI_AT[i][0],to:AI_AT[i][1]}));
+const AI_FADE=10;
+export const aiOpacity=(f:number,c:{from:number;to:number})=>Math.min(c.from===0?1:clamp(f,c.from,c.from+AI_FADE),1-clamp(f,c.to-AI_FADE,c.to));
+export const aiCover=(f:number)=>AI_CLIPS.reduce((m,c)=>f>=c.from&&f<=c.to?Math.max(m,aiOpacity(f,c)):m,0);

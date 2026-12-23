@@ -1,8 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, staticFile, Easing} from 'remotion';
+import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, Audio, OffthreadVideo, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt, svcPhase, slotAt, svcLen, svcStart} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, slotAt, svcLen, svcStart, AI_CLIPS, aiOpacity, aiCover} from './timelineAuto';
 import {FLASHES, directedBars} from './director';
 import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN, STREET_PHOTOS, GALLERY, FEATURES} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
@@ -29,7 +29,7 @@ const Chip:React.FC<{a:number;b:number;i:number;label:string;value:string;base?:
   return <div style={{position:'absolute',top:base+i*118,right:70,left:70,display:'flex',justifyContent:'center',opacity:Math.min(1,t)*o,transform:`translateX(${(1-t)*-120}px) scale(${0.9+0.1*t})`}}>
     <div style={{direction:'rtl',display:'flex',gap:22,alignItems:'center',padding:'14px 40px',borderRadius:22,background:'rgba(8,14,28,0.78)',border:`3px solid ${gold}`,boxShadow:'0 10px 40px rgba(0,0,0,0.45)',fontFamily:'Cairo'}}>
       <span style={{fontWeight:700,fontSize:44,color:'#cfd8ea'}}>{label}</span><span style={{fontWeight:900,fontSize:value.length>14?44:54,color:'#fff',whiteSpace:'nowrap'}}>{value}</span></div></div>;};
-const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,150,175)*(1-clamp(f,T.outro-10,T.outro+5));
+const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,150,175)*(1-clamp(f,T.outro-10,T.outro+5))*(1-aiCover(f));
   return <div style={{position:'absolute',top:70,left:60,width:120,height:120,opacity:o}}><svg viewBox="-60 -60 120 120" width={120} height={120}>
     <circle r={54} fill="rgba(8,14,28,0.6)" stroke="rgba(255,255,255,0.5)" strokeWidth={3}/><g transform={`rotate(${-th*180/Math.PI})`}>
     <polygon points="0,-44 11,0 -11,0" fill="#ff4b3a"/><polygon points="0,44 11,0 -11,0" fill="#e8ecf5"/><text y={-46} textAnchor="middle" fill="#fff" fontSize={22} fontWeight={900} fontFamily="Cairo" dy={-2}>N</text></g></svg></div>;};
@@ -136,6 +136,15 @@ const Cinema:React.FC=()=>{const f=useCurrentFrame();
     {H>0.5&&<><div style={{position:'absolute',top:0,left:0,right:0,height:H,background:'#000'}}/><div style={{position:'absolute',bottom:0,left:0,right:0,height:H,background:'#000'}}/></>}
   </>;};
 
+// one AI clip over its part: slowed down (never below half speed) when the part is longer than the clip
+const AiClips:React.FC=()=>{const f=useCurrentFrame();
+  return <>{AI_CLIPS.map((c,i)=>{const len=c.to-c.from;const rate=Math.max(0.5,Math.min(1,(c.dur-0.1)/(len/30)));
+    return <Sequence key={'ai'+i} from={c.from} durationInFrames={len}><AbsoluteFill style={{opacity:aiOpacity(f,c)}}>
+      <OffthreadVideo muted src={staticFile(c.src)} playbackRate={rate} style={{width:'100%',height:'100%',objectFit:'cover'}}/></AbsoluteFill></Sequence>;})}</>;};
+// always written while an AI clip is on screen
+const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div style={{position:'absolute',top:78,width:'100%',display:'flex',justifyContent:'center',opacity:o}}>
+  <div style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:28,color:'#fff',background:'rgba(0,0,0,0.5)',border:'2px solid rgba(255,255,255,0.45)',borderRadius:14,padding:'4px 20px'}}>تصور توضيحي بالذكاء الاصطناعي</div></div>:null;};
+
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
   const f=useCurrentFrame();
   const [ready,setReady]=useState(false);const [h]=useState(()=>delayRender('fonts'));
@@ -144,10 +153,11 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
   return <AbsoluteFill style={{background:'#000'}}>
     {ready&&<ThreeCanvas width={1080} height={1920} camera={{fov:52,position:[0,500,500]}} gl={{antialias:true,preserveDrawingBuffer:true}} shadows>
       <SceneAuto/></ThreeCanvas>}
+    {AI_CLIPS.length>0&&<AiClips/>}
     <AbsoluteFill style={{background:vign,pointerEvents:'none'}}/>
     <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
     <Cinema/>
-    {INTRO!=='globe'&&<Title a={12} b={135} text="مدينة السادات" sub={INTRO==='night'?'المدينة بتنور… لحد موقعك':'من الخريطة الهندسية للمدينة… إلى موقعك'}/>}
+    {INTRO!=='globe'&&<Title a={12} b={135} text="مدينة السادات" sub={AI_CLIPS.length?'أرض اليوم… قيمة بكرة':INTRO==='night'?'المدينة بتنور… لحد موقعك':'من الخريطة الهندسية للمدينة… إلى موقعك'}/>}
     <Title a={160} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
     <Title a={T.boxUp+10} b={T.numbers-5} text={SHOW_PLOT?`قطعة رقم ${META.plot}`:'موقع القطعة'} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
     <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
@@ -170,6 +180,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {FLASHES.map((a,k)=><Flash key={'df'+k} at={a}/>)}
     <Compass/>
     <Outro/>
+    {AI_CLIPS.length>0&&f<T.outro&&<AiBadge/>}
     {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
