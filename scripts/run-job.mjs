@@ -7,12 +7,13 @@ import {refitShots} from './voice-fit.mjs';
 import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
+import {pickLook, lookNote, stripLook, LOOK_AR} from './look.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 // GitHub Actions: event file. CircleCI / other: JOB_PLOT, JOB_LINE, JOB_ID env vars.
 const E = process.env, list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const job = ev.client_payload || ev.inputs || {plot: E.JOB_PLOT, line: E.JOB_LINE, job_id: E.JOB_ID, pin: E.JOB_PIN, district: E.JOB_DISTRICT,
-  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE, edits_b64: E.JOB_EDITS_B64, dossier_b64: E.JOB_DOSSIER_B64, preview: E.JOB_PREVIEW, marks: E.JOB_MARKS,
+  mujawara: E.JOB_MUJAWARA, choice: E.JOB_CHOICE, landmarks: E.JOB_LANDMARKS, landmark_photos: E.JOB_LANDMARK_PHOTOS, intro: E.JOB_INTRO, look: E.JOB_LOOK, show_plot: E.JOB_SHOW_PLOT, show_area: E.JOB_SHOW_AREA, detached: E.JOB_DETACHED, size: E.JOB_SIZE, edits_b64: E.JOB_EDITS_B64, dossier_b64: E.JOB_DOSSIER_B64, preview: E.JOB_PREVIEW, marks: E.JOB_MARKS,
   voice_mode: E.JOB_VOICE_MODE, voice_gender: E.JOB_VOICE_GENDER, script_b64: E.JOB_SCRIPT_B64, direction_b64: E.JOB_DIRECTION_B64, director: E.JOB_DIRECTOR, voice: E.JOB_VOICE, voice_from: E.JOB_VOICE_FROM, clips: list(E.JOB_CLIPS), ...(E.JOB_PHONES ? {phones: list(E.JOB_PHONES)} : {})};
 const BASE = (process.env.N8N_BASE || job.n8n_base || 'https://n8n.srv1958282.hstgr.cloud').replace(/\/$/, '');
 const KEY = process.env.RENDER_KEY || job.render_key || '';
@@ -26,9 +27,11 @@ const phones = Array.isArray(job.phones) ? job.phones : undefined;
 let timing = null; // set for PlotAuto videos
 let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
+let look = null; // visual style {look, said} for PlotAuto videos
 let editsNote = ''; // which of the person's edits were applied
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
 
+const styleNote = () => [look ? lookNote(look, plot) : '', shots ? directorNote(shots, true) : ''].filter(Boolean).join('\n').slice(0, 1200);
 async function done(fields, file) {
   const fd = new FormData();
   for (const [k, v] of Object.entries({job_id: jobId, plot, line, ...fields})) fd.append(k, String(v));
@@ -39,7 +42,7 @@ async function done(fields, file) {
     fd.append('timing', new Blob([JSON.stringify(timing.json, null, 1)], {type: 'application/json'}), `AQO_plot${plot}_timing.json`);
   }
   // the director's shot list + anything it could not follow
-  if (file && shots) fd.append('director_note', directorNote(shots, true).slice(0, 1200));
+  if (file && (shots || look)) fd.append('director_note', styleNote());
   // the person's edits this video applied (from gen_plot meta.edits_done), so the bot can say «اتطبق: …»
   if (file && editsNote) fd.append('edits_note', editsNote.slice(0, 900));
   // voice-over: which engine read it + anything the person should know (line too long, quota out...)
@@ -95,7 +98,7 @@ async function sendPreview() {
     preview_json: JSON.stringify({letters: pv.letters.map((x) => ({l: x.l, at: x.at})), streets: pv.streets.map((x) => ({n: x.n, at: x.at})), choice: pv.choice}),
     script_text: scriptText.slice(0, 3900)})) fd.append(k, String(v));
   if (timing) fd.append('timing_text', timing.text);
-  if (shots) fd.append('director_note', directorNote(shots, true).slice(0, 1200));
+  if (shots || look) fd.append('director_note', styleNote());
   if (editsNote) fd.append('edits_note', editsNote.slice(0, 900));
   fd.append('image', new Blob([fs.readFileSync('out/preview.jpg')], {type: 'image/jpeg'}), `preview_${plot}.jpg`);
   const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
@@ -117,6 +120,14 @@ try {
   // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
   if (line === 'code' && (plot !== '98' || job.force_auto || PREVIEW)) {
     const args = ['scripts/plot/gen_plot.py', plot];
+    // the video's style: the plot's own one, or the last one he named in anything he wrote (photo notes < script < direction < edits < «look»).
+    // Those words are an order to the factory, so they are taken out of the texts before anything reads or speaks them.
+    const text = (k) => { try { return String(job[k] || '') || Buffer.from(String(job[k + '_b64'] || '').replace(/\s/g, ''), 'base64').toString('utf8'); } catch { return ''; } };
+    const said = {dossier: text('dossier'), script: text('script'), direction: text('direction'), edits: text('edits')};
+    look = pickLook({plot, param: job.look, texts: Object.values(said)});
+    for (const [k, v] of Object.entries(said)) if (stripLook(v) !== v) { job[k] = stripLook(v); delete job[k + '_b64']; }
+    args.push('--look', look.look);
+    console.log(lookNote(look, plot));
     // «ملف القطعة»: download his photos, sort them by caption (or one Gemini request), keep his feature notes
     try { dossier = await prepareDossier(job, getClip); } catch (e) { console.log('dossier skipped:', e.message); dossier.notes.push('ملف القطعة ماتقراش: ' + String(e.message).slice(0, 80)); }
     if (dossier.file) args.push('--dossier', dossier.file);
@@ -182,7 +193,8 @@ try {
     comp = 'PlotAuto';
     try {
       const m = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta || {};
-      if (m.edits) editsNote = (m.edits_done || []).length ? 'اتطبق من تعديلاتك: ' + m.edits_done.join('، ') : 'تعديلاتك وصلت، بس مافيهاش حاجة المصنع يعرف يطبقها لوحده لسه';
+      if (look.said) m.edits_done = [`الشكل (${LOOK_AR[look.look]})`, ...(m.edits_done || [])];
+      if (m.edits || look.said) editsNote = (m.edits_done || []).length ? 'اتطبق من تعديلاتك: ' + m.edits_done.join('، ') : 'تعديلاتك وصلت، بس مافيهاش حاجة المصنع يعرف يطبقها لوحده لسه';
       // «فهمت كده»: where each of his photos / notes went in the video
       const dz = [...dossier.notes, ...(m.dossier_done || [])];
       if (dz.length) editsNote = [editsNote, '📎 ملف القطعة:\n' + dz.map((x) => '• ' + x).join('\n')].filter(Boolean).join('\n');

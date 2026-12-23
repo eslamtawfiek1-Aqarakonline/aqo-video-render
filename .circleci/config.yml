@@ -13,6 +13,7 @@ parameters:
   landmarks: {type: string, default: ""}
   landmark_photos: {type: string, default: ""}
   intro: {type: string, default: ""}
+  look: {type: string, default: ""}
   show_plot: {type: string, default: ""}
   show_area: {type: string, default: ""}
   detached: {type: string, default: ""}
@@ -68,7 +69,7 @@ jobs:
             export PYTHON=/usr/bin/python3 RENDER_PROCS="<< pipeline.parameters.procs >>" JOB_PLOT="<< pipeline.parameters.plot >>" JOB_LINE="<< pipeline.parameters.line >>" JOB_ID="<< pipeline.parameters.job_id >>"
             export JOB_PIN="<< pipeline.parameters.pin >>" JOB_DISTRICT="<< pipeline.parameters.district >>" JOB_MUJAWARA="<< pipeline.parameters.mujawara >>"
             export JOB_CHOICE="<< pipeline.parameters.choice >>" JOB_CLIPS="<< pipeline.parameters.clips >>" JOB_PHONES="<< pipeline.parameters.phones >>" JOB_LANDMARKS="<< pipeline.parameters.landmarks >>"
-            export JOB_LANDMARK_PHOTOS="<< pipeline.parameters.landmark_photos >>" JOB_INTRO="<< pipeline.parameters.intro >>"
+            export JOB_LANDMARK_PHOTOS="<< pipeline.parameters.landmark_photos >>" JOB_INTRO="<< pipeline.parameters.intro >>" JOB_LOOK="<< pipeline.parameters.look >>"
             export JOB_SHOW_PLOT="<< pipeline.parameters.show_plot >>" JOB_SHOW_AREA="<< pipeline.parameters.show_area >>" JOB_DETACHED="<< pipeline.parameters.detached >>" JOB_SIZE="<< pipeline.parameters.size >>"
             # the person's edits for this plot («تعديل N: …» in the bot, all of them, oldest first), base64 in 500-char pieces
             # preview=1: lettered map + timing sheet + proposed script to Telegram, no render; marks = Telegram file ids of his drawings
