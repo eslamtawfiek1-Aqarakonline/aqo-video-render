@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildTimingSheet} from './timing-sheet.mjs';
+import {FIXED_LIGHT, LOOK_AR} from './look.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -216,7 +217,13 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
     if (p.light) { carry = p.light; return; }
     p.light = carry || (areaIdx >= 0 && i >= areaIdx ? pattern[1] : pattern[0]);
   });
-  if (INTRO_NIGHT(meta) && parts[0].light !== 'night') notes.push('المقدمة ليلية (المدينة بتنور) والإضاءة اللي طلبتها بتبدأ بعدها');
+  // drawn styles (look.mjs) have one steady light; say so if he asked for a sunset or a night
+  const steady = FIXED_LIGHT.includes(meta.look);
+  if (steady) {
+    if (dirLights.length || Object.values(cams).some((c) => c.light)) notes.push(`شكل ${LOOK_AR[meta.look]} إضاءته ثابتة، فالإضاءة المطلوبة ماتطبقتش (لو عايزها اكتب «شكل واقعي»)`);
+    parts.forEach((p) => { p.light = 'day'; });
+  }
+  if (!steady && INTRO_NIGHT(meta) && parts[0].light !== 'night') notes.push('المقدمة ليلية (المدينة بتنور) والإضاءة اللي طلبتها بتبدأ بعدها');
 
   // lengths: asked seconds win (within limits), the rest stretch/shrink; total stays the same, intro is fixed
   const fps = TM.fps || 30;
@@ -257,7 +264,7 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   // frame ranges per part
   const starts = {intro: 0, district: 160, plot: T2.boxUp, numbers: T2.numbers, facade: T2.orbit, area: T2.junction, overview: T2.overview};
   let a = T2.routes; svcIds.forEach((id, i) => { starts[id] = a; a += T2.svc[i]; });
-  parts.forEach((p) => { p.from = starts[p.id]; p.to = p.from + len[p.id]; p.label = label(p); });
+  parts.forEach((p) => { p.from = starts[p.id]; p.to = p.from + len[p.id]; p.label = label(p, steady); });
   parts.push({id: 'outro', title: 'الختام', move: 'pull', user: false, speed: 'slow', dir: 1, light: parts.at(-1).light, fx: [], from: T2.outro, to: T2.end, label: 'سحب لورا بطيء'});
 
   const u = [...unknown].slice(0, 12);
@@ -268,12 +275,12 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
 // a mood's speed never fights the move: no slow crash-zoom, no fast still shot
 const speedFor = (energy, sp) => (energy === 2 && sp === 'slow') || (energy === 0 && sp === 'fast') ? 'normal' : sp;
 const INTRO_NIGHT = (meta) => (meta.intro || '') === 'night';
-function label(p) {
+function label(p, steady) {
   const bits = [MOVES[p.move].ar];
   if (p.deg) bits.push(p.deg === 'full' ? 'كاملة' : 'نص دايرة');
   if (SPEED_AR[p.speed]) bits.push(SPEED_AR[p.speed]);
   if (p.height) bits.push(p.height === 'low' ? 'واطية' : 'عالية');
-  bits.push(LIGHT_AR[p.light] || '');
+  if (!steady) bits.push(LIGHT_AR[p.light] || '');
   for (const f of p.fx) bits.push(FX_AR[f]);
   return bits.filter(Boolean).join('، ') + (p.hero ? ' ⭐' : '');
 }

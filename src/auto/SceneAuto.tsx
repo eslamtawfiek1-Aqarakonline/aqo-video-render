@@ -7,14 +7,21 @@ import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
 import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
-import {radialTexture, labelTexture, pinTexture} from '../textures';
+import {radialTexture, labelTexture as labelTex0, pinTexture} from '../textures';
 import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
 import {HEAD} from './timelineAuto';
 import {ACTIVE, directedLight} from './director';
+import {LK, CLASSIC, LENS, lensFov} from './look';
+import {styledBuildings, styledTrees, clip} from './lookScene';
+const V0=new THREE.Vector3();
 import type {Still} from './stills';
 const HEADX=HEAD[0], HEADZ=HEAD[1];
 const SE=FACE;
+const labelTexture=(o:Parameters<typeof labelTex0>[0])=>labelTex0({...o,theme:LK.label});
+const BL=LK.glow?THREE.AdditiveBlending:THREE.NormalBlending; // light effects vanish on a light background
+const GL=(o:number)=>o*LK.glow1;
+const vec=(c:string)=>{const k=new THREE.Color(c).convertLinearToSRGB();return `vec3(${k.r.toFixed(3)},${k.g.toFixed(3)},${k.b.toFixed(3)})`;}; // shader colour, as written
 const VS:[number,number,number]=[Math.min(1.6,Math.max(0.5,(META.front||20)/20)),1,Math.min(1.8,Math.max(0.5,(META.depth||35)/35))];
 
 // route plot -> main road (Islam, Dec 17: always shown as a moving light / car): a lit trail that grows behind the car
@@ -27,7 +34,7 @@ const font=new FontLoader().parse(fontJson as any);
 
 function loadTex(name:string){const h=delayRender('tex '+name);const t=new THREE.TextureLoader().load(staticFile(name),()=>continueRender(h),undefined,()=>continueRender(h));
   t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=16;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;return t;}
-const texFar=loadTex('auto/night_far.jpg'), texNear=loadTex('auto/night_near.jpg');
+const texFar=CLASSIC?loadTex('auto/night_far.jpg'):null, texNear=CLASSIC?loadTex('auto/night_near.jpg'):null; // other styles have no night map
 const dayFar=loadTex('auto/day_far.jpg'), dayNear=loadTex('auto/day_near.jpg');
 const PHOTO_TEX=LANDMARKS.map((l:any)=>l.photo&&!l.photo_card?loadTex(l.photo):null); // «ملف القطعة» photos are flat cards (VideoAuto) // load before the first frame
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -35,8 +42,8 @@ const duskClassic=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing
 const introNight=(f:number)=>INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
 const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
 // the director's light (نهار/ساعة ذهبية/غروب/ليل) replaces the classic day->night; the night intro still opens at night
-export const dusk=(f:number)=>ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
-export const night=(f:number)=>ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
+export const dusk=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
+export const night=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
 // night intro: city lights switch on in a wave that travels with the camera toward the plot
 export const revealR=(f:number)=>INTRO==='night'&&f<T.plotIn+20?lerp(250,3200,clamp(f,10,T.plotIn-30,Easing.inOut(Easing.quad))):1e7;
 function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
@@ -151,11 +158,11 @@ const CornerMark:React.FC<{f:number;a:number;b:number;glow:THREE.Texture}>=({f,a
   const p=clamp(f,a,a+30,Easing.inOut(Easing.cubic)), o=1-clamp(f,b-20,b);
   const echo=((f-a)%45)/45;
   return <group position={[CORNER.x,0,CORNER.z]}>
-    <mesh rotation-x={-Math.PI/2} position={[0,1.2,0]}><ringGeometry args={[6.2,7.4,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color="#ffc83d" toneMapped={false} transparent opacity={o} side={THREE.DoubleSide} depthWrite={false}/></mesh>
-    <mesh rotation-x={-Math.PI/2} position={[0,1.1,0]}><ringGeometry args={[4.6,9.2,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color="#ffb21a" toneMapped={false} transparent opacity={0.28*o} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} depthWrite={false}/></mesh>
+    <mesh rotation-x={-Math.PI/2} position={[0,1.2,0]}><ringGeometry args={[6.2,7.4,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color={LK.accent} toneMapped={false} transparent opacity={o} side={THREE.DoubleSide} depthWrite={false}/></mesh>
+    <mesh rotation-x={-Math.PI/2} position={[0,1.1,0]}><ringGeometry args={[4.6,9.2,64,1,th-Math.PI/2*p,Math.PI*p]}/><meshBasicMaterial color="#ffb21a" toneMapped={false} transparent opacity={0.28*o} blending={BL} side={THREE.DoubleSide} depthWrite={false}/></mesh>
     {p>0.99&&<mesh rotation-x={-Math.PI/2} position={[0,1.0,0]} scale={1+echo*1.6}><ringGeometry args={[6.4,7.0,64,1,th-Math.PI/2,Math.PI]}/><meshBasicMaterial color="#ffe08a" toneMapped={false} transparent opacity={0.7*(1-echo)*o} side={THREE.DoubleSide} depthWrite={false}/></mesh>}
-    <mesh rotation-x={-Math.PI/2} position={[0,1.3,0]}><planeGeometry args={[30,30]}/><meshBasicMaterial map={glow} transparent opacity={0.9*p*o} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
-    <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color="#fff2b0" toneMapped={false} transparent opacity={0.85*o}/></mesh>
+    <mesh rotation-x={-Math.PI/2} position={[0,1.3,0]}><planeGeometry args={[30,30]}/><meshBasicMaterial map={glow} transparent opacity={0.9*p*o} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
+    <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color={CLASSIC?'#fff2b0':LK.accent2} toneMapped={false} transparent opacity={0.85*o*(1-clamp(f,T.numbers-10,T.numbers)*(1-clamp(f,T.orbit-5,T.orbit+15)))}/></mesh>
   </group>;};
 
 // still = a clean picture for the AI clips: fixed moment, own camera and light, no labels or marks
@@ -163,8 +170,9 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const frame=useCurrentFrame();const f=still?still.f:frame;
   const {camera,scene,gl}=useThree();
 
-  const bm=useMemo(()=>buildingMaterial(),[]);
-  const nmFar=useMemo(()=>nightMat(texFar),[]), nmNear=useMemo(()=>nightMat(texNear),[]);
+  const styled=useMemo(()=>CLASSIC?null:styledBuildings([...BUILDINGS,...VILLAS]),[]);
+  const bm=useMemo(()=>styled||buildingMaterial(),[]);
+  const nmFar=useMemo(()=>texFar&&nightMat(texFar),[]), nmNear=useMemo(()=>texNear&&nightMat(texNear),[]);
   const clouds=useMemo(()=>{if(INTRO!=='clouds')return null;const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;const R1=rng(5);
     for(let i=0;i<26;i++){const x=60+R1()*136,y=70+R1()*116,r=30+R1()*50;const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba(255,255,255,0.55)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,256,256);}
     const tex=new THREE.CanvasTexture(c);const R2=rng(9);const list:{p:[number,number,number];s:number;r:number}[]=[];
@@ -172,16 +180,16 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     return {tex,list};},[]);
   const roadTubes=useMemo(()=>ROAD_LINES.map(L=>{const pts=L.filter((p,i)=>i===0||Math.hypot(p[0]-L[i-1][0],p[1]-L[i-1][1])>2).map(p=>new THREE.Vector3(p[0],1.6,p[1]));if(pts.length<2)return null;
     const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.2);const len=curve.getLength();const geo=new THREE.TubeGeometry(curve,Math.min(600,Math.max(40,Math.round(len/6))),2.2,6,false);
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{p:{value:0},t:{value:0},len:{value:len}},
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:BL,uniforms:{p:{value:0},t:{value:0},len:{value:len}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; void main(){ float x=vUv.x*len; float flow=0.5+0.5*sin((x-t*90.0)/14.0); gl_FragColor=vec4(vec3(0.35,0.95,0.85)*(0.45+0.9*flow)*p,1.0);}'});
+      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; void main(){ float x=vUv.x*len; float flow=0.5+0.5*sin((x-t*90.0)/14.0); '+(LK.glow?`gl_FragColor=vec4(${CLASSIC?'vec3(0.35,0.95,0.85)':vec(LK.road)}*(0.45+0.9*flow)*p,1.0);}`:`gl_FragColor=vec4(${vec(LK.road)},(0.55+0.45*flow)*p);}`)});
     return {geo,mat};}).filter(Boolean) as {geo:THREE.BufferGeometry;mat:THREE.ShaderMaterial}[],[]);
   const route=useMemo(()=>{const pts=ROUTE.filter((p,i)=>i===0||Math.hypot(p[0]-ROUTE[i-1][0],p[1]-ROUTE[i-1][1])>1.5).map(p=>new THREE.Vector3(p[0],1.8,p[1]));if(pts.length<2)return null;
     const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.3);const len=curve.getLength();
     const geo=new THREE.TubeGeometry(curve,Math.min(500,Math.max(40,Math.round(len/3))),2.6,8,false);
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,uniforms:{p:{value:0},t:{value:0},len:{value:len},o:{value:1}},
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:BL,toneMapped:false,uniforms:{p:{value:0},t:{value:0},len:{value:len},o:{value:1}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; uniform float o; void main(){ if(vUv.x>p) discard; float x=vUv.x*len; float flow=0.5+0.5*sin((x+t*60.0)/9.0); float head=smoothstep(p-24.0/len,p,vUv.x); vec3 c=mix(vec3(1.0,0.72,0.2),vec3(1.0,0.97,0.85),head); gl_FragColor=vec4(c*(0.5+0.7*flow+1.2*head)*o,1.0);}'});
+      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; uniform float o; void main(){ if(vUv.x>p) discard; float x=vUv.x*len; float flow=0.5+0.5*sin((x+t*60.0)/9.0); float head=smoothstep(p-24.0/len,p,vUv.x); '+(CLASSIC?'vec3 c=mix(vec3(1.0,0.72,0.2),vec3(1.0,0.97,0.85),head);':`vec3 c=mix(${vec(LK.line[0])},${vec(LK.line[1])},head);`)+(LK.glow?' gl_FragColor=vec4(c*(0.5+0.7*flow+1.2*head)*o,1.0);}':' gl_FragColor=vec4(c,(0.7+0.3*flow)*o);}')});
     // a small car: body + cabin + two headlights
     const body=new THREE.BoxGeometry(2.0,1.0,4.4).translate(0,0.9,0), cab=new THREE.BoxGeometry(1.8,0.8,2.2).translate(0,1.8,-0.2);
     return {curve,len,geo,mat,car:mergeGeometries([body,cab])!};},[]);
@@ -204,6 +212,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     }catch(e){}});
     const g=mergeGeometries(gs,false)!;g.computeVertexNormals();return g;},[]);
   const trees=useMemo(()=>{
+    if(!CLASSIC)return styledTrees(TREES);
     const col=(g:THREE.BufferGeometry,c:string)=>{const g2=g.toNonIndexed();const cc=new THREE.Color(c);const n=g2.attributes.position.count;const a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([cc.r,cc.g,cc.b],i*3);g2.setAttribute('color',new THREE.BufferAttribute(a,3));g2.deleteAttribute('uv');return g2;};
     const trunk=col(new THREE.CylinderGeometry(0.22,0.32,3.2,5).translate(0,1.6,0),'#6b4a2f');
     const c1=col(new THREE.IcosahedronGeometry(2.3,0).scale(1,0.85,1).translate(0,4.3,0),'#4f8a3a');
@@ -221,9 +230,9 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const cornerLbl=useMemo(()=>labelTexture({title:'ناصية',big:true}),[]);
   const gardenLbl=useMemo(()=>labelTexture({title:'مساحة إضافية كحديقة',icon:'🌿'}),[]);
   const sunTgt=useMemo(()=>new THREE.Object3D(),[]);
-  const glow=useMemo(()=>radialTexture('rgba(255,200,80,1)','rgba(255,140,0,0)'),[]);
+  const glow=useMemo(()=>CLASSIC?radialTexture('rgba(255,200,80,1)','rgba(255,140,0,0)'):radialTexture(LK.accent,LK.accent+'00'),[]);
   const dot=useMemo(()=>radialTexture('rgba(255,255,255,1)','rgba(255,255,255,0)'),[]);
-  const pin=useMemo(()=>pinTexture(META.show_plot===false?'':String(META.plot)),[]);
+  const pin=useMemo(()=>pinTexture(META.show_plot===false?'':String(META.plot),LK.pin,LK.font,LK.bold),[]);
   const lmLabels=useMemo(()=>LANDMARKS.map(l=>labelTexture({title:l.name,sub:l.km,icon:l.icon})),[]);
   const d20=useMemo(()=>labelTexture({title:`${Math.round(META.front)} م`,accent:'#ffffff'}),[]);
   const d35=useMemo(()=>labelTexture({title:`${Math.round(META.depth)} م`,accent:'#ffffff'}),[]);
@@ -238,15 +247,16 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const twoGeo=useMemo(()=>new TextGeometry('2',{font,size:2.4,depth:1.5,curveSegments:6,bevelEnabled:false}),[]);
   const concrete=useMemo(()=>{const R1=rng(11);const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;g.fillStyle='#c9c2b5';g.fillRect(0,0,256,256);for(let i=0;i<5000;i++){const v=150+R1()*90;g.fillStyle=`rgba(${v},${v-4},${v-10},0.35)`;g.fillRect(R1()*256,R1()*256,1+R1()*2,1+R1()*2);}
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(0.15,0.15);t.colorSpace=THREE.SRGBColorSpace;return new THREE.MeshStandardMaterial({map:t,roughness:0.95});},[]);
+  const numMat=useMemo(()=>LK.number?new THREE.MeshStandardMaterial({color:LK.number,roughness:0.7,emissive:LK.number,emissiveIntensity:0.45}):concrete,[]);
   const dust=useMemo(()=>{const R1=rng(22);const N=500;const p=new Float32Array(N*3);const v:number[][]=[];for(let i=0;i<N;i++){const a=R1()*Math.PI*2,s=2+R1()*9;v.push([Math.cos(a)*s,1+R1()*4,Math.sin(a)*s]);}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));return {g,v,N};},[]);
   const dustTex=useMemo(()=>radialTexture('rgba(205,180,140,0.9)','rgba(205,180,140,0)'),[]);
   const routes=useMemo(()=>LANDMARKS.map(l=>{const a=new THREE.Vector3(PLOT.cx,14,PLOT.cz),b=new THREE.Vector3(l.x,18,l.z);const d=a.distanceTo(b);
     const mid=a.clone().lerp(b,0.5);mid.y=Math.min(d*0.14,260);const curve=new THREE.QuadraticBezierCurve3(a,mid,b);
     const geo=new THREE.TubeGeometry(curve,160,Math.min(5,Math.max(2.2,d*0.0035)),8,false);
-    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{p:{value:0},len:{value:d}},
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:BL,uniforms:{p:{value:0},len:{value:d}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:'varying vec2 vUv; uniform float p; uniform float len; void main(){ if(vUv.x>p) discard; float dash=step(0.45,fract(vUv.x*len/38.0)); float head=smoothstep(p-0.06,p,vUv.x); vec3 c=mix(vec3(1.0,0.78,0.25),vec3(1.0,1.0,0.9),head); gl_FragColor=vec4(c*(0.35+0.85*dash),1.0);}'});
+      fragmentShader:'varying vec2 vUv; uniform float p; uniform float len; void main(){ if(vUv.x>p) discard; float dash=step(0.45,fract(vUv.x*len/38.0)); float head=smoothstep(p-0.06,p,vUv.x); '+(CLASSIC?'vec3 c=mix(vec3(1.0,0.78,0.25),vec3(1.0,1.0,0.9),head);':`vec3 c=mix(${vec(LK.line[0])},${vec(LK.line[1])},head);`)+(LK.glow?' gl_FragColor=vec4(c*(0.35+0.85*dash),1.0);}':' gl_FragColor=vec4(c,0.2+0.8*dash);}')});
     return {geo,mat};}),[]);
   const sky=useMemo(()=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
     vertexShader:'varying vec3 vP; void main(){vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
@@ -261,21 +271,25 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
 
   // ---------- per-frame ----------
   const {pos,tgt,fov}:{pos:number[];tgt:number[];fov?:number}=still?still.cam:camAt(f);
-  camera.position.set(pos[0],pos[1],pos[2]);camera.lookAt(tgt[0],tgt[1],tgt[2]);
-  const cam=camera as THREE.PerspectiveCamera;cam.far=14000;cam.near=1;cam.fov=fov||52;cam.updateProjectionMatrix();
+  const cam=camera as THREE.PerspectiveCamera;
+  // longer lens: same framing from further back; buildings and trees are cut where the original camera stood, so nothing in between hides the plot
+  const d0=Math.hypot(pos[0]-tgt[0],pos[1]-tgt[1],pos[2]-tgt[2]), extra=(LENS-1)*d0;
+  camera.position.set(tgt[0]+(pos[0]-tgt[0])*LENS,tgt[1]+(pos[1]-tgt[1])*LENS,tgt[2]+(pos[2]-tgt[2])*LENS);camera.lookAt(tgt[0],tgt[1],tgt[2]);
+  cam.far=14000*LENS;cam.near=1+extra*0.5;clip.normal.set(tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]).normalize();clip.constant=-clip.normal.dot(V0.set(pos[0],pos[1],pos[2]));gl.localClippingEnabled=!CLASSIC;cam.fov=lensFov(fov||52);cam.updateProjectionMatrix();
   const D=still?still.D:dusk(f), N=still?still.N:night(f);
-  scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
-  gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;
-  gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;
+  if(!CLASSIC)scene.fog=new THREE.Fog(LK.fog,extra+2200,extra+9000);
+  else scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
+  gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;if(!CLASSIC)gl.toneMapping=THREE.NoToneMapping; // drawn colours stay as chosen
+  gl.shadowMap.enabled=!LK.unlit;gl.shadowMap.type=THREE.PCFSoftShadowMap;
   bm.u.uNight.value=N;const rR=revealR(f);bm.u.uR.value=rR;
-  [nmFar,nmNear].forEach(m=>{m.uniforms.uOp.value=N;m.uniforms.uR.value=rR;m.uniforms.uB.value=INTRO==='night'&&f<T.plotIn?3.2:1.5;});
+  [nmFar,nmNear].forEach(m=>{if(!m)return;m.uniforms.uOp.value=N;m.uniforms.uR.value=rR;m.uniforms.uB.value=INTRO==='night'&&f<T.plotIn?3.2:1.5;});
   roadTubes.forEach(r=>{r.mat.uniforms.t.value=f/30;r.mat.uniforms.p.value=clamp(f,T.junction-10,T.junction+30)*(1-clamp(f,T.routes+20,T.routes+60));});
   const sunA=lerp(Math.PI/4,Math.PI*0.97,D); const sunEl=lerp(0.9,0.1,D);
   const sunDir=new THREE.Vector3(Math.cos(sunA)*Math.cos(sunEl),Math.sin(sunEl),Math.sin(sunA)*Math.cos(sunEl));
   sky.uniforms.uD.value=D;sky.uniforms.uN.value=N;sky.uniforms.uSun.value.copy(sunDir);
   const sunI=lerp(lerp(2.6,1.6,D),0.0,N);
 
-  const mapIn=clamp(f,0,50);
+  const mapIn=CLASSIC?clamp(f,0,50):1;
   bm.u.uGrow.value=1;bm.u.uF.value=f;
   const rawdaO=clamp(f,T.rawda,T.rawda+30)*(1-clamp(f,T.plotIn-20,T.plotIn+10));
 
@@ -295,26 +309,28 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const dimO=clamp(f,T.numbers+40,T.numbers+60)*(1-clamp(f,T.orbit-5,T.orbit+10));
   routes.forEach((r,i)=>{r.mat.uniforms.p.value=f<T.routes?0:lineProgress(f,i);});
   const jO=clamp(f,T.junction+30,T.junction+50)*(1-clamp(f,T.routes,T.routes+20));
-  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>!still&&o>0.001&&<sprite key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect,sc,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
+  const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>!still&&o>0.001&&<sprite renderOrder={20} key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect/LENS,sc/LENS,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
 
   // facade arrow points SE from frontage midpoint
   const arrowRot=Math.atan2(SE[0],SE[1]);
   const fmid:[number,number,number]=[FRONT_MID[0]+SE[0]*6,1.3,FRONT_MID[1]+SE[1]*6];
   const A=PLOT_PTS[0],Dp=PLOT_PTS[1],B=PLOT_PTS[PLOT_PTS.length-1];
   return <>
-    <mesh scale={11000} renderOrder={-10}><sphereGeometry args={[1,32,16]}/><primitive object={sky} attach="material"/></mesh>
+    {CLASSIC?<mesh scale={11000} renderOrder={-10}><sphereGeometry args={[1,32,16]}/><primitive object={sky} attach="material"/></mesh>
+      :<color attach="background" args={[LK.sky[0]]}/>}
     <primitive object={sunTgt} position={[PLOT.cx,0,PLOT.cz]}/>
-    <hemisphereLight args={[mixC('#cfe0ff','#ffc9a0','#8fa8ff',D,N),mixC('#b9a27c','#7a5a50','#141420',D,N),lerp(1.1,0.7,N)]}/>
-    <directionalLight position={[PLOT.cx+sunDir.x*800,sunDir.y*800,PLOT.cz+sunDir.z*800]} target={sunTgt} intensity={sunI} color={mixC('#fff3e0','#ffa060','#ffffff',D,0)} castShadow={sunI>0.05}
+    <hemisphereLight args={CLASSIC?[mixC('#cfe0ff','#ffc9a0','#8fa8ff',D,N),mixC('#b9a27c','#7a5a50','#141420',D,N),lerp(1.1,0.7,N)]:['#ffffff','#e4d9c6',2.1]}/>
+    <directionalLight position={[PLOT.cx+sunDir.x*800,sunDir.y*800,PLOT.cz+sunDir.z*800]} target={sunTgt} intensity={CLASSIC?sunI:1.35} color={mixC('#fff3e0','#ffa060','#ffffff',D,0)} castShadow={sunI>0.05}
       shadow-mapSize={[2048,2048]} shadow-camera-left={-450} shadow-camera-right={450} shadow-camera-top={450} shadow-camera-bottom={-450} shadow-camera-near={10} shadow-camera-far={2500} shadow-bias={-0.0005}/>
     <directionalLight position={[PLOT.cx-600,500,PLOT.cz+300]} intensity={0.9*N} color="#a8b8ff"/>
     <directionalLight position={[PLOT.cx+400,300,PLOT.cz-500]} intensity={0.35*N} color="#ffc98a"/>
     {/* ground: real map */}
-    <mesh renderOrder={-9} rotation-x={-Math.PI/2} position={[0,-0.1,0]} receiveShadow><planeGeometry args={[2*R,2*R]}/><meshLambertMaterial map={dayFar} color={new THREE.Color(mapIn,mapIn,mapIn)} depthWrite={false}/></mesh>
-    <mesh renderOrder={-8} rotation-x={-Math.PI/2} position={[NEAR.x,0,NEAR.z]} receiveShadow><planeGeometry args={[2*NEAR.half,2*NEAR.half]}/><meshLambertMaterial map={dayNear} color={new THREE.Color(mapIn,mapIn,mapIn)} depthWrite={false}/></mesh>
-    {N>0.001&&<mesh renderOrder={-7} rotation-x={-Math.PI/2} position={[0,-0.1,0]} material={nmFar}><planeGeometry args={[2*R,2*R]}/></mesh>}
-    {N>0.001&&<mesh renderOrder={-6} rotation-x={-Math.PI/2} position={[NEAR.x,0,NEAR.z]} material={nmNear}><planeGeometry args={[2*NEAR.half,2*NEAR.half]}/></mesh>}
+    <mesh renderOrder={-9} rotation-x={-Math.PI/2} position={[0,-0.1,0]} receiveShadow><planeGeometry args={[2*R,2*R]}/>{LK.unlit?<meshBasicMaterial map={dayFar} toneMapped={false} depthWrite={false}/>:<meshLambertMaterial map={dayFar} color={new THREE.Color(mapIn,mapIn,mapIn)} depthWrite={false}/>}</mesh>
+    <mesh renderOrder={-8} rotation-x={-Math.PI/2} position={[NEAR.x,0,NEAR.z]} receiveShadow><planeGeometry args={[2*NEAR.half,2*NEAR.half]}/>{LK.unlit?<meshBasicMaterial map={dayNear} toneMapped={false} depthWrite={false}/>:<meshLambertMaterial map={dayNear} color={new THREE.Color(mapIn,mapIn,mapIn)} depthWrite={false}/>}</mesh>
+    {N>0.001&&nmFar&&<mesh renderOrder={-7} rotation-x={-Math.PI/2} position={[0,-0.1,0]} material={nmFar}><planeGeometry args={[2*R,2*R]}/></mesh>}
+    {N>0.001&&nmNear&&<mesh renderOrder={-6} rotation-x={-Math.PI/2} position={[NEAR.x,0,NEAR.z]} material={nmNear}><planeGeometry args={[2*NEAR.half,2*NEAR.half]}/></mesh>}
     <mesh geometry={buildings} material={bm.m} castShadow receiveShadow/>
+    {styled?.lines&&<primitive object={styled.lines}/>}
     <group scale={[1,Math.max(0.001,clamp(f,65,145,Easing.out(Easing.back(1.3)))),1]}>{trees.map((t,i)=><primitive key={i} object={t}/>)}</group>
     {/* Rawda highlight */}
     {rawdaO>0.001&&rawdaGeo&&rawdaLine&&<>
@@ -324,16 +340,16 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     </>}
     {/* lights */}
     {/* target rings */}
-    {ring>0.001&&[0,1,2].map(k=>{const s=((pulse+k/3)%1);return <mesh key={k} rotation-x={-Math.PI/2} position={[PLOT.cx,0.8,PLOT.cz]} scale={10+s*55}><ringGeometry args={[0.92,1,64]}/><meshBasicMaterial color="#ff5a3c" transparent opacity={ring*(1-s)} depthWrite={false} toneMapped={false}/></mesh>;})}
+    {ring>0.001&&[0,1,2].map(k=>{const s=((pulse+k/3)%1);return <mesh key={k} rotation-x={-Math.PI/2} position={[PLOT.cx,0.8,PLOT.cz]} scale={10+s*55}><ringGeometry args={[0.92,1,64]}/><meshBasicMaterial color={LK.plot.ring} transparent opacity={ring*(1-s)} depthWrite={false} toneMapped={false}/></mesh>;})}
     {/* golden box = real plot 98 polygon */}
     {boxH>0.05&&(!still||still.box)&&<group>
-      <mesh rotation-x={-Math.PI/2}><extrudeGeometry args={[plotShape,{depth:boxH,bevelEnabled:false}]}/><meshBasicMaterial color="#ffb21a" transparent opacity={lerp(0.5,0.32,N)*boxO} depthWrite={false} toneMapped={false} blending={N>0.5?THREE.AdditiveBlending:THREE.NormalBlending}/></mesh>
-      <lineSegments rotation-x={-Math.PI/2}><edgesGeometry args={[new THREE.ExtrudeGeometry(plotShape,{depth:boxH,bevelEnabled:false})]}/><lineBasicMaterial color="#ffe08a" toneMapped={false}/></lineSegments>
-      <mesh geometry={plotFlat} position={[0,0.9,0]} renderOrder={-5}><meshBasicMaterial color="#ffc23d" transparent opacity={0.55*(1-0.85*clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-10,T.junction+10)))} depthTest={false} toneMapped={false} depthWrite={false}/></mesh>
-      <mesh rotation-x={-Math.PI/2} position={[PLOT.cx,1,PLOT.cz]}><planeGeometry args={[130,130]}/><meshBasicMaterial map={glow} transparent opacity={0.65*boxO} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
-      <mesh geometry={plotFlat} position={[0,((f*0.25)%1)*boxH+0.5,0]}><meshBasicMaterial color="#fff2b0" transparent opacity={0.25*boxO} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} side={THREE.DoubleSide}/></mesh>
+      <mesh rotation-x={-Math.PI/2}><extrudeGeometry args={[plotShape,{depth:boxH,bevelEnabled:false}]}/><meshBasicMaterial color={LK.plot.fill} transparent opacity={(CLASSIC?lerp(0.5,0.32,N):0.6)*boxO} depthWrite={false} toneMapped={false} blending={CLASSIC&&N>0.5?THREE.AdditiveBlending:THREE.NormalBlending}/></mesh>
+      <lineSegments rotation-x={-Math.PI/2}><edgesGeometry args={[new THREE.ExtrudeGeometry(plotShape,{depth:boxH,bevelEnabled:false})]}/><lineBasicMaterial color={LK.plot.edge} toneMapped={false}/></lineSegments>
+      <mesh geometry={plotFlat} position={[0,0.9,0]} renderOrder={-5}><meshBasicMaterial color={CLASSIC?'#ffc23d':LK.plot.fill} transparent opacity={0.55*(1-0.85*clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-10,T.junction+10)))} depthTest={false} toneMapped={false} depthWrite={false}/></mesh>
+      <mesh rotation-x={-Math.PI/2} position={[PLOT.cx,1,PLOT.cz]}><planeGeometry args={[130,130]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.65)*boxO} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
+      <mesh geometry={plotFlat} position={[0,((f*0.25)%1)*boxH+0.5,0]}><meshBasicMaterial color="#fff2b0" transparent opacity={0.25*boxO} depthWrite={false} blending={BL} toneMapped={false} side={THREE.DoubleSide}/></mesh>
     </group>}
-    {f>T.boxUp+20&&f<T.numbers&&<sprite position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
+    {f>T.boxUp+20&&f<T.numbers&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07/LENS*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
     {(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
     {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
     {!still&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}
@@ -342,11 +358,11 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
     {/* 700 m² facing south-east (toward the road) */}
     {f>=T.numbers&&f<T.orbit+25&&<group position={[PLOT.cx+shake,numY,PLOT.cz]} rotation-y={FACE_ROT} scale={Math.min(1,26/(numGeo.userData.w+9))}>
-      <mesh geometry={numGeo} material={concrete} position={[-3,0,0]}/>
-      <mesh geometry={mGeo} material={concrete} position={[numGeo.userData.w/2-3+1.4,0,-0.4]}/>
-      <mesh geometry={twoGeo} material={concrete} position={[numGeo.userData.w/2-3+5.7,4.2,-0.2]}/>
+      <mesh geometry={numGeo} material={numMat} position={[-3,0,0]}/>
+      <mesh geometry={mGeo} material={numMat} position={[numGeo.userData.w/2-3+1.4,0,-0.4]}/>
+      <mesh geometry={twoGeo} material={numMat} position={[numGeo.userData.w/2-3+5.7,4.2,-0.2]}/>
     </group>}
-    <points geometry={dust.g} visible={dustO>0}><pointsMaterial map={dustTex} size={6} transparent opacity={dustO} depthWrite={false}/></points>
+    <points geometry={dust.g} visible={CLASSIC&&dustO>0}><pointsMaterial map={dustTex} size={6} transparent opacity={dustO} depthWrite={false}/></points>
     {f>=LAND-1&&f<LAND+24&&<mesh rotation-x={-Math.PI/2} position={[PLOT.cx,1.1,PLOT.cz]} scale={8+(f-LAND)*2.2}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color="#fff2c8" transparent opacity={0.6*(1-(f-LAND)/24)} depthWrite={false} toneMapped={false}/></mesh>}
     {route&&f>=ROUTE_A&&f<T.routes+80&&(()=>{const p=Math.max(0.0001,routeP(f));const at=route.curve.getPointAt(Math.min(1,p));const tg=route.curve.getTangentAt(Math.min(1,p));const o=1-clamp(f,T.routes+50,T.routes+80);
       return <group>
@@ -354,9 +370,9 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
         <group position={[at.x,0,at.z]} rotation-y={Math.atan2(tg.x,tg.z)}>
           <mesh geometry={route.car}><meshStandardMaterial color="#f4f1ea" emissive="#ffd36b" emissiveIntensity={0.35+0.65*N} roughness={0.4} metalness={0.3} transparent opacity={o}/></mesh>
           {[-0.6,0.6].map(x=><mesh key={x} position={[x,0.9,2.25]}><sphereGeometry args={[0.22,8,6]}/><meshBasicMaterial color="#fffbe8" toneMapped={false} transparent opacity={o}/></mesh>)}
-          <mesh rotation-x={-Math.PI/2} position={[0,0.3,7]}><planeGeometry args={[9,16]}/><meshBasicMaterial map={glow} transparent opacity={0.8*o} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
+          <mesh rotation-x={-Math.PI/2} position={[0,0.3,7]}><planeGeometry args={[9,16]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.8)*o} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
         </group>
-        <sprite position={[at.x,3,at.z]} scale={[0.055,0.055,1]}><spriteMaterial map={dot} fog={false} sizeAttenuation={false} depthTest={false} transparent opacity={0.95*o} toneMapped={false} color="#fff3c0"/></sprite>
+        <sprite position={[at.x,3,at.z]} scale={[0.055/LENS,0.055/LENS,1]}><spriteMaterial map={dot} fog={false} sizeAttenuation={false} depthTest={false} transparent opacity={0.95*o} toneMapped={false} color="#fff3c0"/></sprite>
       </group>;})()}
     {/* dimensions */}
     {sprite('d20',[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],d20,0.04,dimO)}
@@ -364,9 +380,9 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {/* orbit: facade + road */}
     {!still&&f>T.orbit+10&&f<T.junction+20&&<>
       <group position={[FRONT_MID[0]+SE[0]*(10+3*Math.sin(f/6)),1.6,FRONT_MID[1]+SE[1]*(10+3*Math.sin(f/6))]} rotation-y={Math.atan2(SE[0],SE[1])} scale={clamp(f,T.orbit+5,T.orbit+25,Easing.out(Easing.back(2)))}>
-        <mesh rotation-x={-Math.PI/2} position={[0,0,4]}><planeGeometry args={[6,12]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>
-        <mesh rotation-x={-Math.PI/2} position={[0,0.05,14]}><shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-8,0),new THREE.Vector2(8,0),new THREE.Vector2(0,-11)])]}/><meshBasicMaterial color="#ffd24a" toneMapped={false} side={THREE.DoubleSide}/></mesh>
-        <mesh rotation-x={-Math.PI/2} position={[0,-0.05,8]}><planeGeometry args={[30,34]}/><meshBasicMaterial map={glow} transparent opacity={0.8} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
+        <mesh rotation-x={-Math.PI/2} position={[0,0,4]}><planeGeometry args={[6,12]}/><meshBasicMaterial color={LK.plot.arrow} toneMapped={false} side={THREE.DoubleSide}/></mesh>
+        <mesh rotation-x={-Math.PI/2} position={[0,0.05,14]}><shapeGeometry args={[new THREE.Shape([new THREE.Vector2(-8,0),new THREE.Vector2(8,0),new THREE.Vector2(0,-11)])]}/><meshBasicMaterial color={LK.plot.arrow} toneMapped={false} side={THREE.DoubleSide}/></mesh>
+        <mesh rotation-x={-Math.PI/2} position={[0,-0.05,8]}><planeGeometry args={[30,34]}/><meshBasicMaterial map={glow} transparent opacity={0.8} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
       </group>
     </>}
     {clouds&&f<150&&clouds.list.map((c,i)=><sprite key={'c'+i} position={c.p} scale={[c.s,c.s*0.62,1]}><spriteMaterial map={clouds.tex} transparent opacity={0.6*(1-clamp(f,100,140))} depthWrite={false} fog={false} rotation={c.r}/></sprite>)}
@@ -380,11 +396,11 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,0.96,1.02)):0;const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
       const ring=((f%40)/40);return <group key={i}>
       <mesh geometry={r.geo} material={r.mat}/>
-      <mesh position={[l.x,60,l.z]}><cylinderGeometry args={[6,10,120,16,1,true]}/><meshBasicMaterial color="#ffd36b" transparent opacity={0.35*o} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} toneMapped={false}/></mesh>
-      <mesh rotation-x={-Math.PI/2} position={[l.x,1.5,l.z]}><planeGeometry args={[220,220]}/><meshBasicMaterial map={glow} transparent opacity={0.8*o} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false}/></mesh>
-      {mine&&<mesh rotation-x={-Math.PI/2} position={[l.x,2,l.z]} scale={20+ring*60}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color="#ffd36b" transparent opacity={lo*(1-ring)} depthWrite={false} toneMapped={false}/></mesh>}
+      <mesh position={[l.x,60,l.z]}><cylinderGeometry args={[6,10,120,16,1,true]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={0.35*(CLASSIC?1:0.6)*o} depthWrite={false} blending={BL} side={THREE.DoubleSide} toneMapped={false}/></mesh>
+      <mesh rotation-x={-Math.PI/2} position={[l.x,1.5,l.z]}><planeGeometry args={[220,220]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.8)*o} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
+      {mine&&<mesh rotation-x={-Math.PI/2} position={[l.x,2,l.z]} scale={20+ring*60}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={lo*(1-ring)} depthWrite={false} toneMapped={false}/></mesh>}
       {sprite('lm'+i,[l.x,10,l.z],lmLabels[i],pop,lo,new THREE.Vector2(0.5,1.15))}
     </group>;})}
-    {f>=T.junction-10&&<sprite position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.05*pin.aspect,0.05,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
+    {f>=T.junction-10&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.05/LENS*pin.aspect,0.05/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
   </>;
 };

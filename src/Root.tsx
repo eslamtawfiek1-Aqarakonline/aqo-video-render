@@ -7,6 +7,11 @@ import {PlotStill} from './auto/PlotStill';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/900.css';
 import '@fontsource/cairo/500.css';
+import '@fontsource/el-messiri/500.css';
+import '@fontsource/el-messiri/700.css';
+import '@fontsource/changa/500.css';
+import '@fontsource/changa/700.css';
+import '@fontsource/lalezar/400.css';
 export const FPS = 30;
 export const Root: React.FC = () => (<>
   <Composition id="Plot98" component={Video} durationInFrames={1500} fps={FPS} width={1080} height={1920} />

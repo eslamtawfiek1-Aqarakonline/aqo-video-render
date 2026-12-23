@@ -18,6 +18,7 @@ ap.add_argument('--show-area', default='yes', help='no = never write the area/di
 ap.add_argument('--size', default='', help='plot area typed in the form (m²). Used as the area shown in the video when it is exact; ignored when it says approx (تقريبا / ~ / حوالي)')
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
+ap.add_argument('--look', default='classic', help='classic | model | blueprint | flat: visual style of the video (scripts/look.mjs)')
 ap.add_argument('--edits', default='', help="the person's edits for this plot (bot «تعديل N: ...»), plain text read by rules")
 ap.add_argument('--marks', default='', help='annotated images (the preview map with his drawing): "path;path"')
 ap.add_argument('--preview', default='', help='write the lettered preview map to this path (+ preview.json beside it) and skip the video textures')
@@ -1044,13 +1045,36 @@ trees = trees[:14000]
 # ---------- textures ----------
 os.makedirs(f'{A.out}/public/auto', exist_ok=True); os.makedirs(f'{A.out}/src/auto', exist_ok=True)
 blocks = [[loc(x, y) for x, y in dq(p[6])] for p in plots if abs(p[1] - LX) < R + 100 and abs(p[2] - LY) < R + 100 and p[3] < 40000]
-def draw(half, ox, oy, N, out, night):
-    SS = 2; M = N * SS; s = M / (2 * half)
+# ground colours per visual style. bg, speckle, ring = street around a block, lab / open = numbered / empty blocks, edge = curb,
+# plot, parcel, green, road = map road lines, case / asphalt = OSM roads, bld = drawn footprints, shadow = under the buildings
+PAL = {
+    'classic': dict(bg=(190, 187, 180), speckle=True, ring=(96, 98, 104, 255), lab=(214, 209, 199, 255), open=(206, 200, 172, 255), edge=(244, 242, 236, 255),
+                    plot=(212, 207, 197, 255), parcel=(140, 132, 118, 210), green=(124, 160, 96, 220), road=(236, 233, 226, 255), case=(226, 223, 216, 255),
+                    asphalt=(78, 81, 88, 255), bld=(150, 130, 100, 160), shadow=(110, 108, 104, 110)),
+    'night': dict(bg=(8, 12, 24), ring=(24, 30, 44, 255), lab=(46, 56, 78, 255), open=(40, 70, 66, 255), edge=(150, 200, 255, 220),
+                  plot=None, parcel=(90, 140, 220, 190), green=(30, 90, 60, 200), road=(120, 190, 255, 200), case=(30, 40, 60, 255),
+                  asphalt=(14, 20, 34, 255), bld=(255, 200, 120, 200), shadow=(0, 0, 0, 90)),
+    # architect's scale model: cream card, streets cut a little darker
+    'model': dict(bg=(226, 220, 209), ring=(196, 188, 174, 255), lab=(243, 239, 230, 255), open=(234, 228, 214, 255), edge=(255, 253, 248, 255),
+                  plot=(246, 242, 234, 255), parcel=(216, 209, 196, 255), green=(176, 190, 152, 255), road=(214, 206, 192, 255), case=(250, 247, 240, 255),
+                  asphalt=(190, 182, 168, 255), bld=(222, 215, 202, 255), shadow=(170, 160, 142, 90)),
+    # drawing sheet: white ink on blue
+    'blueprint': dict(bg=(16, 62, 122), ring=(16, 62, 122, 255), lab=(20, 71, 136, 255), open=(18, 66, 128, 255), edge=(214, 232, 255, 255),
+                      plot=None, parcel=(128, 172, 226, 230), green=(24, 92, 138, 255), road=(150, 190, 236, 255), case=(196, 220, 250, 255),
+                      asphalt=(12, 52, 106, 255), bld=(120, 165, 220, 200), shadow=(10, 46, 96, 120), casew=1.8, roadw=0.8, grid=(70, 118, 182, 150)),
+    # poster map: flat bright colours
+    'flat': dict(bg=(255, 224, 160), ring=(96, 104, 172, 255), lab=(255, 240, 206, 255), open=(255, 216, 138, 255), edge=(255, 255, 255, 255),
+                 plot=(255, 236, 194, 255), parcel=(240, 205, 142, 255), green=(112, 208, 128, 255), road=(255, 255, 255, 255), case=(255, 255, 255, 255),
+                 asphalt=(96, 104, 172, 255), bld=(244, 200, 132, 255), shadow=(198, 156, 120, 130)),
+}
+LOOK = A.look if A.look in PAL and A.look != 'night' else 'classic'
+def draw(half, ox, oy, N, out, pal):
+    C = PAL[pal]; SS = 2; M = N * SS; s = M / (2 * half)
     # day ground: light urban stone/concrete (not desert sand, not green)
-    im = Image.new('RGB', (M, M), (8, 12, 24) if night else (190, 187, 180)); dr = ImageDraw.Draw(im, 'RGBA')
+    im = Image.new('RGB', (M, M), C['bg']); dr = ImageDraw.Draw(im, 'RGBA')
     f = lambda x, y: ((x - ox + half) * s, (half - (y - oy)) * s)
     vis = lambda P: any(abs(x - ox) < half + 50 and abs(y - oy) < half + 50 for x, y in P)
-    if not night:
+    if C.get('speckle'):
         rr = random.Random(5)
         for i in range(5000):
             x = rr.uniform(ox - half, ox + half); y = rr.uniform(oy - half, oy + half); r = rr.uniform(4, 40) * s
@@ -1061,30 +1085,34 @@ def draw(half, ox, oy, N, out, night):
     for A_, nlab, P in cblocks:
         if not vis(P): continue
         Q = [f(*q) for q in P] + [f(*P[0])]
-        dr.line(Q, fill=(24, 30, 44, 255) if night else (96, 98, 104, 255), width=max(2, int(22 * s)), joint='curve')
+        dr.line(Q, fill=C['ring'], width=max(2, int(22 * s)), joint='curve')
     for A_, nlab, P in cblocks:
         if not vis(P): continue
         Q = [f(*q) for q in P]
-        fill = ((46, 56, 78, 255) if night else (214, 209, 199, 255)) if nlab else ((40, 70, 66, 255) if night else (206, 200, 172, 255))
-        dr.polygon(Q, fill=fill)
-        dr.line(Q + [Q[0]], fill=(150, 200, 255, 220) if night else (244, 242, 236, 255), width=max(1, int(0.9 * s)))
-    if not night:
+        dr.polygon(Q, fill=C['lab'] if nlab else C['open'])
+        dr.line(Q + [Q[0]], fill=C['edge'], width=max(1, int(0.9 * s)))
+    if C['plot']:
         for P in blocks:  # every plot of the map as a paved block, a bit lighter than the ground
-            if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], fill=(212, 207, 197, 255))
+            if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], fill=C['plot'])
     for P in L['parcel']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(90, 140, 220, 190) if night else (140, 132, 118, 210), width=max(1, int(0.6 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=C['parcel'], width=max(1, int(0.6 * s)))
     for P in greens:
-        if vis(P): dr.polygon([f(*q) for q in P], fill=(30, 90, 60, 200) if night else (124, 160, 96, 220))
+        if vis(P): dr.polygon([f(*q) for q in P], fill=C['green'])
     for P in L['road']:
-        if vis(P): dr.line([f(*q) for q in P], fill=(120, 190, 255, 200) if night else (236, 233, 226, 255), width=max(2, int(1.6 * s)))
+        if vis(P): dr.line([f(*q) for q in P], fill=C['road'], width=max(2, int(C.get('roadw', 1.6) * s)))
     for w, P in sorted(oroads, key=lambda t: t[0]):
-        if vis(P): dr.line([f(*q) for q in P], fill=(30, 40, 60, 255) if night else (226, 223, 216, 255), width=int((w + 4) * s), joint='curve')
+        if vis(P): dr.line([f(*q) for q in P], fill=C['case'], width=int((w + C.get('casew', 4)) * s), joint='curve')
     for w, P in oroads:
-        if vis(P): dr.line([f(*q) for q in P], fill=(14, 20, 34, 255) if night else (78, 81, 88, 255), width=int(w * s), joint='curve')
+        if vis(P): dr.line([f(*q) for q in P], fill=C['asphalt'], width=int(w * s), joint='curve')
     for P in L['bld']:
-        if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], outline=(255, 200, 120, 200) if night else (150, 130, 100, 160))
+        if vis(P) and len(P) > 2: dr.polygon([f(*q) for q in P], outline=C['bld'])
     for b in bl:
-        if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=(0, 0, 0, 90) if night else (110, 108, 104, 110))
+        if vis(b['p']): dr.polygon([f(x + 2.5, y - 2.5) for x, y in b['p']], fill=C['shadow'])
+    if C.get('grid'):  # drawing sheet squares, 20 m near / 100 m far
+        g = 20 if half < 1000 else 100
+        for k in range(int(-half // g), int(half // g) + 1):
+            q = k * g; w_ = max(1, int((0.22 if k % 5 else 0.5) * s))
+            X, Y = f(ox + q, oy + q); dr.line([X, 0, X, M], fill=C['grid'], width=w_); dr.line([0, Y, M, Y], fill=C['grid'], width=w_)
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
 NEAR = 520
 # what the factory chose, in the preview's letters / numbers (so the person can just correct it)
@@ -1124,14 +1152,15 @@ if A.preview:
           'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE}
     json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
 else:
-    for night, nm in ((0, 'day'), (1, 'night')):
-        draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', night)
-        draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', night)
+    # the drawn styles light the same sheet darker instead of a separate night map
+    for pal, nm in (('classic', 'day'), ('night', 'night')) if LOOK == 'classic' else ((LOOK, 'day'),):
+        draw(R, 0, 0, A.tex, f'{A.out}/public/auto/{nm}_far.jpg', pal)
+        draw(NEAR, round(cx), round(cy), A.tex, f'{A.out}/public/auto/{nm}_near.jpg', pal)
 
 meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': round(flen, 1), 'depth': round(depth, 1), 'facade': face_label, 'facades': face_names, 'bearing': round(bearing),
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'detached_nostrip': DETACHED_NOSTRIP, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
-        'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None,
+        'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None, 'look': LOOK,
         'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],

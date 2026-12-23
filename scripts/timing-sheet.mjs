@@ -13,7 +13,8 @@ const WPS = 2.2; // Egyptian Arabic voice-over speed (words per second) used for
 export function buildTimingSheet(plot, TM, shots = null) {
   const fps = TM.fps || 30, s = (f) => Math.round((f / fps) * 10) / 10;
   const meta = plot.meta || {}, lms = plot.landmarks || [], roads = meta.main_roads || [];
-  const intro = meta.intro || 'clouds';
+  const drawn = meta.look && meta.look !== 'classic'; // drawn styles have their own opening
+  const intro = drawn ? meta.look : meta.intro || 'clouds';
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
   const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
   const each = Math.floor((TM.overview - TM.routes) / Math.max(1, lms.length));
@@ -24,8 +25,8 @@ export function buildTimingSheet(plot, TM, shots = null) {
     const from = s(a), to = s(b);
     seg.push({id, from, to, title, on_screen: screen.filter(Boolean), voice_hint: voice, max_words: Math.max(2, Math.floor((to - from) * WPS)), camera});
   };
-  const introName = {globe: 'كرة أرضية تقرب على مصر', clouds: 'نزول من فوق السحاب', night: 'المدينة بتنور بالليل'}[intro] || intro;
-  add('intro', 0, 160, `المقدمة (${introName})`, intro === 'globe' ? [] : ['مدينة السادات'],
+  const introName = {globe: 'كرة أرضية تقرب على مصر', clouds: 'نزول من فوق السحاب', night: 'المدينة بتنور بالليل', model: 'لوحين بيتفتحوا على الماكيت', blueprint: 'المخطط بيترسم', flat: 'كلام كبير على ألوان'}[intro] || intro;
+  add('intro', 0, 160, `المقدمة (${introName})`, intro === 'globe' ? [] : intro === 'flat' ? ['بتدوّر على أرض؟', 'في مدينة السادات؟', 'تعالى نشوف!'] : ['مدينة السادات'],
     'مدينة السادات… فرصة جديدة', 'من فوق المدينة ونازلة ناحية الموقع');
   add('district', 160, TM.boxUp, 'المنطقة', [dist || 'مدينة السادات', 'تصور توضيحي لمستقبل المنطقة'],
     dist ? `في ${dist}` : 'في قلب مدينة السادات', 'نزول بطيء على القطعة');

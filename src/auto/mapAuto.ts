@@ -19,7 +19,7 @@ export const R:number=d.R||2600;
 export const NEAR={x:META.near_center[0],z:-META.near_center[1],half:META.near_half};
 export const ROADS:any[]=(META.main_roads||[]).map((r:any)=>({...r,z:-r.y}));
 export const ROAD_LINES:V2[][]=(d.road_lines||[]).map((L:number[][])=>L.map(w));
-export const INTRO:string=META.intro||'clouds';
+export const INTRO:string=META.look&&META.look!=='classic'?META.look:META.intro||'clouds'; // the drawn styles have their own opening (kits.tsx)
 // corner plot: the corner vertex + outward direction (half-circle mark), and the «غير ملتصق» garden strip
 export const CORNER:{x:number;z:number;dx:number;dz:number}|null=META.corner_pt?{x:META.corner_pt.x,z:-META.corner_pt.y,dx:META.corner_pt.dir[0],dz:-META.corner_pt.dir[1]}:null;
 export const GARDEN:V2[]=(d.garden||[]).map(w); // [0]->[1] = the plot side, [2],[3] = the far side
