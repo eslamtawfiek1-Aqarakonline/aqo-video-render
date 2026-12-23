@@ -13,6 +13,10 @@ const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<
 // the person can hide the plot number and/or the area name in the video (the map still uses them)
 const SHOW_PLOT=META.show_plot!==false, SHOW_AREA=META.show_area!==false;
 const DIST:string=SHOW_AREA&&META.district?(/^(حي|منطقة|مجاورة)/.test(META.district)?META.district:`حي ${META.district}`):'';
+// the sun diagram sits on the side of the screen the garden is NOT on (it used to cover it)
+const SUN_LEFT=(()=>{if(GARDEN.length<4)return 20;const {pos,tgt}=camAt(T.orbit+100);
+  const gx=GARDEN.reduce((s,p)=>s+p[0],0)/4-tgt[0],gz=GARDEN.reduce((s,p)=>s+p[1],0)/4-tgt[2];
+  return -(tgt[2]-pos[2])*gx+(tgt[0]-pos[0])*gz<0?740:20;})();
 const NUM=(x:number)=>x>=1000?x.toLocaleString('en-US'):String(x);
 
 const gold='#ffc83d';
@@ -141,8 +145,8 @@ const AiClips:React.FC=()=>{const f=useCurrentFrame();
   return <>{AI_CLIPS.map((c,i)=>{const len=c.to-c.from;const rate=Math.max(0.5,Math.min(1,(c.dur-0.1)/(len/30)));
     return <Sequence key={'ai'+i} from={c.from} durationInFrames={len}><AbsoluteFill style={{opacity:aiOpacity(f,c)}}>
       <OffthreadVideo muted src={staticFile(c.src)} playbackRate={rate} style={{width:'100%',height:'100%',objectFit:'cover'}}/></AbsoluteFill></Sequence>;})}</>;};
-// always written while an AI clip is on screen
-const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div style={{position:'absolute',top:78,width:'100%',display:'flex',justifyContent:'center',opacity:o}}>
+// always written while an AI clip is on screen (top left: the compass is hidden then, the logo is on the right)
+const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div style={{position:'absolute',top:42,left:36,opacity:o}}>
   <div style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:28,color:'#fff',background:'rgba(0,0,0,0.5)',border:'2px solid rgba(255,255,255,0.45)',borderRadius:14,padding:'4px 20px'}}>تصور توضيحي بالذكاء الاصطناعي</div></div>:null;};
 
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
@@ -181,8 +185,8 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     <Compass/>
     <Outro/>
     {AI_CLIPS.length>0&&f<T.outro&&<AiBadge/>}
-    {f<T.outro&&<Img src={staticFile('islam_symbol.png')} style={{position:'absolute',top:60,right:50,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 8px rgba(0,0,0,0.6))'}}/>}
-    {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:20,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
+    {f<T.outro&&<Img src={staticFile('islam_badge.png')} style={{position:'absolute',top:10,right:36,height:110,opacity:clamp(f,20,40),filter:'drop-shadow(0 2px 6px rgba(0,0,0,0.75))'}}/>}
+    {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:960,left:SUN_LEFT,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'}/></Sequence></div>}
     {!muted&&<div style={{position:'absolute',bottom:30,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Audio src={staticFile('score.mp3')} playbackRate={50/(T.end/30)} volume={(fr)=>musicVolume(fr)}/>}
     {/* the area number lands: soft whoosh + hit (the whoosh starts 0.35 s before the landing) */}

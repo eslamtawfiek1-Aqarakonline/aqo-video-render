@@ -377,7 +377,22 @@ for i in range(len(PLOT)):
 # a ray going out of that side crosses the sidewalk line, the far side of the strip and the curb within ~14 m
 # (a plain street side crosses only the curb, then the far curb 10+ m away). Shown only when the person writes
 # «غير ملتصق/ملتصقة» (any field: district, plot, notes) or sends detached=yes.
-DETACHED = bool(re.search(r'غير\s*ملت?ص[قك]|منفصل|detached', ' '.join([A.plot, A.district, A.mujawara, A.detached]))) or A.detached.strip().lower() in ('yes', 'y', '1', 'true', 'نعم', 'اه', 'أيوه')
+# His feature notes («ملف القطعة») and edits count too: «غير ملتصقة بجنينة», «معاها جنينة خاصة»... A garden that is only near
+# the plot («قريبة من حديقة», «قدام جنينة عامة») is not its own garden; «بلاش جنينة» / «شيل الحديقة» removes it. The last word wins.
+GW = r'(?:جنينه|حديقه)'
+def garden_words(texts):
+    det, gar = False, None
+    for t in texts:
+        for c in re.split(r'[\n،,؛;.]+', ar_norm(str(t))):
+            if re.search(r'(?:غير|مش)\s*(?:ملت?ص[قك]|ملاصق|لازق)', c): det = True
+            if not re.search(GW, c): continue
+            if re.search(r'(?:مفيش|مافيش|ما فيش|من غير|بدون|بلاش|شيل|الغي|احذف|امسح|مش عايز|لا يوجد|مافيهاش|مش)\s+(?:\S+\s+)?(?:ال|ب|بال|لل)?' + GW, c) and not re.search(r'مش\s+(?:ملت?ص[قك]|ملاصق|لازق)', c): gar = False
+            elif re.search(r'(?:ملت?ص[قك]|ملاصق|لازق)\S*\s+(?:ب|ل|بال|لل)?' + GW, c): gar = True
+            elif re.search(r'قريب|قدام|امام|جنب|بجوار|علي|تطل|مقابل|عام|بعد|خطوات', c): continue
+            elif re.search(r'(?:^|\s)ب' + GW + r'|(?:معاها|ليها|لها|فيها|بها|مع)\s+' + GW + r'|' + GW + r'\s+(?:خاصه|جانبيه|اضافيه|للقطعه|تابعه)|(?:ارسم|ضيف|اضف|حط)\s+(?:ال)?' + GW + r'|مساحه\s.*' + GW, c): gar = True
+    return det, gar
+WORD_DET, WORD_GARDEN = garden_words([*DOS.get('texts', []), A.edits])
+DETACHED = WORD_DET or bool(WORD_GARDEN) or bool(re.search(r'غير\s*ملت?ص[قك]|منفصل|detached', ' '.join([A.plot, A.district, A.mujawara, A.detached]))) or A.detached.strip().lower() in ('yes', 'y', '1', 'true', 'نعم', 'اه', 'أيوه')
 SEGS = [(P[k], P[k + 1]) for key in ('parcel', 'road') for P in L[key] if near(P, cx, cy, 60) for k in range(len(P) - 1)]
 def ray_hits(px, py, nx, ny, mx=16):
     out = []
@@ -413,7 +428,12 @@ if sum(1 for e in edges if e['open']) >= 2:  # only corner plots have a free sid
     strips = [st for st in (strip_of(e) for e in edges if e['open'] and e['len'] >= 5) if st]
     strips.sort(key=lambda st: (not st['strong'], -st['len']))
     # only when the person says so: a wide boulevard's double sidewalk lines look the same on the map
-    if strips and DETACHED: GARDEN = strips[0]
+    if strips and DETACHED and WORD_GARDEN is not False: GARDEN = strips[0]
+    if not GARDEN and WORD_GARDEN:
+        # he says there is a garden but the map draws no strip: a narrow one on the free side that is not the main frontage
+        front = min(cands_f, key=lambda c: c[0])[1]
+        side = max((e for e in edges if e['open'] and e['i'] != front and e['len'] >= 5), key=lambda e: e['len'], default=None)
+        if side: GARDEN = {'i': side['i'], 'depth': 3.0, 'strong': False, 'len': side['len'], 'n': side['n']}
 # Islam (Dec 17): when he writes «غير ملتصقة» it IS detached, even if the map shows no extra strip: never stop or warn.
 # Detached = no planned buildings next to it; the open space around it is the benefit, shown as a chip.
 DETACHED_NOSTRIP = bool(DETACHED and not GARDEN)
@@ -527,6 +547,9 @@ EDN_M = re.sub(r'(شارع\s*(رقم\s*)?)?[0-9٠-٩]{1,2}\s*[:=\-–]?\s*(هو|
 EDN_M = re.sub(r'[^،,.\n؛]*(احمر|اصفر|ازرق|اخضر|برتقا|اورنج|لبني|سماوي|بنفسجي|موف|بمبي|وردي|حمرا|صفرا|زرقا|خضرا|دهبي)[^،,.\n؛]*', ' ', EDN_M)
 ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN_M)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN_M)
 EDITS_DONE = []
+if WORD_GARDEN is False: EDITS_DONE.append('من غير جنينة')
+elif WORD_DET or WORD_GARDEN:
+    DOSSIER_DONE.append('غير ملتصقة: الجنينة هتترسم جنب القطعة' if GARDEN else 'غير ملتصقة: هتتكتب وتتقال، بس مفيش جنب فاضي على الخريطة أرسم فيه الجنينة')
 # open land with no curb block at all (e.g. the wide empty band in front of 576 النرجس 7 that serves the whole
 # district): street space wider than any street (> 22 m from every block) grown back to its edges
 def open_lands():
