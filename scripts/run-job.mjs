@@ -8,6 +8,7 @@ import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
 import {pickLook, lookNote, stripLook, LOOK_AR} from './look.mjs';
+import {makeSizes} from './sizes.mjs';
 import {kitShots, kitCaption} from './ai-kit.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
@@ -56,6 +57,19 @@ async function done(fields, file) {
   }
   const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
   console.log('n8n done webhook:', r.status);
+}
+
+// the same video in the 4:5 post size, sent to the bot on its own. Runs after the main video was
+// delivered, so a problem here never costs the person the video itself.
+async function sendSizes(file) {
+  for (const {size, file: f} of makeSizes(file)) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({job_id: jobId, plot, line, status: 'size', size, size_mb: (fs.statSync(f).size / 1e6).toFixed(1)})) fd.append(k, String(v));
+    fd.append('video', new Blob([fs.readFileSync(f)], {type: 'video/mp4'}), f.split('/').pop());
+    const r = await fetch(`${BASE}/webhook/aqo-video-done`, {method: 'POST', headers: {'x-render-key': KEY}, body: fd});
+    console.log(`n8n size webhook (${size}):`, r.status);
+    fs.rmSync(f, {force: true}); // Telegram keeps the only copy
+  }
 }
 
 // ---------- preview (before any render) ----------
@@ -321,6 +335,7 @@ try {
   const mb = fs.statSync(out).size / 1e6;
   console.log('rendered', out, mb.toFixed(1), 'MB');
   await done({status: 'ok', size_mb: mb.toFixed(1)}, out);
+  try { await sendSizes(out); } catch (e) { console.log('publishing sizes skipped:', e.message); }
 } catch (e) {
   console.error(e);
   await done({status: 'error', error: String(e.message || e).slice(0, 700)}).catch(() => {});

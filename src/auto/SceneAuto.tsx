@@ -342,7 +342,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {/* target rings */}
     {ring>0.001&&[0,1,2].map(k=>{const s=((pulse+k/3)%1);return <mesh key={k} rotation-x={-Math.PI/2} position={[PLOT.cx,0.8,PLOT.cz]} scale={10+s*55}><ringGeometry args={[0.92,1,64]}/><meshBasicMaterial color={LK.plot.ring} transparent opacity={ring*(1-s)} depthWrite={false} toneMapped={false}/></mesh>;})}
     {/* golden box = real plot 98 polygon */}
-    {boxH>0.05&&<group>
+    {boxH>0.05&&(!still||still.box)&&<group>
       <mesh rotation-x={-Math.PI/2}><extrudeGeometry args={[plotShape,{depth:boxH,bevelEnabled:false}]}/><meshBasicMaterial color={LK.plot.fill} transparent opacity={(CLASSIC?lerp(0.5,0.32,N):0.6)*boxO} depthWrite={false} toneMapped={false} blending={CLASSIC&&N>0.5?THREE.AdditiveBlending:THREE.NormalBlending}/></mesh>
       <lineSegments rotation-x={-Math.PI/2}><edgesGeometry args={[new THREE.ExtrudeGeometry(plotShape,{depth:boxH,bevelEnabled:false})]}/><lineBasicMaterial color={LK.plot.edge} toneMapped={false}/></lineSegments>
       <mesh geometry={plotFlat} position={[0,0.9,0]} renderOrder={-5}><meshBasicMaterial color={CLASSIC?'#ffc23d':LK.plot.fill} transparent opacity={0.55*(1-0.85*clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-10,T.junction+10)))} depthTest={false} toneMapped={false} depthWrite={false}/></mesh>
@@ -350,9 +350,9 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       <mesh geometry={plotFlat} position={[0,((f*0.25)%1)*boxH+0.5,0]}><meshBasicMaterial color="#fff2b0" transparent opacity={0.25*boxO} depthWrite={false} blending={BL} toneMapped={false} side={THREE.DoubleSide}/></mesh>
     </group>}
     {f>T.boxUp+20&&f<T.numbers&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07/LENS*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
-    <Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>
-    {GARDEN.length>3&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
-    <CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>
+    {(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
+    {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
+    {!still&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}
     {CORNER&&f>T.boxUp+60&&f<T.junction&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5))+clamp(f,T.orbit+60,T.orbit+75)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
     {GARDEN.length>3&&f>T.orbit+55&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55,T.orbit+70)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
     {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
