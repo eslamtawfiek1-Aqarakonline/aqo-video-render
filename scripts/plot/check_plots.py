@@ -23,6 +23,12 @@ REF = [  # args, expected area m² (±3 %)
 PICK = [(['100', '--district', 'الأشجار'], 15), (['100', '--district', 'البنفسج', '--mujawara', '3'], 14), (['50', '--district', 'الحي المتميز'], 6),
         (['5', '--district', 'بيت الوطن منطقة 17'], 2), (['100', '--district', 'بيت الوطن'], 3)]
 FAIL = [(['99', '--district', 'الحي المتميز C', '--mujawara', '1'], 'C 99')]
+# the pictures of the video: street lights on streets, real services land, one distance everywhere, max 7 stops (guards.verify).
+# Every reference plot is also built the way he asks for it («قريب من منطقة خدمات», a facade main street, an extra place)
+EDITS = ['على اكبر منطقة خدمات', 'الشارع اللي قدام القطعة شارع رئيسي', 'غير ملتصقة بجنينة، قدام منطقة خدمات']
+SCENES = [([*a, '--edits', EDITS[i % 3], '--landmarks', 'جامعة مدينة السادات|30.3700,30.5060'], None) for i, (a, _) in enumerate(REF)]
+if len(sys.argv) > 1:  # only the plots whose arguments contain this text, e.g. check_plots.py 397
+    REF, PICK, FAIL, SCENES = [[t for t in L if sys.argv[1] in ' '.join(t[0])] for L in (REF, PICK, FAIL, SCENES)]
 bad = 0
 
 # coverage: inside a mujawara the plots are numbered 1, 2, 3... so a hole in the series = a lost plot («مش موجودة»)
@@ -68,11 +74,11 @@ def run(args):
 
 
 last = lambda r: json.loads(r.stdout.strip().split('\n')[-1])
-with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL))
+with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL + SCENES))
 for (args, area), (r, m) in zip(REF, done):
     if m is None: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
-    nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and math.hypot(*nc) < 40 and 'warning' not in r.stderr
-    print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade']); bad += not ok
+    nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and not m.get('qa') and math.hypot(*nc) < 40 and 'warning' not in r.stderr
+    print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade'], m.get('qa') or ''); bad += not ok
     if '17A 46' in args and 'جنوبية شرقية' in m['facade']: print('FAIL 17A 46: a footpath counted as a street'); bad += 1
 for (args, k), (r, _) in zip(PICK, done[len(REF):]):
     ok = r.returncode == 3 and len(last(r)['choose']) == k
@@ -80,4 +86,7 @@ for (args, k), (r, _) in zip(PICK, done[len(REF):]):
 for (args, word), (r, _) in zip(FAIL, done[len(REF) + len(PICK):]):
     ok = r.returncode == 2 and word in last(r)['error']
     print('ok  ' if ok else 'FAIL', 'refuse', ' '.join(args), r.stdout[-300:], r.stderr[-300:]); bad += not ok
+for (args, _), (r, m) in zip(SCENES, done[len(REF) + len(PICK) + len(FAIL):]):
+    ok = m is not None and not m.get('qa') and 'Traceback' not in r.stderr
+    print('ok  ' if ok else 'FAIL', 'scene', ' '.join(args[:-2]), (m or {}).get('qa') or '', '' if m else r.stderr[-300:]); bad += not ok
 sys.exit(1 if bad else 0)

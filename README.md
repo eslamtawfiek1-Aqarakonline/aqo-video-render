@@ -40,3 +40,10 @@
 `src/auto/shots.json` (حركة + سرعة + إضاءة + مؤثرات لكل جزء) و`src/auto/timing.json` (مدد الأجزاء). من غير أي ذكاء اصطناعي.
 لو مفيش إخراج مكتوب، المخرج بيختار إحساس ووصفة مختلفة كل فيديو. `director=off` يرجّع الكاميرا القديمة.
 القاموس: `node scripts/director.mjs --words`. تجربة خطة من غير رندر: `node scripts/director.mjs "<اسكريبت>" "<وصف الإخراج>" [seed]`.
+
+## Quality gates (part of every video)
+- `scripts/plot/guards.py`: map rules used by `gen_plot.py`. A street or route line never crosses plots or doubles back, a road strip is never a services area, one distance text everywhere, at most 7 stops. What is left goes to `meta.qa` and to the person with the video; it never stops a render.
+- `src/auto/safe.ts`: the part of the screen the social apps do not cover. Titles, cards, lists and the outro are placed from it and shrink to fit, in every style.
+- `src/auto/Zone.tsx`: the services land is outlined and simple models of its services rise on it.
+- `scripts/master.mjs`: last step of the job. -14 LUFS, bt709, 1080x1920, then a check for black screen, length, sound and size. Falls back to the rendered file, and copies the picture or skips when the job is close to `JOB_MINUTES` (60).
+- `scripts/plot/check_plots.py [filter]`: run before any change to the map pack or `gen_plot.py`.

@@ -414,6 +414,11 @@ for i in range(len(PLOT)):
     edges.append({'i': i, 'len': round(ln, 1), 'n': [round(nx, 4), round(ny, 4)], 'open': not blocked, 'road_d': round(rd, 1)})
     cands_f.append((score, i, nx, ny, ln))
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guards as GD
+import overrides as OVM
+BUILT = GD.Built([PLOT] + [[loc(x, y) for x, y in dq(p[6])] for p in plots if p is not P0 and abs(p[1] - LX) < 1000 and abs(p[2] - LY) < 1000 and 50 < p[3] < 5000 and len(p[6]) >= 6 and not (len(p) > 7 and p[7] == 1)])
+
 # ---------- «غير ملتصق»: extra land beside a corner plot -> private garden ----------
 # On the engineering map the extra piece is an unnumbered strip between the plot line and the service lane / curb:
 # a ray going out of that side crosses the sidewalk line, the far side of the strip and the curb within ~14 m
@@ -498,6 +503,7 @@ for step in (1, -1):
         dx, dy, l = _dir(k)
         if dx * d0[0] + dy * d0[1] < math.cos(math.radians(12)): break
         flen += l; k += step
+EDGE_PTS = {e['i']: (PLOT[e['i']], PLOT[(e['i'] + 1) % len(PLOT)]) for e in edges}  # before the reorder below
 # reorder polygon so that edge (0 -> 1) is the facade
 PLOT = PLOT[fi:] + PLOT[:fi]
 bearing = (math.degrees(math.atan2(fnx, fny)) + 360) % 360
@@ -539,9 +545,9 @@ if os.path.exists(f'{C}/services_extra.json'): svc += json.load(open(f'{C}/servi
 # green area already sits in it.
 EMPTY = []
 for a_, nl, P in cblocks:
-    if nl or a_ < 1500 or a_ > 120000: continue
-    bx = sum(q[0] for q in P) / len(P); by = sum(q[1] for q in P) / len(P)
-    if not pip(bx, by, P) or math.hypot(bx - cx, by - cy) > 1500: continue
+    if nl or a_ < 1500 or a_ > 120000 or GD.is_strip(P): continue  # a long thin shape = road median / verge
+    bx, by = OVM.label_point(P)  # always inside the land, whatever its shape
+    if math.hypot(bx - cx, by - cy) > 1500: continue
     if any(len(g) > 2 and pip(bx, by, g) for g in L['green']): continue
     named = [s_ for s_ in svc if pip(s_['x'] - LX, s_['y'] - LY, P)]
     EMPTY.append((a_, bx, by, P, named))
@@ -551,11 +557,12 @@ AR_NAMES = {'Al Ryada University': 'جامعة الريادة', 'Sadat City Univ
 CAT_AR = {'school': 'مدرسة', 'uni': 'جامعة', 'mosque': 'مسجد', 'nursery': 'حضانة', 'health': 'وحدة صحية', 'club': 'نادي رياضي', 'green': 'حديقة', 'market': 'منطقة تجارية', 'police': 'قسم شرطة', 'services': 'منطقة خدمات'}
 PRIO = ['mosque', 'school', 'nursery', 'health', 'market', 'club', 'uni', 'police', 'services']  # greens come from the map polygons below
 MAX_SVC = 5
-def fmt_d(d): return f'{round(d / 10) * 10} م' if d < 1000 else f'{d / 1000:.1f} كم'
+fmt_d = GD.fmt_d
 def as_pick(s, x, y, d, mine=False):
     nm = s['name']
     if not re.search(r'[؀-ۿ]', nm): nm = AR_NAMES.get(nm, CAT_AR.get(s['k'], nm))
-    return {'key': s['k'], 'name': nm, 'icon': s['i'], 'km': fmt_d(d), 'm': round(d), 'x': round(x, 1), 'y': round(y, 1), 'src': s['src'], 'mine': mine}
+    nm = GD.clean_name(nm)
+    return {'key': s['k'], 'name': nm, 'icon': s['i'], 'km': fmt_d(round(d)), 'm': round(d), 'x': round(x, 1), 'y': round(y, 1), 'src': s['src'], 'mine': mine}
 near_by_cat = {}
 for s in svc:
     x, y = s['x'] - LX, s['y'] - LY; d = math.hypot(x - cx, y - cy)
@@ -631,7 +638,7 @@ def open_lands():
         b_ = (x0 + (ic[r0, c0] + 0.5) * RES, y0 + 2 * HW - (ir[r0, c0] + 0.5) * RES)
         deep = core & (dt > 40) if (core & (dt > 40)).any() else core
         rr, cc = np.nonzero(deep); j = int(np.argmin((rr - pr) ** 2 + (cc - pc) ** 2))
-        out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1])), 'mask': (x0, y0 + 2 * HW, RES, reg)}))
+        out.append((a_, float(x0 + (cc[j] + 0.5) * RES), float(y0 + 2 * HW - (rr[j] + 0.5) * RES), None, [], {'gap': g, 'pt': (float(b_[0]), float(b_[1])), 'mask': (x0, y0 + 2 * HW, RES, reg), 'land': (x0, y0 + 2 * HW, RES, ndimage.binary_dilation(core, iterations=int(13 / RES)) & free)}))
     return out
 try: OPEN_ALL = [] if A.safe else open_lands()
 except Exception as ex_:
@@ -644,8 +651,6 @@ def gap_of(e):
     if k not in GAP: GAP[k] = poly_gap(PLOT, e[3])
     return GAP[k]
 # ---------- the person's overrides: lettered blocks / numbered streets of the preview map, and his drawings ----------
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import overrides as OVM
 GREEN_POLYS = [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) for a, c in dq(g)] for g in load('ogreen')]
 CANDS = OVM.block_candidates(EMPTY, OPEN_ALL, GREEN_POLYS, PLOT, cx, cy, gap_of)
 STREETS = OVM.find_streets(cblocks, oroads, cx, cy)
@@ -738,6 +743,34 @@ if best_z:
         if nm and nm not in items and nm not in ('منطقة خدمات', 'خدمات'): items.append(nm)
     z = as_pick({'k': 'zone', 'i': '🏛️', 'name': 'منطقة الخدمات الرئيسية', 'src': 'map'}, zx, zy, zd); z['items'] = items[:5]
     pick.append(z); pick.sort(key=lambda p: p['m'])
+# outline of the services land (lit on the map in the video) and a marker point well inside it, never on top of the plot's pin
+ZONE_POLY = []
+zst = next((p_ for p_ in pick if p_['key'] == 'zone' and p_['src'] == 'map-block'), None)
+if zst and big is not None:
+    if big[3] is not None: ZONE_POLY = [tuple(q) for q in big[3]]
+    elif big[5].get('land'):
+        import numpy as np
+        zx0, zy0, zr, land = big[5]['land']; rr, cc = np.ogrid[:land.shape[0], :land.shape[1]]
+        land = land & ((zx0 + cc * zr - cx) ** 2 + (zy0 - rr * zr - cy) ** 2 < 280 ** 2)
+        from scipy import ndimage
+        lab_, k_ = ndimage.label(ndimage.binary_opening(land, iterations=2))
+        if k_:
+            j_ = 1 + int(np.argmax(ndimage.sum(land, lab_, range(1, k_ + 1))))
+            ring_ = OVM._trace(lab_ == j_)
+            if len(ring_) > 8: ZONE_POLY = OVM.rdp([(zx0 + (c + 0.5) * zr, zy0 - (r_ + 0.5) * zr) for r_, c in ring_], 4.0)
+    if len(ZONE_POLY) > 2 and pip(cx, cy, ZONE_POLY): ZONE_POLY = []
+def clearance(x, y, P): return min(seg_d(x, y, P[i - 1], P[i]) for i in range(len(P)))
+ZGRID = []
+if len(ZONE_POLY) > 2:
+    xs_ = [q[0] for q in ZONE_POLY]; ys_ = [q[1] for q in ZONE_POLY]; st_ = max(8.0, (max(xs_) - min(xs_)) / 45, (max(ys_) - min(ys_)) / 45)
+    for i in range(1, int((max(xs_) - min(xs_)) / st_) + 1):
+        for j in range(1, int((max(ys_) - min(ys_)) / st_) + 1):
+            x, y = min(xs_) + i * st_, min(ys_) + j * st_
+            if pip(x, y, ZONE_POLY): ZGRID.append((x, y, clearance(x, y, ZONE_POLY)))
+    if ZGRID:
+        want = max(95, ZONE_D + 40)
+        q = max(ZGRID, key=lambda g: min(g[2], 40) - 0.3 * abs(math.hypot(g[0] - cx, g[1] - cy) - want))
+        zst['x'], zst['y'] = round(q[0], 1), round(q[1], 1)
 # nearest green area (park / green strip) from the map polygons
 gbest = None
 for g in [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) for a, c in dq(g)] for g in load('ogreen')]:
@@ -791,6 +824,11 @@ for w, Pr, c in sorted(cands, key=lambda t: t[2][0]):
 # facade street is a main street
 def street_along(pt, nx, ny, half=110):
     return [[round(pt[0] - ny * half, 1), round(pt[1] + nx * half, 1)], [round(pt[0] + ny * half, 1), round(pt[1] - nx * half, 1)]]
+def side_line(e):
+    return GD.side_street(EDGE_PTS[e['i']][0], EDGE_PTS[e['i']][1], e['n'], [Pr for w, Pr in oroads if near(Pr, cx, cy, 200)] + [r['line'] for r in STREETS], BUILT)
+def on_line(Lx, x, y):
+    c = closest_on(Lx, cx, cy) if len(Lx) > 1 else None
+    return (c[1], c[2]) if c else (x, y)
 FRONT_ST = None
 if FRONT:
     if big[3] is not None: d_, a_, b_ = closest_pair(PLOT, big[3])
@@ -798,6 +836,9 @@ if FRONT:
         b_ = big[5]['pt']; a_ = min(PLOT, key=lambda q: math.hypot(q[0] - b_[0], q[1] - b_[1])); d_ = math.hypot(a_[0] - b_[0], a_[1] - b_[1])
     mx_, my_ = (a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2; nl_ = math.hypot(b_[0] - a_[0], b_[1] - a_[1]) or 1
     nx_, ny_ = ((b_[0] - a_[0]) / nl_, (b_[1] - a_[1]) / nl_) if d_ > 1 else (fnx, fny)
+    # old districts have no curb blocks: the land's edge says little about the street, the plot's own open side does
+    zx_, zy_ = big[1] - cx, big[2] - cy; zl_ = math.hypot(zx_, zy_) or 1
+    e_ = max((e for e in edges if e['open'] and not (GARDEN and e['i'] == GARDEN['i'])), key=lambda e: (e['n'][0] * zx_ + e['n'][1] * zy_) / zl_, default=None)
     # follow the curb of the plot's own block near the plot (shifted to the street middle) instead of a straight stub
     own = [P for _, _, P in cblocks if pip(cx, cy, P)]
     Q = min(own, key=area) if own else (big[3] or [(a_[0] - ny_ * 100, a_[1] + nx_ * 100), (a_[0] + ny_ * 100, a_[1] - nx_ * 100)]); dens = []
@@ -822,12 +863,13 @@ if FRONT:
             if k == i0 or not faces(dens[k]): break
             run.append(dens[k]) if st == 1 else run.insert(0, dens[k])
     if len(run) < 3: run = [(c_[0] + ny_ * 60, c_[1] - nx_ * 60), c_, (c_[0] - ny_ * 60, c_[1] + nx_ * 60)]
-    line_ = [[round(x + sh[0], 1), round(y + sh[1], 1)] for x, y in run]
+    line_ = GD.clear_line([[round(x + sh[0], 1), round(y + sh[1], 1)] for x, y in run], BUILT, (cx, cy)) if own else []
+    if not line_ and e_: line_ = side_line(e_); nx_, ny_ = e_['n']; mx_, my_ = on_line(line_, mx_, my_)
     FRONT_ST = {'edge': 0, 'on': True, 'm': round(d_ / 2), 'width': int(min(40, max(10, round(sw_ / 5) * 5))) if sw_ else 0, 'x': round(mx_, 1), 'y': round(my_, 1),
                 'dir': [round(-ny_, 3), round(nx_, 3)], 'note': 'قدام منطقة الخدمات', 'line': line_}
 elif ED_MAIN:
     fm = ((PLOT[0][0] + PLOT[1][0]) / 2 + fnx * 10, (PLOT[0][1] + PLOT[1][1]) / 2 + fny * 10)
-    FRONT_ST = {'edge': 0, 'on': True, 'm': 10, 'width': 0, 'x': round(fm[0], 1), 'y': round(fm[1], 1), 'dir': [round(-fny, 3), round(fnx, 3)], 'note': 'قدام الواجهة', 'line': street_along(fm, fnx, fny)}
+    FRONT_ST = {'edge': 0, 'on': True, 'm': 10, 'width': 0, 'x': round(fm[0], 1), 'y': round(fm[1], 1), 'dir': [round(-fny, 3), round(fnx, 3)], 'note': 'قدام الواجهة', 'line': side_line(next(e for e in edges if e['i'] == fi)) or street_along(fm, fnx, fny)}
 if FRONT_ST:
     if ED_MAIN: EDITS_DONE.append('الشارع اللي قدام القطعة = شارع رئيسي')
     main_roads = [FRONT_ST] + [r for r in main_roads if not (abs(r['dir'][0] * FRONT_ST['dir'][0] + r['dir'][1] * FRONT_ST['dir'][1]) > 0.9 and math.hypot(r['x'] - FRONT_ST['x'], r['y'] - FRONT_ST['y']) < 60)]
@@ -847,6 +889,16 @@ if OV['main']:  # the person's main street (numbered street of the preview or hi
         main_roads = [OVR] + [r for r in main_roads if not (abs(r['dir'][0] * u[0] + r['dir'][1] * u[1]) > 0.9 and math.hypot(r['x'] - q[0], r['y'] - q[1]) < 60)]
         main_roads = main_roads[:2]
         if 'num' in OV['main']: EDITS_DONE.append(f'شارع {OV["main"]["num"]} = الشارع الرئيسي')
+# every main-street light must run on a street: cut away what crosses numbered plots, drop what is left without a street
+ok_roads = []
+for r_ in main_roads:
+    r_['line'] = GD.clear_line(r_['line'], BUILT, (cx, cy))
+    if not r_['line'] and OV['main'] and r_ is main_roads[0]:  # his drawn line landed on plots: take the plot side it runs along
+        e_ = max((e for e in edges if e['open']), key=lambda e: abs(-e['n'][1] * r_['dir'][0] + e['n'][0] * r_['dir'][1]), default=None)
+        r_['line'] = side_line(e_) if e_ else []
+    if r_['line']: ok_roads.append(r_)
+    else: print('street line dropped (no clear street under it):', r_.get('note') or r_['m'], file=sys.stderr)
+main_roads = ok_roads
 # zone right in front: far map services (1 km+) would wrongly say the services are far -> keep only near ones,
 # greens and the places the person asked for (added below)
 if FRONT:
@@ -863,7 +915,7 @@ if nb and not any(p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x
     pick.append(q_)
 elif nb:
     for p_ in pick:
-        if p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1: p_.update({'m': round(max(10, nb[0])), 'km': fmt_d(max(10, nb[0]))})
+        if p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1: p_.update({'m': round(max(10, nb[0])), 'km': fmt_d(round(max(10, nb[0])))})
 pick.sort(key=lambda p: p['m'])
 # route from the plot to the main road along the streets (shown as a moving light / car in the video)
 ROUTE = []
@@ -882,6 +934,8 @@ def street_route(sx, sy, gx, gy):
         xs_ = [q[0] for q in P]; ys_ = [q[1] for q in P]
         if max(xs_) < x0 or min(xs_) > x0 + W_ * RES or max(ys_) < y0 or min(ys_) > y0 + H_ * RES: continue
         d_.polygon([((x - x0) / RES, (y0 + H_ * RES - y) / RES) for x, y in P], fill=1)
+    for x0_, y0_, x1_, y1_, P in BUILT.p:
+        if x1_ > x0 and x0_ < x0 + W_ * RES and y1_ > y0 and y0_ < y0 + H_ * RES: d_.polygon([((x - x0) / RES, (y0 + H_ * RES - y) / RES) for x, y in P], fill=1)
     blk = np.array(im, dtype=bool); free = ~blk
     if free.sum() < 50: return []
     dt = ndimage.distance_transform_edt(free) * RES
@@ -932,6 +986,8 @@ if main_roads:
             if Lp > 3.5 * math.hypot(r0['x'] - fm[0], r0['y'] - fm[1]) + 60: ROUTE = []
         if not ROUTE: ROUTE = [[round(fm[0], 1), round(fm[1], 1)], [r0['x'], r0['y']]]
 if OV['route'] and len(OV['route']) > 1: ROUTE = [[round(x, 1), round(y, 1)] for x, y in OV['route']]  # his drawn path
+if ROUTE:  # same gate for the moving light / car
+    ROUTE = GD.clear_line(ROUTE, BUILT, (cx, cy), 12)
 # at most 7 stops (each needs a few seconds): keep the main zone, the nearest block, the nearest green, then the nearest others
 if len(pick) > 7:
     must = [p_ for p_ in pick if p_['key'] in ('zone', 'green') or p_.get('nearest_block')]
@@ -964,6 +1020,15 @@ for nm, k, x, y, d in EXTRA:
     if ph and os.path.exists(ph):
         r_ = prep_photo(ph, f'auto/lm{len(pick)}.jpg', nm)
         if r_: pick[-1]['photo'], pick[-1]['photo_ar'] = r_
+
+def cap_stops(k=7):
+    """never more than 7 stops, the places he asked for included: the far ordinary ones go first"""
+    global pick
+    while len(pick) > k:
+        rest = [p_ for p_ in pick if not (p_['mine'] or p_.get('photo') or p_['key'] in ('zone', 'green'))]
+        rest = [p_ for p_ in rest if p_.get('nearest_block')] or rest or [p_ for p_ in pick if p_['key'] != 'zone']
+        pick.remove(max(rest, key=lambda p_: p_['m']))
+cap_stops()
 
 # ---------- «ملف القطعة»: put each of his photos where it belongs ----------
 # zone -> the services-zone stop; mosque/school/... -> that service's stop; «معلم: اسم | حرف» -> its own stop;
@@ -1004,6 +1069,7 @@ for k_, it in enumerate(DOS_ITEMS):
         GALLERY.append(card); why = '' if role in ('feature', 'street') else f' (مالقيتش {DKIND_AR.get(kind or role, "مكانها")} قريب على الخريطة)'
         DOSSIER_DONE.append(f'صورة {no}{how}: في «مميزات القطعة» قرب الآخر — {card["label"] or "من غير عنوان"}{why}')
     else: DOSSIER_DONE.append(f'صورة {no}: زيادة عن 8 صور مميزات، ماظهرتش')
+cap_stops()
 FEATURES = []
 # lines that explain his drawing to the factory («الخطوط الصفراء التي بالصورة تدل على...») are not features: never written or spoken
 EXPLAINS = re.compile(r'(?:ال)?(?:خط|خطوط|سهم|اسهم|لون)\s+(?:ال)?(?:ا?صفر|صفراء|احمر|حمراء|ازرق|زرقاء|اخضر|خضراء|برتقالي)|(?:ال)?سهم\s+(?:بيشير|يشير)|(?:في|ب|علي)\s*ال(?:صوره|صورة)|بالصور[هة]|(?:الخط|الخطوط|السهم|اللون).*\s(?:تدل|يدل|معناه|معناها|يشير|تشير)\s')
@@ -1012,7 +1078,7 @@ for t_ in DOS.get('texts', []):
     for ln in re.split(r'[\n،,؛;]+|\s-\s', str(t_)):
         ln = re.sub(r'\s+', ' ', ln).strip(' .-•*')
         if EXPLAINS.search(ar_norm(ln)): EXPLAINED.append(ln); continue
-        if 3 <= len(ln) <= 60 and ln not in FEATURES: FEATURES.append(ln)
+        if 3 <= len(ln) <= 60 and GD.spell(ln) not in FEATURES: FEATURES.append(GD.spell(ln))
 FEATURES = FEATURES[:6]
 if FEATURES: DOSSIER_DONE.append('المميزات اللي هتتكتب وتتقال: ' + '، '.join(FEATURES))
 if EXPLAINED: DOSSIER_DONE.append('شرح للرسم، مش هيتكتب ولا يتقال: ' + '، '.join(EXPLAINED)[:200])
@@ -1026,6 +1092,20 @@ for b in load('obld'):
     bx = sum(p[0] for p in P) / len(P); by = sum(p[1] for p in P) / len(P); d = math.hypot(bx, by)
     if d > 2400 or math.hypot(bx - cx, by - cy) < 30: continue
     bl.append({'p': [list(p) for p in P], 'h': b['h'], 'c': b['c'], 'rt': round(40 + 60 * d / 2400)})
+# a few simple models of the services on that land (illustration, like the other new buildings): mosque, school, mall...
+ZONE_SITES = []
+if ZGRID:
+    near_b = [(sum(q[0] for q in b['p']) / len(b['p']), sum(q[1] for q in b['p']) / len(b['p'])) for b in bl if abs(b['p'][0][0] - cx) < 450 and abs(b['p'][0][1] - cy) < 450]
+    KM = [('مسجد', 'mosque'), ('مدارس', 'school'), ('مدرسة', 'school'), ('مول', 'mall'), ('تجار', 'mall'), ('مستشفى', 'hospital'), ('صح', 'hospital'), ('طبي', 'hospital'), ('حضانة', 'nursery')]
+    kinds = []
+    for t in zst.get('items', []):
+        k_ = next((v for w, v in KM if w in t), None)
+        if k_ and k_ not in kinds: kinds.append(k_)
+    for k_ in kinds[:5]:
+        ok = [g for g in ZGRID if g[2] >= 19 and math.hypot(g[0] - cx, g[1] - cy) > 55 and all(math.hypot(g[0] - s_['x'], g[1] - s_['y']) >= 42 for s_ in ZONE_SITES)
+              and all(math.hypot(g[0] - b[0], g[1] - b[1]) > 26 for b in near_b) and math.hypot(g[0] - zst['x'], g[1] - zst['y']) > 14]
+        if not ok: break
+        g = min(ok, key=lambda g: math.hypot(g[0] - zst['x'], g[1] - zst['y'])); ZONE_SITES.append({'k': k_, 'x': round(g[0], 1), 'y': round(g[1], 1)})
 greens = [P for P in L['green'] if len(P) > 2] + [[(round(a - LX + SDX, 1), round(c - LY + SDY, 1)) for a, c in dq(g)] for g in load('ogreen')]
 greens = [P for P in greens if any(abs(x) < R and abs(y) < R for x, y in P) and area(P) > 200]
 trees = []
@@ -1172,7 +1252,10 @@ meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': ro
         'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
-        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'street_photos': STREET_PHOTOS, 'gallery': GALLERY, 'features': FEATURES, 'buildings': bl, 'trees': trees, 'R': R}
+        'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'zone': ({'poly': [[round(x, 1), round(y, 1)] for x, y in ZONE_POLY], 'sites': ZONE_SITES} if len(ZONE_POLY) > 2 else None), 'street_photos': STREET_PHOTOS, 'gallery': GALLERY, 'features': FEATURES, 'buildings': bl, 'trees': trees, 'R': R}
+QA = GD.verify(data, BUILT)  # last look before the render: check_plots.py fails on any of these, run-job tells the person
+meta['qa'] = QA
+if QA: print('QUALITY:', '; '.join(QA), file=sys.stderr)
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 print(json.dumps({k: meta[k] for k in ('plot', 'area', 'front', 'depth', 'facade', 'corner', 'garden', 'district', 'resolved_by')}, ensure_ascii=False))
 print(json.dumps([(p['name'], p['km']) for p in pick], ensure_ascii=False))

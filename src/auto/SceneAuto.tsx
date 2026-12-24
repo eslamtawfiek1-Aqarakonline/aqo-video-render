@@ -6,11 +6,12 @@ import {TextGeometry} from 'three/examples/jsm/geometries/TextGeometry.js';
 import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
-import {TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
+import {ZONE, TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
 import {radialTexture, labelTexture as labelTex0, pinTexture} from '../textures';
 import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt} from './timelineAuto';
 const VILLAS:any[]=[];
-import {HEAD} from './timelineAuto';
+import {HEAD, svcStart, svcLen} from './timelineAuto';
+import {Zone} from './Zone';
 import {ACTIVE, directedLight} from './director';
 import {LK, CLASSIC, LENS, lensFov} from './look';
 import {styledBuildings, styledTrees, clip} from './lookScene';
@@ -45,11 +46,11 @@ const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing
 export const dusk=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
 export const night=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
 // night intro: city lights switch on in a wave that travels with the camera toward the plot
-export const revealR=(f:number)=>INTRO==='night'&&f<T.plotIn+20?lerp(250,3200,clamp(f,10,T.plotIn-30,Easing.inOut(Easing.quad))):1e7;
-function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
+export const revealR=(f:number)=>INTRO==='night'&&f<T.plotIn+20?lerp(1250,3600,clamp(f,0,T.plotIn-30,Easing.inOut(Easing.quad))):1e7; // the first frame already shows a lit city (it is the cover picture too)
+function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false, // depth is tested: this ground layer is drawn after the buildings and used to wipe them out at night
   uniforms:{map:{value:map},uOp:{value:0},uB:{value:1.5},uO:{value:new THREE.Vector2(INTRO_O[0],INTRO_O[1])},uR:{value:1e7}},
   vertexShader:'varying vec2 vUv; varying vec3 vW; void main(){vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader:'uniform sampler2D map; uniform float uOp; uniform float uB; uniform vec2 uO; uniform float uR; varying vec2 vUv; varying vec3 vW; void main(){ vec3 c=texture2D(map,vUv).rgb; float d=distance(vW.xz,uO); float lit=1.0-smoothstep(uR-160.0,uR,d); float edge=(1.0-smoothstep(0.0,120.0,abs(d-uR+60.0)))*step(d,uR+40.0); gl_FragColor=vec4(c*mix(0.12,uB,lit)+vec3(1.0,0.78,0.4)*edge*0.8, uOp);}'});}
+  fragmentShader:'uniform sampler2D map; uniform float uOp; uniform float uB; uniform vec2 uO; uniform float uR; varying vec2 vUv; varying vec3 vW; void main(){ vec3 c=texture2D(map,vUv).rgb; float d=distance(vW.xz,uO); float lit=1.0-smoothstep(uR-160.0,uR,d); float edge=(1.0-smoothstep(0.0,120.0,abs(d-uR+60.0)))*step(d,uR+40.0); gl_FragColor=vec4(c*mix(uB*0.55,uB,lit)+vec3(1.0,0.78,0.4)*edge*0.8, uOp);}'});}
 const mixC=(a:string,b:string,c:string,d:number,n:number)=>new THREE.Color(a).lerp(new THREE.Color(b),d).lerp(new THREE.Color(c),n);
 
 function buildingMaterial(){
@@ -85,7 +86,7 @@ function buildingMaterial(){
         float lit = step(0.45,hh(cell))*(1.0-step(uR-60.0*hh(cell+7.0),distance(vWP.xz,uO)));
         vec3 wc = mix(vec3(1.0,0.74,0.42), vec3(0.8,0.9,1.0), step(0.7,hh(cell+3.1)));`)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-        totalEmissiveRadiance += win*lit*wc*1.6*uNight;`);
+        totalEmissiveRadiance += win*lit*wc*1.6*uNight + pal*0.045*uNight; // moonlight: never a pitch black box`);
   };
   return {m,u};
 }
@@ -165,6 +166,22 @@ const CornerMark:React.FC<{f:number;a:number;b:number;glow:THREE.Texture}>=({f,a
     <mesh position={[0,4*p,0]}><cylinderGeometry args={[0.35,0.35,8*p+0.01,10]}/><meshBasicMaterial color={CLASSIC?'#fff2b0':LK.accent2} toneMapped={false} transparent opacity={0.85*o*(1-clamp(f,T.numbers-10,T.numbers)*(1-clamp(f,T.orbit-5,T.orbit+15)))}/></mesh>
   </group>;};
 
+// labels never sit under / over the red pin: where a label goes is decided once, for the moment it is read, and stays there
+const EYE=new THREE.PerspectiveCamera(52,1080/1920,1,60000), E0=new THREE.Vector3();
+function labelSpot(f:number,p:[number,number,number],w:number,h:number,pinTop:number,pinH:number,pinA:number,first:[number,number]):THREE.Vector2{
+  const {pos,tgt,fov}=camAt(f);EYE.fov=lensFov(fov||52);EYE.position.set(tgt[0]+(pos[0]-tgt[0])*LENS,tgt[1]+(pos[1]-tgt[1])*LENS,tgt[2]+(pos[2]-tgt[2])*LENS);
+  EYE.lookAt(tgt[0],tgt[1],tgt[2]);EYE.updateMatrixWorld();EYE.updateProjectionMatrix();
+  const k=EYE.projectionMatrix.elements, kx=k[0]/LENS, ky=k[5]/LENS;
+  const at=(q:number[])=>{E0.set(q[0],q[1],q[2]).project(EYE);return [E0.x,E0.y];};
+  const [x,y]=at(p),[px,py]=at([PLOT.cx,pinTop,PLOT.cz]);const pw=pinH*pinA*kx/2+0.03, ph=pinH*ky+0.02;
+  const W=w*kx,H=h*ky;
+  const cost=(c:[number,number])=>{const x0=x-c[0]*W,y0=y-c[1]*H;const ox=Math.max(0,Math.min(x0+W,px+pw)-Math.max(x0,px-pw)),oy=Math.max(0,Math.min(y0+H,py+ph)-Math.max(y0,py-0.03));
+    return ox*oy*50+Math.max(0,x0+W-0.96)+Math.max(0,-0.96-x0);};
+  const all:[number,number][]=[first,[0.5,-0.25],[0.5,1.3],[-0.12,0.5],[1.12,0.5],[-0.1,1.2],[1.1,1.2],[0.5,1.9]];
+  let best=all[0];for(const c of all)if(cost(c)<cost(best)-1e-4)best=c;
+  return new THREE.Vector2(best[0],best[1]);
+}
+
 // still = a clean picture for the AI clips: fixed moment, own camera and light, no labels or marks
 export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const frame=useCurrentFrame();const f=still?still.f:frame;
@@ -241,6 +258,10 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const plotShape=useMemo(()=>shapeOf(PLOT_PTS as any),[]);
   const plotFlat=useMemo(()=>flatGeo(PLOT_PTS as any),[]);
 
+  // label places (see labelSpot)
+  const lmSpot=useMemo(()=>LANDMARKS.map((l:any,i:number)=>{const s=slotAt(i);return labelSpot(Math.round(svcStart(i)+svcLen(i)*(s.go[1]+s.hold)/2),[l.x,10,l.z],0.085*lmLabels[i].aspect,0.085,20,0.05,pin.aspect,l.key==='zone'&&ZONE?[0.5,-1.8]:[0.5,1.15]);}),[]); // the zone's label stands above its buildings
+  const cornerSpot=useMemo(()=>CORNER?labelSpot(T.numbers-22,[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],0.05*cornerLbl.aspect,0.05,34,0.07,pin.aspect,[0.5,0]):undefined,[]);
+
   // 700 m² numbers
   const numGeo=useMemo(()=>{const g=new TextGeometry(String(META.area),{font,size:8,depth:3,curveSegments:6,bevelEnabled:true,bevelThickness:0.35,bevelSize:0.25,bevelSegments:2});g.computeBoundingBox();const bb=g.boundingBox!;g.translate(-(bb.max.x+bb.min.x)/2,0,-1.5);g.userData.w=bb.max.x-bb.min.x;return g;},[]);
   const mGeo=useMemo(()=>new TextGeometry('m',{font,size:4.6,depth:2.2,curveSegments:6,bevelEnabled:true,bevelThickness:0.25,bevelSize:0.2,bevelSegments:2}),[]);
@@ -278,11 +299,11 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   cam.far=14000*LENS;cam.near=1+extra*0.5;clip.normal.set(tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]).normalize();clip.constant=-clip.normal.dot(V0.set(pos[0],pos[1],pos[2]));gl.localClippingEnabled=!CLASSIC;cam.fov=lensFov(fov||52);cam.updateProjectionMatrix();
   const D=still?still.D:dusk(f), N=still?still.N:night(f);
   if(!CLASSIC)scene.fog=new THREE.Fog(LK.fog,extra+2200,extra+9000);
-  else scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N,9000-1500*N);
+  else scene.fog=new THREE.Fog(mixC('#cfdcea','#e9a985','#141a30',D,N),1800+600*N+(INTRO==='night'&&f<T.plotIn?2600:0),9000-1500*N+(INTRO==='night'&&f<T.plotIn?4000:0));
   gl.toneMapping=THREE.ACESFilmicToneMapping;gl.toneMappingExposure=1.0+0.25*N;if(!CLASSIC)gl.toneMapping=THREE.NoToneMapping; // drawn colours stay as chosen
   gl.shadowMap.enabled=!LK.unlit;gl.shadowMap.type=THREE.PCFSoftShadowMap;
   bm.u.uNight.value=N;const rR=revealR(f);bm.u.uR.value=rR;
-  [nmFar,nmNear].forEach(m=>{if(!m)return;m.uniforms.uOp.value=N;m.uniforms.uR.value=rR;m.uniforms.uB.value=INTRO==='night'&&f<T.plotIn?3.2:1.5;});
+  [nmFar,nmNear].forEach(m=>{if(!m)return;m.uniforms.uOp.value=N;m.uniforms.uR.value=rR;m.uniforms.uB.value=INTRO==='night'&&f<T.plotIn?4.2:1.5;});
   roadTubes.forEach(r=>{r.mat.uniforms.t.value=f/30;r.mat.uniforms.p.value=clamp(f,T.junction-10,T.junction+30)*(1-clamp(f,T.routes+20,T.routes+60));});
   const sunA=lerp(Math.PI/4,Math.PI*0.97,D); const sunEl=lerp(0.9,0.1,D);
   const sunDir=new THREE.Vector3(Math.cos(sunA)*Math.cos(sunEl),Math.sin(sunEl),Math.sin(sunA)*Math.cos(sunEl));
@@ -306,7 +327,8 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   dust.v.forEach((v,i)=>{dp.setXYZ(i,PLOT.cx+v[0]*dt*1.6,Math.max(0.3,v[1]*dt*1.5-0.6*dt*dt*2),PLOT.cz+v[2]*dt*1.6);});dp.needsUpdate=true;
   const dustO=f<LAND?0:Math.max(0,1-(f-LAND)/70)*0.55; // light dust: the voice-over runs over this part
   if(route){route.mat.uniforms.p.value=routeP(f);route.mat.uniforms.t.value=f/30;route.mat.uniforms.o.value=1-clamp(f,T.routes+50,T.routes+80);}
-  const dimO=clamp(f,T.numbers+40,T.numbers+60)*(1-clamp(f,T.orbit-5,T.orbit+10));
+  // lengths are written on the plot's edges while it is seen from above; once the area number stands on the plot they would cover it (the card says them then)
+  const dimO=clamp(f,T.boxUp+25,T.boxUp+40)*(1-clamp(f,T.numbers-14,T.numbers-4));
   routes.forEach((r,i)=>{r.mat.uniforms.p.value=f<T.routes?0:lineProgress(f,i);});
   const jO=clamp(f,T.junction+30,T.junction+50)*(1-clamp(f,T.routes,T.routes+20));
   const sprite=(key:string,p:[number,number,number],lab:{tex:THREE.Texture;aspect:number},sc:number,o:number,center?:THREE.Vector2)=>!still&&o>0.001&&<sprite renderOrder={20} key={key} position={p} center={center||new THREE.Vector2(0.5,0.5)} scale={[sc*lab.aspect/LENS,sc/LENS,1]}><spriteMaterial fog={false} map={lab.tex} sizeAttenuation={false} depthTest={false} transparent opacity={o} toneMapped={false}/></sprite>;
@@ -353,7 +375,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
     {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
     {!still&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}
-    {CORNER&&f>T.boxUp+60&&f<T.junction&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5))+clamp(f,T.orbit+60,T.orbit+75)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
+    {CORNER&&f>T.boxUp+60&&f<T.numbers+5&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5)),cornerSpot)}
     {GARDEN.length>3&&f>T.orbit+55&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55,T.orbit+70)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
     {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
     {/* 700 m² facing south-east (toward the road) */}
@@ -391,6 +413,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       m.uniforms.uP.value=clamp(ph,slotAt(i).go[1]-0.03,slotAt(i).go[1]+0.12,Easing.inOut(Easing.cubic));m.uniforms.uO.value=1-clamp(ph,0.95,1.04);
       const hgt=sizeAt(i).h*0.3, wid=hgt*(l.photo_ar||1.4);
       return <mesh key={'ph'+i} material={m} position={[l.x,hgt*0.5+4,l.z]} quaternion={camera.quaternion.clone()}><planeGeometry args={[wid,hgt]}/></mesh>;})}
+    {!still&&<Zone f={f} N={N} face={Math.atan2(-HEADX,-HEADZ)}/>}
     {/* routes + landmarks */}
     {f>=T.routes&&routes.map((r,i)=>{const l=LANDMARKS[i];const ph=svcPhase(f,i);const o=clamp(ph,slotAt(i).go[1]-0.06,slotAt(i).go[1]+0.04,Easing.out(Easing.cubic));
       const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,0.96,1.02)):0;const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
@@ -399,7 +422,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       <mesh position={[l.x,60,l.z]}><cylinderGeometry args={[6,10,120,16,1,true]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={0.35*(CLASSIC?1:0.6)*o} depthWrite={false} blending={BL} side={THREE.DoubleSide} toneMapped={false}/></mesh>
       <mesh rotation-x={-Math.PI/2} position={[l.x,1.5,l.z]}><planeGeometry args={[220,220]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.8)*o} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
       {mine&&<mesh rotation-x={-Math.PI/2} position={[l.x,2,l.z]} scale={20+ring*60}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={lo*(1-ring)} depthWrite={false} toneMapped={false}/></mesh>}
-      {sprite('lm'+i,[l.x,10,l.z],lmLabels[i],pop,lo,new THREE.Vector2(0.5,1.15))}
+      {sprite('lm'+i,[l.x,10,l.z],lmLabels[i],pop,lo,lmSpot[i])}
     </group>;})}
     {f>=T.junction-10&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.05/LENS*pin.aspect,0.05/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
   </>;
