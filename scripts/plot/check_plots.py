@@ -65,10 +65,15 @@ def coverage():
 holes = coverage(); print('mujawara number series:', 'complete' if not holes else holes); bad += bool(holes)
 
 
+# every marker stands where its written distance says (the main zone is outlined instead, its number is to the near side)
+def misplaced(d):
+    return [(l['name'], l['m'], round(math.hypot(l['x'], l['y']))) for l in d['landmarks'] if l['key'] != 'zone' and abs(math.hypot(l['x'], l['y']) - l['m']) > 90]
+
+
 def run(args):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto')
     r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--out', d], capture_output=True, text=True)
-    try: m = json.load(open(f'{d}/src/auto/plot.json'))['meta']
+    try: m = json.load(open(f'{d}/src/auto/plot.json')); far = misplaced(m); m = m['meta']; m['far'] = far
     except Exception: m = None
     return r, m
 
@@ -77,8 +82,8 @@ last = lambda r: json.loads(r.stdout.strip().split('\n')[-1])
 with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL + SCENES))
 for (args, area), (r, m) in zip(REF, done):
     if m is None: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
-    nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and not m.get('qa') and math.hypot(*nc) < 40 and 'warning' not in r.stderr
-    print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade'], m.get('qa') or ''); bad += not ok
+    nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and not m.get('qa') and not m['far'] and math.hypot(*nc) < 40 and 'warning' not in r.stderr
+    print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade'], m.get('qa') or '', m['far'] or ''); bad += not ok
     if '17A 46' in args and 'جنوبية شرقية' in m['facade']: print('FAIL 17A 46: a footpath counted as a street'); bad += 1
 for (args, k), (r, _) in zip(PICK, done[len(REF):]):
     ok = r.returncode == 3 and len(last(r)['choose']) == k
@@ -87,6 +92,6 @@ for (args, word), (r, _) in zip(FAIL, done[len(REF) + len(PICK):]):
     ok = r.returncode == 2 and word in last(r)['error']
     print('ok  ' if ok else 'FAIL', 'refuse', ' '.join(args), r.stdout[-300:], r.stderr[-300:]); bad += not ok
 for (args, _), (r, m) in zip(SCENES, done[len(REF) + len(PICK) + len(FAIL):]):
-    ok = m is not None and not m.get('qa') and 'Traceback' not in r.stderr
-    print('ok  ' if ok else 'FAIL', 'scene', ' '.join(args[:-2]), (m or {}).get('qa') or '', '' if m else r.stderr[-300:]); bad += not ok
+    ok = m is not None and not m.get('qa') and not m['far'] and 'Traceback' not in r.stderr
+    print('ok  ' if ok else 'FAIL', 'scene', ' '.join(args[:-2]), (m or {}).get('qa') or '', (m or {}).get('far') or '', '' if m else r.stderr[-300:]); bad += not ok
 sys.exit(1 if bad else 0)

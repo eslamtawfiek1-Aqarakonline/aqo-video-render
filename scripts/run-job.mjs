@@ -8,7 +8,7 @@ import {refitShots} from './voice-fit.mjs';
 import {buildTimingSheet} from './timing-sheet.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
-import {pickLook, lookNote, stripLook, LOOK_AR} from './look.mjs';
+import {pickLook, lookNote, stripLook, unknownLooks, LOOKS, LOOK_AR} from './look.mjs';
 import {makeSizes} from './sizes.mjs';
 import {master, inspect} from './master.mjs';
 import {kitShots, kitCaption} from './ai-kit.mjs';
@@ -36,6 +36,7 @@ let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
 let look = null; // visual style {look, said} for PlotAuto videos
 let checkNote = ''; // what the automatic check found (map facts before the render, the finished file after it)
+let oddLook = ''; // «شكل …» with a word the factory does not know
 let editsNote = ''; // which of the person's edits were applied
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
 
@@ -187,6 +188,7 @@ try {
     const said = {dossier: text('dossier'), script: text('script'), direction: text('direction'), edits: text('edits')};
     // real AI clips and their start pictures only fit the realistic style
     look = line === 'semi' || KIT ? {look: 'classic', said: true} : pickLook({plot, param: job.look, texts: Object.values(said)});
+    oddLook = unknownLooks(said.edits).pop() || '';
     for (const [k, v] of Object.entries(said)) if (stripLook(v) !== v) { job[k] = stripLook(v); delete job[k + '_b64']; }
     args.push('--look', look.look);
     console.log(lookNote(look, plot));
@@ -262,6 +264,7 @@ try {
       const m = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta || {};
       if (look.said && line !== 'semi') m.edits_done = [`الشكل (${LOOK_AR[look.look]})`, ...(m.edits_done || [])];
       if (m.edits || (look.said && line !== 'semi')) editsNote = (m.edits_done || []).length ? 'اتطبق من تعديلاتك: ' + m.edits_done.join('، ') : 'تعديلاتك وصلت، بس مافيهاش حاجة المصنع يعرف يطبقها لوحده لسه';
+      if (oddLook) editsNote = [`⚠️ «${oddLook.slice(0, 40)}» مش من الأشكال المعروفة. الأشكال: ${LOOKS.map((k) => LOOK_AR[k]).join('، ')}`, editsNote].filter(Boolean).join('\n');
       // «فهمت كده»: where each of his photos / notes went in the video
       const dz = [...dossier.notes, ...(m.dossier_done || [])];
       if (dz.length) editsNote = [editsNote, '📎 ملف القطعة:\n' + dz.map((x) => '• ' + x).join('\n')].filter(Boolean).join('\n');
