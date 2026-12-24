@@ -1,5 +1,5 @@
 import {Easing, interpolate} from 'remotion';
-import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER, META} from './mapAuto';
+import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER, META, ZONE} from './mapAuto';
 import TM0 from './timing.json';
 import {ACTIVE, directedCam, SvcInfo} from './director';
 const TM:any=TM0;
@@ -33,6 +33,8 @@ const DM=Math.max(250,...pool.map((l:any)=>l.m||0)); // how far the nearby servi
 const frame=(c:V,back:number,h:number)=>({pos:[c[0]-hx*back,h,c[2]-hz*back] as V,tgt:[c[0],0,c[2]] as V});
 const BASE_BACK=DM*0.95, BASE_H=DM*1.35;
 const sizeFor=(d:number)=>({back:Math.max(BASE_BACK,d*0.55),h:Math.max(BASE_H,d*0.75)});
+// the services land beside the plot is shown from close by, so its outline and buildings can be read
+const sizeOf=(i:number)=>{const l=LANDMARKS[i];const s=sizeFor(l.m||0);return l.key==='zone'&&ZONE&&l.m<400?{back:Math.min(s.back,215),h:Math.min(s.h,205)}:s;};
 const SVC=(i:number):V=>[LANDMARKS[i].x,0,LANDMARKS[i].z];
 const se=(d:number,h:number):V=>[P[0]+FACE[0]*d,h,P[2]+FACE[1]*d];
 const SD:[number,number]=[-FACE[1],FACE[0]];
@@ -70,7 +72,7 @@ function keyCam(f:number){
   return {pos:lerpV(a.pos,b.pos,t),tgt:lerpV(a.tgt,b.tgt,t)};
 }
 // inside one service slot: 0..go = line + camera travel plot -> service, go..hold = stay on the service, hold..1 = glide back to the plot
-export const sizeAt=(i:number)=>sizeFor(LANDMARKS[i].m||0);
+export const sizeAt=(i:number)=>sizeOf(i);
 // voice-fit.mjs writes one rhythm per service (TM.slots) so the card shows up when the voice names the place
 export type Slot={go:[number,number];hold:number};
 export const slotAt=(i:number):Slot=>(Array.isArray(TM.slots)&&TM.slots.length===N&&TM.slots[i])||TM.slot;
@@ -79,7 +81,7 @@ export const lineProgress=(f:number,i:number)=>{const {go}=slotAt(i);return ease
 // what the services part is doing at frame f (shared by the classic camera and the director)
 function svcInfo(f:number):SvcInfo|null{
   if(f<T.routes||f>=T.overview||!LANDMARKS.length)return null;
-  const i=svcIndex(f);const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
+  const i=svcIndex(f);const u=svcPhase(f,i), S=SVC(i), sz=sizeOf(i);
   const tgo=lineProgress(f,i), tback=ease((u-slotAt(i).hold)/(1-slotAt(i).hold));
   const c=lerpV(lerpV(P,S,tgo),P,tback);const k=Math.max(0,Math.min(1,tgo-tback));
   return {u,c,back:lerp(BASE_BACK,sz.back,k),h:lerp(BASE_H,sz.h,k),go:slotAt(i).go,hold:slotAt(i).hold};
@@ -90,7 +92,7 @@ export function camAt(f:number):{pos:V;tgt:V;fov?:number}{
   if(f<T.overview){
     const i=svcIndex(f);
     if(i<0||!LANDMARKS.length) return start;
-    const u=svcPhase(f,i), S=SVC(i), sz=sizeFor(LANDMARKS[i].m||0);
+    const u=svcPhase(f,i), S=SVC(i), sz=sizeOf(i);
     const tgo=lineProgress(f,i);
     const tback=ease((u-slotAt(i).hold)/(1-slotAt(i).hold));
     const c=lerpV(lerpV(P,S,tgo),P,tback);
