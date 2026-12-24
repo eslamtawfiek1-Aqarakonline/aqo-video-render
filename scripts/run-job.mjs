@@ -9,6 +9,7 @@ import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
 import {pickLook, lookNote, stripLook, LOOK_AR} from './look.mjs';
 import {makeSizes} from './sizes.mjs';
+import {master, inspect} from './master.mjs';
 import {kitShots, kitCaption} from './ai-kit.mjs';
 
 const ev = process.env.GITHUB_EVENT_PATH ? JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
@@ -33,6 +34,7 @@ let timing = null; // set for PlotAuto videos
 let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
 let look = null; // visual style {look, said} for PlotAuto videos
+let checkNote = ''; // what the automatic check found (map facts before the render, the finished file after it)
 let editsNote = ''; // which of the person's edits were applied
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
 
@@ -49,7 +51,7 @@ async function done(fields, file) {
   // the director's shot list + anything it could not follow
   if (file && (shots || look)) fd.append('director_note', styleNote());
   // the person's edits this video applied (from gen_plot meta.edits_done), so the bot can say «اتطبق: …»
-  if (file && editsNote) fd.append('edits_note', editsNote.slice(0, 900));
+  if (file && (editsNote || checkNote)) fd.append('edits_note', [editsNote.slice(0, checkNote ? 600 : 900), checkNote.slice(0, 290)].filter(Boolean).join('\n'));
   // voice-over: which engine read it + anything the person should know (line too long, quota out...)
   if (file && voice) {
     fd.append('voice_engine', voice.mode === 'music' ? 'موسيقى بس' : voice.engine || 'بدون صوت');
@@ -292,7 +294,8 @@ try {
   const total = {Plot98: 1500, PlotAuto: 1950}[comp];
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
-  const flags = ['--scale=0.75', '--crf=28', '--x264-preset=slow', ...chromeFlags, '--props=out/props.json', '--log=info'];
+  // light compression here: master.mjs makes the final file. The rate cap keeps the raw file sendable when that step is skipped
+  const flags = ['--scale=0.75', '--crf=21', '--x264-preset=medium', '--max-rate=5000k', '--buffer-size=10000k', ...chromeFlags, '--props=out/props.json', '--log=info'];
   let r;
   if (procs === 1) r = spawnSync('npx', [...base, out, ...flags], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   else {
@@ -331,6 +334,19 @@ try {
     const tail = (errs.length ? errs : lines.slice(-4)).join(' | ');
     throw new Error(`render failed (code ${r.status}${r.signal ? ', signal ' + r.signal : ''}): ${tail}`);
   }
+  await settle();
+  // sound level, colours, 1080x1920. A failure or a job near its time limit never costs the person the video
+  const minutes = process.uptime() / 60, LIMIT = Number(process.env.JOB_MINUTES || 60);
+  try {
+    if (minutes < LIMIT - 4) { const m = out.replace(/\.mp4$/, '_master.mp4'); master(out, m, {fast: minutes > LIMIT - 9}); fs.renameSync(m, out); }
+    else console.log('mastering skipped: job is', minutes.toFixed(0), 'minutes old');
+  } catch (e) { console.log('mastering skipped, sending the rendered file:', e.message); }
+  // the automatic check: reports, never stops
+  const found = [];
+  try { if (comp === 'PlotAuto') found.push(...(JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta?.qa || [])); } catch {}
+  try { if (minutes < LIMIT - 4) found.push(...inspect(out, {seconds: total / 30})); } catch (e) { console.log('check skipped:', e.message); }
+  if (found.length) checkNote = '🔎 الفحص التلقائي لاحظ:\n' + [...new Set(found)].slice(0, 4).map((x) => '• ' + x).join('\n');
+  console.log('automatic check:', found.length ? found.join(' | ') : 'ok');
   await settle();
   const mb = fs.statSync(out).size / 1e6;
   console.log('rendered', out, mb.toFixed(1), 'MB');
