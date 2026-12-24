@@ -1,5 +1,6 @@
 // Render one AQO video job (from a GitHub repository_dispatch payload) and send the MP4 back to n8n.
 import fs from 'node:fs';
+import os from 'node:os';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {writeTimingSheet} from './timing-sheet.mjs';
 import {buildVoice, autoLinesFor, scriptLines} from './voice.mjs';
@@ -297,6 +298,15 @@ try {
   const base = ['remotion', 'render', 'src/index.ts', comp];
   // light compression here: master.mjs makes the final file. The rate cap keeps the raw file sendable when that step is skipped
   const flags = ['--scale=0.75', '--crf=21', '--x264-preset=medium', '--max-rate=5000k', '--buffer-size=10000k', ...chromeFlags, '--props=out/props.json', '--log=info'];
+  // the sound of the whole video in one piece (about half a minute, no 3D), put on the joined picture below. If that fails
+  // the parts carry their own sound as before.
+  const sound = 'out/sound.wav'; let whole = false;
+  if (procs > 1) {
+    fs.rmSync(sound, {force: true});
+    const w = spawnSync('npx', ['remotion', 'render', 'src/index.ts', 'PlotSound', sound, '--codec=wav', '--props=out/props.json', '--log=error', ...chromeFlags.filter((x) => !x.startsWith('--concurrency')), `--concurrency=${Math.min(4, os.cpus().length)}`], {encoding: 'utf8', maxBuffer: 64 << 20, timeout: 240_000});
+    whole = w.status === 0 && fs.existsSync(sound) && Math.abs(fs.statSync(sound).size / (48000 * 4) - total / 30) < 0.5;
+    console.log('sound in one piece:', whole ? 'ok' : 'failed, using the sound of the parts ' + String(w.stderr || w.error || '').slice(-300));
+  }
   let r;
   if (procs === 1) r = spawnSync('npx', [...base, out, ...flags], {encoding: 'utf8', maxBuffer: 256 * 1024 * 1024});
   else {
@@ -307,7 +317,7 @@ try {
       const a = i * per, b = Math.min(total - 1, a + per - 1);
       if (a > b) break;
       jobs.push(new Promise((res) => {
-        const c = spawn('npx', [...base, `out/part${i}.mp4`, ...flags, `--frames=${a}-${b}`]);
+        const c = spawn('npx', [...base, `out/part${i}.mp4`, ...flags, ...(whole ? ['--muted'] : []), `--frames=${a}-${b}`]);
         let o = '', last = -1;
         const eat = (d) => {
           o += d; if (o.length > 4e6) o = o.slice(-2e6);
@@ -325,7 +335,7 @@ try {
     else {
       fs.writeFileSync('out/list.txt', rs.map((_, i) => `file part${i}.mp4`).join('\n'));
       // re-encode audio only (continuous), copy video
-      r = spawnSync('npx', ['remotion', 'ffmpeg', '-y', '-f', 'concat', '-i', 'out/list.txt', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', out], {encoding: 'utf8'});
+      r = spawnSync('npx', ['remotion', 'ffmpeg', '-y', '-f', 'concat', '-i', 'out/list.txt', ...(whole ? ['-i', sound, '-map', '0:v:0', '-map', '1:a:0'] : []), '-c:v', 'copy', '-c:a', 'aac', '-b:a', whole ? '192k' : '128k', out], {encoding: 'utf8'});
     }
   }
   process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');

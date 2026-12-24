@@ -15,6 +15,7 @@ import {fitTiming, serviceLead, spokenSeconds, MAX_RATE} from './voice-fit.mjs';
 const DIR = 'public/voice';
 const SR = 24000; // Gemini returns 16-bit mono PCM at 24 kHz
 const LEAD = 0.3, GAP = 0.15; // seconds after the part starts / between two lines
+const DOUBT = 0.1; // splitPcm cost above which the lines may be cut in the wrong place
 const VOICES = {
   gemini: {female: 'Kore', male: 'Charon'},
   edge: {female: 'ar-EG-SalmaNeural', male: 'ar-EG-ShakirNeural'},
@@ -105,44 +106,62 @@ function wav(pcm, file) {
   fs.writeFileSync(file, Buffer.concat([h, pcm]));
 }
 
-// split one long PCM (all lines read with pauses between them) at the pauses that match the texts
+// split one long PCM (all lines read one after the other) into the lines.
+// The model often makes the pause after a comma as long as the one between two lines, so neither the longest pauses nor the
+// length of a line alone are enough (video 397, Dec 24: lines cut in the wrong place played over the wrong part). Every line is
+// therefore matched phrase by phrase: «مسجد… على بعد 330 متر» must sound like a short piece, a pause, a longer piece.
+const phrasesOf = (t) => String(t).split(/[،,.؛…:؟!]+/).map((x) => x.trim()).filter((x) => /[\u0621-\u064A\d]/.test(x));
+// what is sent to the voice: a short line is said in one breath, so the only pauses are the ones between lines
+export const sayText = (t) => String(t).trim().split(/\s+/).length <= 9 ? String(t).replace(/\s*…\s*/g, ' ').trim() : String(t).replace(/\s*…\s*/g, '، ');
 export function splitPcm(pcm, texts) {
-  const n = texts.length;
-  const win = Math.round(SR * 0.02), samples = Math.floor(pcm.length / 2), rms = [];
+  const W = 0.02, win = Math.round(SR * W), samples = Math.floor(pcm.length / 2), rms = [];
   for (let i = 0; i + win <= samples; i += win) {
     let s = 0; for (let k = i; k < i + win; k++) { const v = pcm.readInt16LE(k * 2); s += v * v; }
     rms.push(Math.sqrt(s / win));
   }
   const peak = Math.max(1, ...rms), quiet = peak * 0.03;
-  const gaps = []; let st = -1;
-  rms.forEach((r, i) => { if (r < quiet) { if (st < 0) st = i; } else if (st >= 0) { gaps.push([st, i]); st = -1; } });
   const first = rms.findIndex((r) => r >= quiet), last = rms.length - 1 - [...rms].reverse().findIndex((r) => r >= quiet);
-  const inner = gaps.filter(([a, b]) => a > first && b <= last && (b - a) * 0.02 >= 0.2);
-  if (inner.length < n - 1) return null;
-  // choose the n-1 pauses so that every piece is as long as its own text should take. The longest pauses alone are not enough:
-  // a pause after a comma can be longer than the one between two lines, and then every following line plays over the wrong part
-  const span = last + 1 - first, sumW = texts.reduce((a, t) => a + spokenSeconds(t), 0);
-  const want = texts.map((t) => spokenSeconds(t) / sumW), quietIn = inner.reduce((a, [x, y]) => a + (y - x), 0);
-  const talk = Math.max(1, span - Math.min(quietIn, (n - 1) * 100)); // windows of speech, pauses between lines (about 2 s) left out
-  const pts = [[first, first], ...inner, [last + 1, last + 1]], K = pts.length;
-  const cost = (i, j, k) => { const d = pts[j][0] - pts[i][1]; return d <= 0 ? 1e9 : Math.log(d / (want[k] * talk)) ** 2 - (j < K - 1 ? 0.12 * Math.min(2, (pts[j][1] - pts[j][0]) * 0.02) : 0); };
-  let best = pts.map((_, j) => (j ? cost(0, j, 0) : Infinity)); const from = [];
-  for (let k = 1; k < n; k++) {
-    const nb = Array(K).fill(Infinity), fr = Array(K).fill(-1);
-    for (let j = k + 1; j < K; j++) for (let i = k; i < j; i++) { const c = best[i] + cost(i, j, k); if (c < nb[j]) { nb[j] = c; fr[j] = i; } }
-    best = nb; from.push(fr);
+  if (first < 0) return null;
+  const gaps = []; let st = -1;
+  rms.forEach((r, i) => { if (r < quiet) { if (st < 0) st = i; } else if (st >= 0) { if (st > first && (i - st) * W >= 0.14) gaps.push([st, i]); st = -1; } });
+  // phrases in order; `end` = the last phrase of its line: there must be a pause after it
+  const ph = texts.flatMap((t, line) => { const p = phrasesOf(t); return (p.length ? p : [t]).map((x, i, a) => ({line, end: i === a.length - 1, sec: spokenSeconds(x)})); });
+  const pts = [[first, first], ...gaps, [last + 1, last + 1]], K = pts.length, N = ph.length, n = texts.length;
+  if (K - 1 < n) return null;
+  const lenOf = (j) => (pts[j][1] - pts[j][0]) * W;
+  const quietTo = [0]; for (let j = 1; j < K; j++) quietTo[j] = quietTo[j - 1] + lenOf(j);
+  const speech = (i, j) => (pts[j][0] - pts[i][1]) * W - (quietTo[j - 1] - quietTo[i]); // spoken seconds between two pauses
+  const scale = speech(0, K - 1) / ph.reduce((a, p) => a + p.sec, 0);
+  const mid = gaps.map(([x, y]) => (y - x) * W).sort((x, y) => x - y)[Math.floor(gaps.length / 2)] || 0.3;
+  // best[p][j] = cheapest way to have said the first p phrases when pause j starts
+  const best = Array.from({length: N + 1}, () => Array(K).fill(Infinity)), from = Array.from({length: N + 1}, () => Array(K).fill(null));
+  best[0][0] = 0;
+  for (let p = 1; p <= N; p++) for (let j = 1; j < K; j++) {
+    if ((p === N) !== (j === K - 1)) continue;
+    let sec = 0;
+    for (let q = p - 1; q >= 0; q--) { // phrases q+1..p were said without a pause at their comma
+      if (q < p - 1 && ph[q].end) break;
+      sec += ph[q].sec;
+      for (let i = j - 1; i >= 0; i--) {
+        if (best[q][i] === Infinity) continue;
+        const d = speech(i, j), r = Math.log(d / (sec * scale));
+        if (r > 1.3) break;
+        // a hesitation inside a phrase is possible but rare, more so when it is long
+        let c = best[q][i] + (r * r) * 7 + (p - 1 - q) * 0.35;
+        for (let k = i + 1; k < j; k++) c += 0.7 + lenOf(k) * 1.5;
+        if (j < K - 1) c += (ph[p - 1].end ? -1 : 1) * 1.5 * Math.max(-1.5, Math.min(1.5, Math.log(lenOf(j) / mid)));
+        if (c < best[p][j]) { best[p][j] = c; from[p][j] = [q, i]; }
+      }
+    }
   }
-  const cutIdx = []; for (let k = n - 2, j = K - 1; k >= 0; k--) { j = from[k][j]; if (j < 1) return null; cutIdx.unshift(j); }
-  const cut = cutIdx.map((j) => pts[j]);
-  const bounds = [first, ...cut.flatMap(([a, b]) => [a, b]), last + 1];
-  const parts = [];
-  for (let i = 0; i < n; i++) {
-    const a = Math.max(0, bounds[2 * i] - 3) * win, b = Math.min(rms.length, bounds[2 * i + 1] + 4) * win;
-    parts.push(pcm.subarray(a * 2, b * 2));
-  }
-  // a piece far from its expected length = a line skipped, merged or cut in the wrong place: use another engine instead
-  const secs = parts.map((x) => x.length / 2 / SR), scale = secs.reduce((a, b) => a + b, 0) / sumW;
-  if (secs.some((x, i) => x / (spokenSeconds(texts[i]) * scale) > 2.2 || x / (spokenSeconds(texts[i]) * scale) < 0.42)) return null;
+  if (!Number.isFinite(best[N][K - 1])) return null;
+  const cut = []; for (let p = N, j = K - 1; p > 0;) { if (ph[p - 1].end) cut.unshift(pts[j]); [p, j] = from[p][j]; }
+  const parts = []; let a = first;
+  for (const [x, y] of cut) { parts.push(pcm.subarray(Math.max(0, a - 3) * win * 2, Math.min(rms.length, x + 4) * win * 2)); a = y; }
+  // a piece far from its expected length = a line skipped or merged by the model: use another model instead
+  const secs = parts.map((x) => x.length / 2 / SR), sumW = texts.reduce((s, t) => s + spokenSeconds(t), 0), sc = secs.reduce((x, y) => x + y, 0) / sumW;
+  if (parts.length !== n || secs.some((x, i) => x / (spokenSeconds(texts[i]) * sc) > 2 || x / (spokenSeconds(texts[i]) * sc) < 0.45)) return null;
+  parts.cost = best[N][K - 1] / N; // lower = surer
   return parts;
 }
 
@@ -161,12 +180,14 @@ async function geminiTTS(lines, gender) {
   const voice = VOICES.gemini[gender] || VOICES.gemini.female;
   // the newest / most natural model first; a model that is missing (404) or out of free quota (429) hands over to the next one
   const models = (process.env.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts').split(',').map((x) => x.trim()).filter(Boolean);
+  const say = lines.map((l) => sayText(l.text));
   // direction for a human, unhurried performance (not an "announcer" read)
   const prompt = 'أنت معلّق بشري حقيقي بتحكي لصاحبك عن فرصة عقارية عجبتك فعلاً، بلهجة مصرية عادية وطبيعية جداً. ' +
     'اتكلم بنبرة دافية وهادية وواثقة، من غير مبالغة ولا صوت إعلانات ولا قراءة حروف. ' +
     'خلّي الإيقاع طبيعي ونشيط من غير مط، وخد نفس بسيط عند الفاصلة، وانزل بصوتك آخر كل جملة زي ما الناس بتتكلم. ' +
-    'اسكت ثانيتين كاملين بين كل جملة والتانية، ومتقولش أرقام الجمل:\n\n' + lines.map((l) => l.text.replace(/\s*…\s*/g, '، ')).join('\n\n');
+    'اسكت ثانيتين كاملين بين كل جملة والتانية، ومتقولش أرقام الجمل:\n\n' + say.join('\n\n');
   const fails = [];
+  let done = null; // the surest cut so far; a doubtful one makes the next model try too
   for (const model of models) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key},
@@ -177,10 +198,17 @@ async function geminiTTS(lines, gender) {
     const j = await r.json();
     const b64 = j?.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data;
     if (!b64) { fails.push(`${model}: no audio`); continue; }
-    const parts = splitPcm(Buffer.from(b64, 'base64'), lines.map((l) => l.text));
+    const parts = splitPcm(Buffer.from(b64, 'base64'), say);
+    console.log(`voice split ${model}:`, parts ? `ok, doubt ${parts.cost.toFixed(2)}, lines ${parts.map((x) => (x.length / 2 / SR).toFixed(1)).join(' ')}` : 'failed');
     if (!parts) { fails.push(`${model}: could not split into lines`); continue; }
+    if (!done || parts.cost < done.cost) done = {parts, model, cost: parts.cost};
+    if (done.cost < DOUBT) break;
+  }
+  if (fails.length) console.log('voice models skipped:', fails.join(' | '));
+  if (done) {
+    const {parts, model} = done;
     const clips = parts.map((p, i) => { const f = path.join(DIR, `v${i}.wav`); wav(p, f); return {file: f, sec: p.length / 2 / SR}; });
-    clips.model = model;
+    clips.model = model; clips.doubt = done.cost >= DOUBT;
     return clips;
   }
   throw new Error('Gemini TTS failed — ' + fails.join(' | '));
@@ -254,7 +282,7 @@ export async function buildVoice(job, timing, plot, getFile, TM = null, retime =
   if (!lines.length) { res.notes.push('مفيش نص للصوت'); return res; }
 
   let clips;
-  try { clips = await geminiTTS(lines, gender); res.engine = `Google ${clips.model} (${VOICES.gemini[gender]})`; }
+  try { clips = await geminiTTS(lines, gender); if (clips.doubt) res.notes.push('⚠️ الجمل كانت لازقة في بعض، راجع إن كل جملة ماشية مع صورتها. لو لأ، ابعت أي تعديل ويتعمل صوت جديد'); res.engine = `Google ${clips.model} (${VOICES.gemini[gender]})`; }
   catch (e) {
     console.log('Gemini TTS not used:', e.message);
     if (/no GEMINI_API_KEY/.test(e.message)) res.notes.push('⚠️ مفتاح Google مش متحط في CircleCI فاتعمل بصوت Microsoft (آلي). الصوت الطبيعي محتاج GEMINI_API_KEY.');

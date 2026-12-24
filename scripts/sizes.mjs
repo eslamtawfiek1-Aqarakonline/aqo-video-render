@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 
 const W = 1080, H = 1350;
-const MAX_MB = 45; // Telegram bots can send files up to 50 MB
+const MAX_MB = 27; // same limit as master.mjs
 
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, {encoding: 'utf8', maxBuffer: 64 << 20});

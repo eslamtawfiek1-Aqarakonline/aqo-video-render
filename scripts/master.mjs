@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 
-const LUFS = -14, PEAK = -1.5, MAX_MB = 45; // Telegram bots can send files up to 50 MB
+const LUFS = -14, PEAK = -1.5, MAX_MB = 27; // the project chat takes files up to about 30 MB
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, {encoding: 'utf8', maxBuffer: 64 << 20});
   if (r.error) throw r.error;
@@ -46,9 +46,9 @@ export function master(input, output, {fast = false} = {}) {
   const audio = p.a ? [...(af ? ['-af', af] : []), '-c:a', 'aac', '-b:a', '160k', '-ar', '48000'] : [];
   const picture = fast ? ['-c:v', 'copy'] : (() => {
     const full = p.v.color_range === 'pc' || /^yuvj/.test(p.v.pix_fmt || ''), m709 = p.v.color_space === 'bt709';
-    const kbps = Math.min(5000, Math.floor((MAX_MB * 8000) / Math.max(1, p.dur)) - 200);
+    const kbps = Math.min(5000, Math.floor((MAX_MB * 8000) / Math.max(1, p.dur)) - 170);
     return ['-vf', `scale=1080:1920:flags=lanczos:in_range=${full ? 'full' : 'tv'}:in_color_matrix=${m709 ? 'bt709' : 'bt601'}:out_range=tv:out_color_matrix=bt709,format=yuv420p,setsar=1`,
-      '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`, '-g', '60',
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`, '-g', '60',
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
   })();
   run('ffmpeg', ['-v', 'error', '-y', '-i', input, '-map', '0:v:0', '-map', '0:a:0?', ...picture, ...audio, '-movflags', '+faststart', output]);
