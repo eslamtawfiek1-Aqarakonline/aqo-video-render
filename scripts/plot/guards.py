@@ -138,3 +138,24 @@ def verify(d, built=None):
     if z and len(z['poly']) > 2 and any(_pip(x, y, z['poly']) for x, y in [(m['near_center'][0], m['near_center'][1])]): out.append('منطقة الخدمات مغطية القطعة')
     if not (m['area'] > 0 and m['front'] > 0): out.append('المساحة أو الواجهة مش معروفة')
     return out
+
+
+def near_spot(x, y, P, centre, depth=25.0):
+    """A point just inside the side of land P that faces (x, y). Small land keeps its centre."""
+    n = len(P); near = min(_seg_d(x, y, P[i], P[(i + 1) % n]) for i in range(n))
+    if math.hypot(centre[0] - x, centre[1] - y) - near < 60: return centre
+    best = None
+    for i in range(n):
+        a, b = P[i], P[(i + 1) % n]; dx, dy = b[0] - a[0], b[1] - a[1]; ll = dx * dx + dy * dy
+        t = 0 if ll == 0 else max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / ll))
+        q = (a[0] + t * dx, a[1] + t * dy); d = math.hypot(q[0] - x, q[1] - y)
+        if best is None or d < best[0]: best = (d, q)
+    q = best[1]; top = None
+    for r in (depth, depth * 1.6, depth * 0.5):  # the deepest point around it that is still inside
+        for k in range(24):
+            c = (q[0] + r * math.cos(k * math.pi / 12), q[1] + r * math.sin(k * math.pi / 12))
+            if not _pip(c[0], c[1], P): continue
+            e = min(_seg_d(c[0], c[1], P[i], P[(i + 1) % n]) for i in range(n))
+            if top is None or min(e, depth) > top[0] + 0.5: top = (min(e, depth), c)
+        if top and top[0] >= depth * 0.6: break
+    return (round(top[1][0], 1), round(top[1][1], 1)) if top else centre

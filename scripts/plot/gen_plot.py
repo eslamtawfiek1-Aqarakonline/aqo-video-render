@@ -916,6 +916,12 @@ if nb and not any(p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x
 elif nb:
     for p_ in pick:
         if p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1: p_.update({'m': round(max(10, nb[0])), 'km': fmt_d(round(max(10, nb[0])))})
+# the distance is measured to the near side of the land, so its marker stands there too: the middle of a big block
+# can be 600 m further than the number written on it
+if nb and nb[1][3]:
+    for p_ in pick:
+        if p_['src'] == 'map-block' and p_['key'] != 'zone' and abs(p_['x'] - nb[1][1]) < 1 and abs(p_['y'] - nb[1][2]) < 1:
+            p_['x'], p_['y'] = GD.near_spot(cx, cy, nb[1][3], (p_['x'], p_['y']))
 pick.sort(key=lambda p: p['m'])
 # route from the plot to the main road along the streets (shown as a moving light / car in the video)
 ROUTE = []
@@ -1091,6 +1097,7 @@ for b in load('obld'):
     P = [(round(a - LX + SDX, 1), round(c - LY + SDY, 1)) for a, c in dq(b['p'])]
     bx = sum(p[0] for p in P) / len(P); by = sum(p[1] for p in P) / len(P); d = math.hypot(bx, by)
     if d > 2400 or math.hypot(bx - cx, by - cy) < 30: continue
+    if area(P) > 15000: continue  # a walled compound drawn as one building (plot 98: 300 x 400 m): it would stand as a giant slab
     bl.append({'p': [list(p) for p in P], 'h': b['h'], 'c': b['c'], 'rt': round(40 + 60 * d / 2400)})
 # a few simple models of the services on that land (illustration, like the other new buildings): mosque, school, mall...
 ZONE_SITES = []

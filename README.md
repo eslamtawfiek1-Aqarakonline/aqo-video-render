@@ -46,6 +46,7 @@
 - `src/auto/safe.ts`: the part of the screen the social apps do not cover. Titles, cards, lists and the outro are placed from it and shrink to fit, in every style.
 - `src/auto/Zone.tsx`: the services land is outlined and simple models of its services rise on it.
 - `scripts/master.mjs`: last step of the job. -14 LUFS, bt709, 1080x1920, under 30 MB, then a check for black screen, length, sound and size. Falls back to the rendered file, and copies the picture or skips when the job is close to `JOB_MINUTES` (60).
+- `scripts/check-look.mjs`: run before any change to the style words (`look.mjs`). People type ى for ي and ه for ة: fold the letters before comparing any Arabic word, never match raw text.
 - `scripts/plot/check_plots.py [filter]`: run before any change to the map pack or `gen_plot.py`.
 - `src/auto/Sound.tsx`: all sound is rendered once for the whole video (`PlotSound`) and put on the joined picture parts.
 - `splitPcm` in `scripts/voice.mjs`: cuts the voice into lines phrase by phrase; a doubtful cut tries the next voice model and is reported.
