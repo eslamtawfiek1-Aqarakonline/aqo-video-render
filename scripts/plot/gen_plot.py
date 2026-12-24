@@ -89,7 +89,7 @@ def parse_pin(s):
 # ---------- resolve plot ----------
 OX, OY = 565000, 855000
 plots = load('plots')  # [n, x, y, area, district, isDim, poly]
-n = int(re.sub(r'\D', '', A.plot) or 0)
+n = int(re.sub(r'\D', '', re.sub(r'^\D*17\s*[ABabأاب]\s*[-/]?\s*(?=\d)', '', A.plot)) or 0)  # «17A 30» = plot 30 of zone 17A
 N_SALE = LETTER = None
 _area_txt = f'{A.district} {A.mujawara}'
 if 'متميز' in _area_txt and os.path.exists(f'{C}/plot_alias.json'):
@@ -118,6 +118,8 @@ DIST_NAMES = {'الاشجار': 0, 'الروضة': 1, 'البنفسج': 2, 'ال
               'النخيل': 8, 'النرجس': 9, 'النور': 10, 'الورود': 11, 'الياسمين': 12, 'الياقوت': 13,
               'الزيتون': 14,  # 14-16 = drawn around their plots (the map has no closed outline for them)
               'الحي المتميز': 15, 'بيت الوطن': 16}
+ZONE17, Z17 = 'بيت الوطن المنطقة 17', 17  # phase 9 west of دار مصر, two halves 17A / 17B numbered separately (build_pack/zone17.py)
+DIST_NAMES[ZONE17] = Z17
 def norm_ar(t):
     t = re.sub('[\u064B-\u0652\u0640]', '', t or '')  # harakat, tatweel
     t = t.translate(str.maketrans('أإآىؤئ', 'اااياي')); t = re.sub(r'ه\b', 'ة', t)
@@ -131,8 +133,10 @@ def parse_district(t, muj):
     m = re.search(r'\d+', t.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
     if m and not muj: muj = m.group()
     if special == 'بيت الوطن' or re.search(r'منطق[ةه]\s*(?:السكني[ةه])?\s*(?:رقم)?\s*\(?\s*(?:17|١٧)', raw):
-        # zone 17 (phase 9 of بيت الوطن) is not drawn on the city map: never answer with another area's plot
-        if re.search(r'(?<!\d)17(?!\d)', f'{raw} {A.mujawara}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))) or re.search(r'سابع[ةه]? عشر', raw): fail('المنطقة السكنية 17 (بيت الوطن — غرب دار مصر) مش مرسومة على خريطة المدينة لسه. محتاجين لوكيشن دقيق ليها أو ملف الأوتوكاد بتاعها')
+        t17 = f'{raw} {A.mujawara} {A.plot}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))
+        if re.search(r'(?<!\d)17(?!\d)', f'{raw} {A.mujawara}'.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))) or re.search(r'سابع[ةه]? عشر', raw) or re.search(r'(?<!\d)17\s*[ABab](?![A-Za-z])', t17):
+            h = re.search(r'(?<![A-Za-z])([ABab])(?![A-Za-z])', t17) or re.search(r'(?:17|حرف|عشر)\s*[-(]?\s*([أاب])(?![\u0621-\u064A])', t17) or re.search(r'^\s*([أاب])\s*$', A.mujawara)
+            return ZONE17, Z17, {'أ': 'A', 'ا': 'A', 'ب': 'B'}.get(h.group(1), h.group(1).upper()) if h else ''
     if special: return special, DIST_NAMES[special], muj if special == 'الحي المتميز' else ''
     name = re.sub(r'[\d٠-٩]+|[-—–_/,،]', ' ', t).strip().split(' ')[0] if t else ''
     for k, v in DIST_NAMES.items():
@@ -159,7 +163,7 @@ def muj_of(p):
     # a plot just outside belongs to the nearest mujawara that has no plot of this number yet
     d, m = min(((min(seg_d(p[1], p[2], m['q'][i - 1], m['q'][i]) for i in range(len(m['q']))), m) for m in MUJ_POLYS if not m['has']), key=lambda t: t[0], default=(1e9, None))
     return m['muj'] if d <= 90 else None
-pool = [p for p in cand if di is None or in_district(p, di) or muj_of(p)]
+pool = [p for p in cand if di is None or in_district(p, di) or muj_of(p) or (DNAME == 'بيت الوطن' and p[4] == Z17)]  # «بيت الوطن» alone may mean zone 17 too: ask
 RELAX = ''  # never answer "plot not found" for a number that exists: widen the search and let the person confirm on the pick map
 if di is not None and not pool:
     pool = list(cand); RELAX = f'رقم {n} مش لاقيه جوه حدود {DNAME} على الخريطة، لكن موجود في أماكن تانية'
@@ -234,10 +238,12 @@ if A.choice == 0 and (len(pool) > 1 or RELAX):
             X, Y = f(p[1], p[2]); dr.ellipse([X - 34, Y - 34, X + 34, Y + 34], fill=(20, 24, 40)); dr.text((X, Y), str(i + 1), fill='white', font=ft, anchor='mm')
         im.save(f'{A.out}/public/auto/pick.jpg', quality=85)
         print(json.dumps({'choose': [{'k': i + 1, 'area': round(p[3]), 'm_from_pin': round(math.hypot(p[1] - px, p[2] - py)) if pin else None, 'mujawara': muj_of(p) or group_of(p)} for i, p in enumerate(top)],
-                          'image': 'public/auto/pick.jpg', 'error': (RELAX + ' — ' if RELAX else '') + (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else (f'خريطة {DNAME} مافيهاش أرقام المجاورات، ورقم {n} متكرر في {len(pool)} مجاورات —' if GROUPS else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —'))) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
+                          'image': 'public/auto/pick.jpg', 'error': (RELAX + ' — ' if RELAX else '') + (f'فيه {len(top)} قطع رقمها {n} قريبة من اللوكيشن' if pin else (f'رقم {n} موجود في 17A و17B — اكتب «17A» أو «17B» في خانة المنطقة، أو' if di == Z17 else f'رقم {n} موجود في {DNAME} في المجاورات ' + ' و'.join(sorted({str(muj_of(p)) for p in pool if muj_of(p)})) + ' — اكتب رقم المجاورة، أو' if MUJ_POLYS and all(muj_of(p) for p in pool) else (f'خريطة {DNAME} مافيهاش أرقام المجاورات، ورقم {n} متكرر في {len(pool)} مجاورات —' if GROUPS else f'فيه {len(pool)} قطع رقمها {n} في {DNAME} (مجاورات مختلفة) —'))) + (' اختار رقم القطعة الصح من الصورة' if len(pool) <= len(top) else f' دي أول {len(top)}، لو مش منهم اكتب رقم المجاورة')}, ensure_ascii=False))
         sys.exit(3)
 P0 = pool[max(0, A.choice - 1)] if A.choice else pool[0]
-n, LX, LY, AREA, DI, _, PQ = P0[:7]
+if DNAME == 'بيت الوطن' and P0[4] == Z17:  # picked on the map
+    DNAME, di = ZONE17, Z17; MUJ_POLYS = [dict(m, q=dq(m['p']), has=False) for m in load('mujawaras') if m['district'] == ZONE17]
+n, LX, LY, AREA, DI, _, PQ = P0[:7]  # zone 17: AREA = the area written on the sale map
 if N_SALE: n = N_SALE  # the video says the number the plot is sold with
 AREA_MAP = AREA
 # a tiny nick in the drawn outline must not change the plot's official size (397 الزيتون 1: drawn 207, sold as 209):
@@ -246,7 +252,7 @@ _near = {}
 for p in plots:
     if len(p) < 8 and abs(p[1] - LX) < 250 and abs(p[2] - LY) < 250: _near[round(p[3])] = _near.get(round(p[3]), 0) + 1
 _std = max(_near, key=_near.get, default=0)
-if _near.get(_std, 0) >= 20 and abs(AREA - _std) <= 0.02 * _std: AREA = _std
+if DI != Z17 and _near.get(_std, 0) >= 20 and abs(AREA - _std) <= 0.02 * _std: AREA = _std
 if SIZE and abs(AREA - SIZE) > 0.05 * SIZE: AREA = SIZE  # the typed (exact) area is what the video shows
 if di is not None: DI = di
 if MUJ_POLYS and not MUJ: MUJ = muj_of(P0) or ''
@@ -334,6 +340,7 @@ if os.path.exists(f'{C}/blocks.json.gz'):
 # Overture (OSM) roads/buildings/greens come from GPS imagery and sit 10-30 m off the engineering map.
 # Find the local shift that puts road centrelines in the open space between the map's parcel/curb lines.
 def overture_shift():
+    if DI == Z17: return 4.0, -4.0  # measured on دار مصر's bays and the four roads; too few map lines inside the new zone for the search below
     try:
         import numpy as np
         from scipy.ndimage import distance_transform_edt
@@ -401,6 +408,7 @@ for i in range(len(PLOT)):
     nx, ny = (b[1] - a[1]) / ln, -(b[0] - a[0]) / ln
     if pip(mx + nx * 0.5, my + ny * 0.5, PLOT): nx, ny = -nx, -ny
     blocked = any(pip(mx + nx * 4, my + ny * 4, Q) for Q in neigh) or any(pip(mx + nx * 9, my + ny * 9, Q) and area(Q) < 30000 for Q in neigh)
+    if DI == Z17: blocked = blocked or any(pip(mx + nx * 12.5, my + ny * 12.5, Q) for Q in neigh)  # 10-11 m footpaths between plots there are not streets (streets are 17 m+)
     rd = min([line_d(mx + nx * 10, my + ny * 10, Q) for Q in roads_near] or [999])
     score = (0 if not blocked else 1000) + rd - ln * 0.3
     edges.append({'i': i, 'len': round(ln, 1), 'n': [round(nx, 4), round(ny, 4)], 'open': not blocked, 'road_d': round(rd, 1)})
@@ -524,7 +532,7 @@ if DI >= 0:
 # ---------- services ----------
 # Sources: DXF labels + Overture (city pack), plus city/services_extra.json = services typed in by hand from the
 # official neighbourhood maps (many neighbourhoods have no service labels in the DXF), plus --landmarks from the request.
-svc = load('services')
+svc = [s_ for s_ in load('services') if not re.search(r'خط\s*صر', s_['name'])]  # «خط صرف صحي» (a sewage line) was read as a health unit
 if os.path.exists(f'{C}/services_extra.json'): svc += json.load(open(f'{C}/services_extra.json', encoding='utf-8'))
 # big blocks with NO plot numbers between the streets = service / open land of the neighbourhood (e.g. the «خدمات»
 # triangle in front of 576 النرجس 7, which the DXF does not name). Added as «منطقة خدمات» unless a named service or a

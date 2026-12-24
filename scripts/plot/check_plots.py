@@ -14,15 +14,19 @@ REF = [  # args, expected area m² (±3 %)
     (['300', '--district', 'الحي المتميز', '--mujawara', '4'], 630), (['1', '--district', 'بيت الوطن - الحي المتميز المجاورة 6'], 659),
     (['30', '--district', 'الحي المتميز حرف D', '--mujawara', '1'], 630), (['A 45', '--district', 'الحي المتميز', '--mujawara', '3'], 693),
     (['150', '--district', 'بيت الوطن'], 750),
+    # بيت الوطن zone 17 (sale map laid on the city map): the area is the one written on the sale map
+    (['17', '--district', 'بيت الوطن 17A'], 1052), (['127', '--district', 'المنطقة السكنية 17', '--mujawara', 'B'], 694), (['90', '--district', 'بيت الوطن المنطقة 17 ب'], 492),
+    (['17A 46', '--district', 'بيت الوطن'], 588), (['145', '--district', 'بيت الوطن منطقة 17'], 500), (['1', '--district', 'بيت الوطن', '--choice', '2'], None),
     # البنفسج / الأشجار: a number found in one neighbourhood only resolves, a repeated one asks (PICK) and every choice works
     (['432', '--district', 'الأشجار'], 403), (['300', '--district', 'حي البنفسج'], 459),
     (['100', '--district', 'الاشجار', '--choice', '15'], None)]
-PICK = [(['100', '--district', 'الأشجار'], 15), (['100', '--district', 'البنفسج', '--mujawara', '3'], 14), (['50', '--district', 'الحي المتميز'], 6)]
-FAIL = [(['5', '--district', 'بيت الوطن منطقة 17'], '17'), (['99', '--district', 'الحي المتميز C', '--mujawara', '1'], 'C 99')]
+PICK = [(['100', '--district', 'الأشجار'], 15), (['100', '--district', 'البنفسج', '--mujawara', '3'], 14), (['50', '--district', 'الحي المتميز'], 6),
+        (['5', '--district', 'بيت الوطن منطقة 17'], 2), (['100', '--district', 'بيت الوطن'], 3)]
+FAIL = [(['99', '--district', 'الحي المتميز C', '--mujawara', '1'], 'C 99')]
 bad = 0
 
 # coverage: inside a mujawara the plots are numbered 1, 2, 3... so a hole in the series = a lost plot («مش موجودة»)
-NEW = ('الحي المتميز', 'البنفسج', 'الاشجار')  # outlines built around their own plots: no edge plots outside
+NEW = ('الحي المتميز', 'البنفسج', 'الاشجار', 'بيت الوطن المنطقة 17')  # outlines built around their own plots: no edge plots outside
 def coverage():
     from shapely.geometry import Point, Polygon
     from shapely.strtree import STRtree
@@ -45,6 +49,12 @@ def coverage():
         ids = tree.query(g, predicate='contains').tolist(); ns = [P[k][0] for k in ids]
         if len(ns) != len(set(ns)) or seen & set(ids): holes[f'{d} {m} repeated'] = sorted({n for n in ns if ns.count(n) > 1}) or ['shared']
         seen |= set(ids)
+    Z = {(m, P[k][0]): P[k] for d, m, g in M if d == 'بيت الوطن المنطقة 17' for k in tree.query(g, predicate='contains').tolist()}
+    holes['zone 17'] = [f'{h}{n}' for h, last_ in (('A', 146), ('B', 142)) for n in range(1, last_ + 1) if (h, n) not in Z or Z[h, n][4] != 17]
+    # every outline must hold its own number only, and match the written area
+    for k, p in Z.items():
+        g = Polygon([(p[6][i] / 10, p[6][i + 1] / 10) for i in range(0, len(p[6]), 2)])
+        if tree.query(g, predicate='contains').tolist() != [next(i for i in tree.query(Point(p[1], p[2]).buffer(.01)))] or abs(g.area - p[3]) > .06 * p[3]: holes['zone 17'].append(f'{k} outline')
     return {k: v for k, v in holes.items() if v}
 holes = coverage(); print('mujawara number series:', 'complete' if not holes else holes); bad += bool(holes)
 
@@ -63,6 +73,7 @@ for (args, area), (r, m) in zip(REF, done):
     if m is None: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
     nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and math.hypot(*nc) < 40 and 'warning' not in r.stderr
     print('ok  ' if ok else 'FAIL', ' '.join(args), m['plot'], m['district'], m['area'], nc, m['osm_shift'], m['facade']); bad += not ok
+    if '17A 46' in args and 'جنوبية شرقية' in m['facade']: print('FAIL 17A 46: a footpath counted as a street'); bad += 1
 for (args, k), (r, _) in zip(PICK, done[len(REF):]):
     ok = r.returncode == 3 and len(last(r)['choose']) == k
     print('ok  ' if ok else 'FAIL', 'pick', ' '.join(args), r.stdout[-400:] if not ok else last(r)['error'], r.stderr[-300:]); bad += not ok
