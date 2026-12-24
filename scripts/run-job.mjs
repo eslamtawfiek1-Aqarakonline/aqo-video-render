@@ -174,9 +174,11 @@ async function getClip(fileId, out, minSize = 50_000) {
 try {
   if (!BASE || !KEY) throw new Error('missing N8N_BASE or RENDER_KEY');
   if (!['code', 'semi'].includes(line)) throw new Error(`line ${line} is not available yet`);
-  let comp = 'Plot98';
-  // Any plot other than the hand-made 98 (or 98 with force_auto): build its map scene from the city pack.
-  if (line === 'semi' || plot !== '98' || job.force_auto || PREVIEW) {
+  // Every plot, 98 included, is built from the city map: styles, edits, voice and quality gates work the same for all.
+  // (98 used to get its old hand-made composition here whatever he asked for, and in any district.)
+  const comp = 'PlotAuto';
+  if (plot === '98' && !job.district && !job.pin) job.district = 'الروضة';
+  {
     const args = ['scripts/plot/gen_plot.py', plot];
     // the video's style: the plot's own one, or the last one he named in anything he wrote (photo notes < script < direction < edits < «look»).
     // Those words are an order to the factory, so they are taken out of the texts before anything reads or speaks them.
@@ -250,7 +252,6 @@ try {
       throw new Error(msg);
     }
     if (KIT) { await sendKit(); process.exit(0); }
-    comp = 'PlotAuto';
     if (line === 'semi') {
       const pj = JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8'));
       pj.meta.ai_clips = await getAiClips();
@@ -291,7 +292,7 @@ try {
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify({...(phones ? {phones} : {}), ...(voice?.clips.length ? {voice: voice.clips} : {})});
   fs.writeFileSync('out/props.json', props);
-  const total = {Plot98: 1500, PlotAuto: 1950}[comp];
+  const total = 1950; // frames of PlotAuto
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
   // light compression here: master.mjs makes the final file. The rate cap keeps the raw file sendable when that step is skipped
@@ -343,7 +344,7 @@ try {
   } catch (e) { console.log('mastering skipped, sending the rendered file:', e.message); }
   // the automatic check: reports, never stops
   const found = [];
-  try { if (comp === 'PlotAuto') found.push(...(JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta?.qa || [])); } catch {}
+  try { found.push(...(JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta?.qa || [])); } catch {}
   try { if (minutes < LIMIT - 4) found.push(...inspect(out, {seconds: total / 30})); } catch (e) { console.log('check skipped:', e.message); }
   if (found.length) checkNote = '🔎 الفحص التلقائي لاحظ:\n' + [...new Set(found)].slice(0, 4).map((x) => '• ' + x).join('\n');
   console.log('automatic check:', found.length ? found.join(' | ') : 'ok');
