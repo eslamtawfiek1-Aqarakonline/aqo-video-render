@@ -305,10 +305,22 @@ def plus_code(code):
 ORIG = {}
 EXTRA = []  # places named in the request: (name, kind, x, y, distance)
 CAT_SHORT = {'mosque': 'مسجد', 'school': 'مدرسة', 'health': 'مستشفى', 'services': 'معلم'}
-for part in [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]:
+NO_PLACE = []  # asked for, but no link and not on our map: told to the person, never dropped silently
+def words_of(t): return {re.sub(r'^(?:وال|بال|ال)', '', w) for w in re.split(r'[^\u0621-\u064Aa-z0-9]+', ar_norm(t).lower()) if len(w) > 1} - {'مدينه', 'مبني', 'ساداتي'}
+def known_place(nm):
+    """a place named without a link: our own checked list first, then the map's named services (all his words must match)"""
+    w = words_of(nm)
+    if not w: return None
+    for src in (json.load(open(f'{C}/services_extra.json')), load('services')):
+        hit = [(len(words_of(s_['name']) - w), math.hypot(s_['x'] - LX - cx, s_['y'] - LY - cy), s_) for s_ in src if w <= words_of(s_['name'])]
+        if hit: s_ = min(hit, key=lambda t: t[:2])[2]; return s_['x'] - LX, s_['y'] - LY
+    return None
+asked = [q for q in re.split(r'[;\n]', A.landmarks) if '|' in q]
+asked += [f"{q.split('|')[0].strip()}|" for q in re.split(r'[;\n]', A.photos) if '|' in q and q.split('|')[0].strip() not in {a_.split('|')[0].strip() for a_ in asked}]
+for part in asked:
     nm, where = part.split('|', 1)
-    xy = resolve_place(where)
-    if not xy: print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
+    xy = (resolve_place(where) if where.strip() else None) or known_place(nm)
+    if not xy: NO_PLACE.append(nm.strip()); DOSSIER_DONE.append(f'مكان «{nm.strip()}»: ابعت لينكه على جوجل ماب عشان أشاور عليه'); print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
     x, y = xy; d = math.hypot(x - cx, y - cy)
     if d > 9000: continue
     k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
@@ -591,9 +603,11 @@ for x0, y0, _, _ in SV:
 EDN = ar_norm(A.edits)
 ED_ZONE = 'خدمات' in EDN and any(w in EDN for w in ('فارغ', 'فاضي', 'قدام', 'امام', 'كبير', 'مقابل', 'الجزء', 'منطقه', 'المساحه', 'قريب', 'جنب', 'بجوار'))
 # «2 شارع رئيسي» / «شارع 2 رئيسي» name a numbered street of the preview map (read below), not the facade street
-EDN_M = re.sub(r'(شارع\s*(رقم\s*)?)?[0-9٠-٩]{1,2}\s*[:=\-–]?\s*(هو|ده|يبقي)?\s*(ال)?(شارع\s*)?(ال)?رئيسي', ' ', EDN)
+EDN_M = re.sub(r'(شارع[ \t]*(رقم\s*)?)?[0-9٠-٩]{1,2}\s*[:=\-–]?\s*(هو|ده|يبقي)?\s*(ال)?(شارع\s*)?(ال)?رئيسي', ' ', EDN)
 # … and «الخط الأحمر شارع رئيسي» names a line drawn on his image (read below)
 EDN_M = re.sub(r'[^،,.\n؛]*(احمر|اصفر|ازرق|اخضر|برتقا|اورنج|لبني|سماوي|بنفسجي|موف|بمبي|وردي|حمرا|صفرا|زرقا|خضرا|دهبي)[^،,.\n؛]*', ' ', EDN_M)
+# «الشارع الرئيسي المتجه الى المحور» describes a road of the area, it does not say the plot stands on it
+EDN_M = re.sub(r'شارع\s*(ال)?رئيسي\s*(ال)?(متجه|رايح|مودي|موصل|واصل|طالع|فاصل)[^،,.\n؛]*', ' ', EDN_M)
 ED_MAIN = bool(re.search(r'شارع\s*(ال)?رئيسي', EDN_M)) and not re.search(r'(مش|ليس|غير)\s*(شارع\s*)?(ال)?رئيسي', EDN_M)
 EDITS_DONE = []
 if WORD_GARDEN is False: EDITS_DONE.append('من غير جنينة')
@@ -874,6 +888,29 @@ if FRONT_ST:
     if ED_MAIN: EDITS_DONE.append('الشارع اللي قدام القطعة = شارع رئيسي')
     main_roads = [FRONT_ST] + [r for r in main_roads if not (abs(r['dir'][0] * FRONT_ST['dir'][0] + r['dir'][1] * FRONT_ST['dir'][1]) > 0.9 and math.hypot(r['x'] - FRONT_ST['x'], r['y'] - FRONT_ST['y']) < 60)]
     main_roads = main_roads[:2]
+# «الفاصل بين الزيتون 1 والزيتون 2»: the street between two mujawaras. Taken only when the plot's own open side looks across
+# it at the other one on the engineers' outlines; then the plot really stands on it
+def separator():
+    nums = {'واحد': '1', 'اتنين': '2', 'اثنين': '2', 'تلاته': '3', 'ثلاثه': '3', 'اربعه': '4', 'خمسه': '5', 'سته': '6'}
+    t = EDN.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789'))
+    for a, b in nums.items(): t = re.sub(rf'(?<![\u0621-\u064A]){a}(?![\u0621-\u064A])', b, t)
+    m = re.search(r'(?:فاصل|يفصل|بيفصل)\s*(?:ما\s*)?بين\s+(?:ال)?([\u0621-\u064A]+)\s*([1-9])\s*و\s*(?:(?:ال)?[\u0621-\u064A]+\s*)?([1-9])', t)
+    if not m or not DNAME or re.sub('^ال', '', ar_norm(DNAME)) != re.sub('^ال', '', m.group(1)) or MUJ not in m.groups()[1:]: return None
+    other = next((k for k in m.groups()[1:] if k != MUJ), None); best = None
+    for e in edges:
+        if not e['open']: continue
+        (ax, ay), (bx_, by_) = EDGE_PTS[e['i']]; mx, my = (ax + bx_) / 2, (ay + by_) / 2
+        seen = next((q['muj'] for s_ in range(10, 71, 5) for q in MUJ_POLYS if q['muj'] != MUJ and pip(mx + e['n'][0] * s_ + LX, my + e['n'][1] * s_ + LY, q['q'])), None)
+        if seen != other: continue
+        line = side_line(e) or street_along((mx + e['n'][0] * 8, my + e['n'][1] * 8), *e['n'])
+        if best is None or plen(line) > best[0]:
+            best = (plen(line), {'edge': 0, 'on': True, 'm': 10, 'width': 0, 'x': round(mx + e['n'][0] * 8, 1), 'y': round(my + e['n'][1] * 8, 1), 'dir': [round(-e['n'][1], 3), round(e['n'][0], 3)],
+                                 'note': f'بين {DNAME} {m.group(2)} و{DNAME} {m.group(3)}', 'line': line})
+    return best and best[1]
+SEP = separator() if not FRONT_ST else None
+if SEP:
+    main_roads = ([SEP] + [r for r in main_roads if math.hypot(r['x'] - SEP['x'], r['y'] - SEP['y']) > 25])[:2]
+    EDITS_DONE.append('على الشارع الرئيسي ' + SEP['note'])
 if OV['main']:  # the person's main street (numbered street of the preview or his drawn line)
     Lm = OV['main']['line']; best_ = None
     for i in range(len(Lm) - 1):
@@ -899,6 +936,14 @@ for r_ in main_roads:
     if r_['line']: ok_roads.append(r_)
     else: print('street line dropped (no clear street under it):', r_.get('note') or r_['m'], file=sys.stderr)
 main_roads = ok_roads
+# «الشارع الرئيسي المتجه الى … الجامعه»: written on the main road that really points there
+def road_words(r):
+    if not re.search(r'(?:متجه|رايح|مودي|موصل|طريق)[^\n،]*جامع', EDN): return []
+    u = next(((x_, y_) for _, k_, x_, y_, _ in EXTRA if k_ == 'uni'), None) or known_place('جامعة مدينة السادات')
+    return ['في اتجاه الجامعة'] if u and abs((u[0] - cx) * r['dir'][0] + (u[1] - cy) * r['dir'][1]) > 0.85 * math.hypot(u[0] - cx, u[1] - cy) else []
+for r_ in main_roads:
+    w_ = road_words(r_)
+    if w_: r_['words'] = w_; EDITS_DONE.append('الشارع الرئيسي ' + ' و'.join(w_))
 # zone right in front: far map services (1 km+) would wrongly say the services are far -> keep only near ones,
 # greens and the places the person asked for (added below)
 if FRONT:

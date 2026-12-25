@@ -260,6 +260,10 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
 
   // label places (see labelSpot)
   const lmSpot=useMemo(()=>LANDMARKS.map((l:any,i:number)=>{const s=slotAt(i);return labelSpot(Math.round(svcStart(i)+svcLen(i)*(s.go[1]+s.hold)/2),[l.x,10,l.z],0.085*lmLabels[i].aspect,0.085,20,0.05,pin.aspect,l.key==='zone'&&ZONE?[0.5,-1.8]:[0.5,1.15]);}),[]); // the zone's label stands above its buildings
+  const A=PLOT_PTS[0],Dp=PLOT_PTS[1],B=PLOT_PTS[PLOT_PTS.length-1];
+  const dimAt=useMemo(()=>{const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2,dx=mx-PLOT.cx,dz=mz-PLOT.cz,l=Math.hypot(dx,dz)||1;
+    const p:[number,number,number][]=[[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],[mx+dx/l*4,2,mz+dz/l*4]];const at=Math.round((T.boxUp+T.numbers)/2)+8;
+    return p.map((q,i)=>({p:q,spot:labelSpot(at,q,0.04*[d20,d35][i].aspect,0.04,34,0.07,pin.aspect,[0.5,0.5])}));},[]); // never under the pin
   const cornerSpot=useMemo(()=>CORNER?labelSpot(T.numbers-22,[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],0.05*cornerLbl.aspect,0.05,34,0.07,pin.aspect,[0.5,0]):undefined,[]);
 
   // 700 m² numbers
@@ -336,7 +340,6 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   // facade arrow points SE from frontage midpoint
   const arrowRot=Math.atan2(SE[0],SE[1]);
   const fmid:[number,number,number]=[FRONT_MID[0]+SE[0]*6,1.3,FRONT_MID[1]+SE[1]*6];
-  const A=PLOT_PTS[0],Dp=PLOT_PTS[1],B=PLOT_PTS[PLOT_PTS.length-1];
   return <>
     {CLASSIC?<mesh scale={11000} renderOrder={-10}><sphereGeometry args={[1,32,16]}/><primitive object={sky} attach="material"/></mesh>
       :<color attach="background" args={[LK.sky[0]]}/>}
@@ -397,8 +400,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
         <sprite position={[at.x,3,at.z]} scale={[0.055/LENS,0.055/LENS,1]}><spriteMaterial map={dot} fog={false} sizeAttenuation={false} depthTest={false} transparent opacity={0.95*o} toneMapped={false} color="#fff3c0"/></sprite>
       </group>;})()}
     {/* dimensions */}
-    {sprite('d20',[(A[0]+Dp[0])/2+SE[0]*4,2,(A[1]+Dp[1])/2+SE[1]*4],d20,0.04,dimO)}
-    {(()=>{const mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2;const dx=mx-PLOT.cx,dz=mz-PLOT.cz,l=Math.hypot(dx,dz)||1;return sprite('d35',[mx+dx/l*4,2,mz+dz/l*4],d35,0.04,dimO);})()}
+    {dimAt.map((d,i)=>sprite('dim'+i,d.p,[d20,d35][i],0.04,dimO,d.spot))}
     {/* orbit: facade + road */}
     {!still&&f>T.orbit+10&&f<T.junction+20&&<>
       <group position={[FRONT_MID[0]+SE[0]*(10+3*Math.sin(f/6)),1.6,FRONT_MID[1]+SE[1]*(10+3*Math.sin(f/6))]} rotation-y={Math.atan2(SE[0],SE[1])} scale={clamp(f,T.orbit+5,T.orbit+25,Easing.out(Easing.back(2)))}>
@@ -416,7 +418,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {!still&&<Zone f={f} N={N} face={Math.atan2(-HEADX,-HEADZ)}/>}
     {/* routes + landmarks */}
     {f>=T.routes&&routes.map((r,i)=>{const l=LANDMARKS[i];const ph=svcPhase(f,i);const o=clamp(ph,slotAt(i).go[1]-0.06,slotAt(i).go[1]+0.04,Easing.out(Easing.cubic));
-      const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,0.96,1.02)):0;const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
+      const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,slotAt(i).hold,slotAt(i).hold+0.06)):0; /* gone before the camera leaves: it used to slide over the logo */const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
       const ring=((f%40)/40);return <group key={i}>
       <mesh geometry={r.geo} material={r.mat}/>
       <mesh position={[l.x,60,l.z]}><cylinderGeometry args={[6,10,120,16,1,true]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={0.35*(CLASSIC?1:0.6)*o} depthWrite={false} blending={BL} side={THREE.DoubleSide} toneMapped={false}/></mesh>
