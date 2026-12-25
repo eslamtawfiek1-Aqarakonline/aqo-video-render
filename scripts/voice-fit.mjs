@@ -1,11 +1,14 @@
 // Fit the picture to the voice: once the voice clips exist and their real lengths are known, every part of the video gets the
 // time its own line needs, so a line never runs into the next part (video 397: late lines pushed all the following ones back
-// and the service cards no longer matched what was being said). The whole video keeps its length (65 s, CircleCI stops at 1 h).
+// and the service cards no longer matched what was being said). The length of the whole video is set before (duration.mjs) and stays.
 const LEAD = 0.3, TAIL = 0.15;        // seconds before / after a line inside its part
 const GO = 1.35, BACK = 0.6;          // services: camera arrives after GO s, leaves BACK s before the end
 const CARD = 0.08;                    // the service card starts CARD (fraction of its slot) before the arrival (VideoAuto SvcCard)
 export const MAX_RATE = 1.15;         // a voice is never sped up more than this
-const MIN = {district: 80, plot: 90, numbers: 110, facade: 120, area: 90, service: 75, overview: 120};
+// shortest length of every part (frames). A video under 40 s runs at a faster pace: VideoAuto brings its cards in earlier (paceOf)
+export const minLen = (TM) => (TM.end / (TM.fps || 30) < 40
+  ? {intro: 115, district: 50, plot: 55, numbers: 95, facade: 110, area: 60, service: 75, overview: 85}
+  : {intro: 160, district: 80, plot: 90, numbers: 110, facade: 120, area: 90, service: 75, overview: 120});
 const kind = (id) => (id.startsWith('service_') ? 'service' : id);
 
 // camera/card timing inside a service slot of `len` seconds, as fractions
@@ -18,7 +21,7 @@ export const serviceLead = (len) => Math.max(LEAD, (slotOf(len).go[1] - CARD) * 
 
 // segs = timing sheet segments, secs = {part id: spoken seconds}. Returns the new timing + the common voice rate, or null
 export function fitTiming(TM, segs, secs, maxRate = MAX_RATE) {
-  const fps = TM.fps || 30, parts = segs.filter((g) => g.id !== 'intro' && g.id !== 'outro');
+  const MIN = minLen(TM), fps = TM.fps || 30, parts = segs.filter((g) => g.id !== 'intro' && g.id !== 'outro');
   const start = Math.round(segs.find((g) => g.id === 'district').from * fps), total = TM.outro - start;
   const need = (id, rate) => {
     const s = (secs[id] || 0) / rate, k = kind(id);

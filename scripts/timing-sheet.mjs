@@ -26,9 +26,10 @@ export function buildTimingSheet(plot, TM, shots = null) {
     seg.push({id, from, to, title, on_screen: screen.filter(Boolean), voice_hint: voice, max_words: Math.max(2, Math.floor((to - from) * WPS)), camera});
   };
   const introName = {globe: 'كرة أرضية تقرب على مصر', clouds: 'نزول من فوق السحاب', night: 'المدينة بتنور بالليل', model: 'لوحين بيتفتحوا على الماكيت', blueprint: 'المخطط بيترسم', flat: 'كلام كبير على ألوان'}[intro] || intro;
-  add('intro', 0, 160, `المقدمة (${introName})`, intro === 'globe' ? [] : intro === 'flat' ? ['بتدوّر على أرض؟', 'في مدينة السادات؟', 'تعالى نشوف!'] : ['مدينة السادات'],
+  const IN = TM.intro || 160;
+  add('intro', 0, IN, `المقدمة (${introName})`, intro === 'globe' ? [] : intro === 'flat' ? ['بتدوّر على أرض؟', 'في مدينة السادات؟', 'تعالى نشوف!'] : ['مدينة السادات'],
     'مدينة السادات… فرصة جديدة', 'من فوق المدينة ونازلة ناحية الموقع');
-  add('district', 160, TM.boxUp, 'المنطقة', [dist || 'مدينة السادات', 'تصور توضيحي لمستقبل المنطقة'],
+  add('district', IN, TM.boxUp, 'المنطقة', [dist || 'مدينة السادات', 'تصور توضيحي لمستقبل المنطقة'],
     dist ? `في ${dist}` : 'في قلب مدينة السادات', 'نزول بطيء على القطعة');
   add('plot', TM.boxUp, TM.numbers, 'ظهور القطعة', [showPlot ? `قطعة رقم ${meta.plot}` : 'موقع القطعة'],
     showPlot ? `قطعة رقم ${meta.plot}` : 'القطعة دي', 'القطعة بتطلع من الأرض');

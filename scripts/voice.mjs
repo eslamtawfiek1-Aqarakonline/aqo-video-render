@@ -36,8 +36,12 @@ export function spokenDistance(m) {
 export const OUTRO_LINE = 'لو عجبك الفيديو، لايك وشير وتابعنا… ولو عندك عقار وعايزه يتباع أسرع، كلمنا';
 
 // commentary the factory writes on its own (Egyptian Arabic, short enough for each part)
-// tight: 0 = full lines, 1 = short service lines, 2 = also one feature only at the end, 3 = no summary line
-export function autoLines(t, plot, tight = 0) {
+// tight = how short the text is: 0 full … LEVELS.length-1 shortest. What is left out of the voice is always written on the screen
+export const LEVELS = [{feats: 4}, {}, {svc: 1}, {svc: 1, feats: 1}, {svc: 1, feats: 1, brief: 1}, {svc: 1, feats: 0, brief: 1}, {svc: 1, feats: 0, brief: 2}, {svc: 1, feats: -1, brief: 2},
+  {svc: 1, feats: -1, brief: 2, skip: ['district']}, {svc: 1, feats: -1, brief: 2, skip: ['district', 'area']}, {svc: 1, feats: -1, brief: 2, skip: ['district', 'area', 'plot']},
+  {svc: 1, feats: -1, brief: 3, skip: ['district', 'area', 'plot']}];
+export function autoLines(t, plot, level = 0) {
+  const {svc: tight = 0, feats: nFeats = 2, brief = 0, skip = []} = LEVELS[level];
   const meta = plot.meta || {}, lms = plot.landmarks || [];
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
   const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
@@ -46,37 +50,38 @@ export function autoLines(t, plot, tight = 0) {
   L.intro = 'مدينة السادات… فرصة جديدة مستنياك';
   L.district = dist ? `وفي قلب ${dist}` : 'وفي قلب مدينة السادات';
   L.plot = showPlot ? `قطعة رقم ${digitsAr(meta.plot)}` : 'القطعة دي مكانها مميز';
-  L.numbers = meta.front > 0 && meta.depth > 0
+  L.numbers = !brief && meta.front > 0 && meta.depth > 0
     ? `مساحتها ${meta.area} متر، ${Math.round(meta.front)} في ${Math.round(meta.depth)}`
     : `مساحتها ${meta.area} متر`;
-  L.facade = meta.corner ? `واجهتها ${meta.facade || ''}، وكمان ناصية` : `واجهتها ${meta.facade || ''}`;
-  if (meta.detached) L.facade += meta.detached_nostrip ? '، وغير ملتصقة، يعني مفيش مباني ملاصقة ليها' : '، ومعاها مساحة زيادة تعملها جنينة';
+  L.facade = meta.corner ? `واجهتها ${meta.facade || ''}، ${brief ? 'وناصية' : 'وكمان ناصية'}` : `واجهتها ${meta.facade || ''}`;
+  if (meta.detached) L.facade += brief ? (meta.detached_nostrip ? '، وغير ملتصقة' : '، ومعاها جنينة') : meta.detached_nostrip ? '، وغير ملتصقة، يعني مفيش مباني ملاصقة ليها' : '، ومعاها مساحة زيادة تعملها جنينة';
+  if (brief > 2) L.facade = `واجهتها ${meta.facade || ''}`; // «ناصية» and the garden are the big title of that part
   const fr = roads.find((r) => r.on && r.note);
-  L.area = fr ? `على شارع رئيسي ${fr.note}` : roads.some((r) => r.on) ? 'على شارع رئيسي، وكل حاجة حواليك قريبة' : 'وسط منطقة كاملة الخدمات';
+  L.area = fr ? `على شارع رئيسي ${fr.note}` : roads.some((r) => r.on) ? (brief ? 'على شارع رئيسي' : 'على شارع رئيسي، وكل حاجة حواليك قريبة') : 'وسط منطقة كاملة الخدمات';
   lms.forEach((l, i) => {
     const first = i === 0 || l.key === 'zone';
-    let tx = tight && !first ? `${l.name}، ${spokenDistance(l.m ?? 0)}` : `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`;
+    let tx = (tight && !first) || brief > 1 ? `${l.name}، ${spokenDistance(l.m ?? 0)}` : `${l.name}… على بعد ${spokenDistance(l.m ?? 0)}`;
     // the district's services zone: say what is in it (Islam: mosque, schools, institutes, malls, nursery, hospital)
-    if (l.key === 'zone' && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 3).join(' و')}`;
+    if (l.key === 'zone' && brief < 2 && l.items && l.items.length) tx += `، فيها ${l.items.slice(0, 3 - brief).join(' و')}`;
     L[`service_${i + 1}`] = tx;
   });
   // his feature notes («ملف القطعة»): the first two are said over the features screen (the part is ~5 s)
-  const feats = (plot.features || []).filter((x) => x.length <= 40).slice(0, tight > 1 ? 1 : 2);
+  const feats = (plot.features || []).filter((x) => x.length <= 40).slice(0, Math.max(0, nFeats));
   L.overview = feats.length ? `ومن مميزاتها: ${feats.join('، و')}` : 'كل اللي محتاجه… جنبك';
-  if (tight > 2) L.overview = '';
+  if (nFeats < 0) L.overview = '';
   L.outro = OUTRO_LINE;
-  return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: L[g.id] || ''})).filter((x) => x.text);
+  return t.segments.map((g) => ({id: g.id, from: g.from, to: g.to, text: skip.includes(g.id) ? '' : L[g.id] || ''})).filter((x) => x.text);
 }
 
 // the fullest automatic text that fits the video length (estimated before the voice is made)
 export function autoLinesFor(t, plot, TM) {
-  for (let tight = 0; tight < 3; tight++) {
+  for (let tight = 0; tight < LEVELS.length; tight++) {
     const lines = autoLines(t, plot, tight), secs = {};
     lines.forEach((l) => { secs[l.id] = spokenSeconds(l.text) * 1.15; });
     const fit = fitTiming(TM, t.segments, secs);
     if (fit && fit.rate <= 1.08) return lines;
   }
-  return autoLines(t, plot, 3);
+  return autoLines(t, plot, LEVELS.length - 1);
 }
 
 // the person's script: one line per part, in the order of the timing sheet; "-" or an empty line skips a part.
@@ -165,7 +170,7 @@ export function splitPcm(pcm, texts) {
   return parts;
 }
 
-function probeSeconds(file) {
+export function probeSeconds(file) {
   const r = spawnSync('npx', ['remotion', 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], {encoding: 'utf8'});
   const d = parseFloat(String(r.stdout).trim());
   return Number.isFinite(d) ? d : 0;

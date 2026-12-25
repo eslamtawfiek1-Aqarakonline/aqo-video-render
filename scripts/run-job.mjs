@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import {writeTimingSheet} from './timing-sheet.mjs';
-import {buildVoice, autoLinesFor, scriptLines} from './voice.mjs';
+import {buildVoice, autoLinesFor, scriptLines, probeSeconds} from './voice.mjs';
 import {refitShots} from './voice-fit.mjs';
 import {buildTimingSheet} from './timing-sheet.mjs';
+import {durationIn, writeDuration} from './duration.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
 import {pickLook, lookNote, stripLook, unknownLooks, LOOKS, LOOK_AR} from './look.mjs';
@@ -36,11 +37,13 @@ let shots = null; // the director's plan for PlotAuto videos
 let voice = null; // voice-over clips for PlotAuto videos
 let look = null; // visual style {look, said} for PlotAuto videos
 let checkNote = ''; // what the automatic check found (map facts before the render, the finished file after it)
+let wantLength = null; // seconds | 'auto' | null
+let length = null; // how long the video is and why {seconds, note}
 let oddLook = ''; // «شكل …» with a word the factory does not know
 let editsNote = ''; // which of the person's edits were applied
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
 
-const styleNote = () => [look ? lookNote(look, plot) : '', shots ? directorNote(shots, true) : ''].filter(Boolean).join('\n').slice(0, 1200);
+const styleNote = () => [length ? length.note : '', look ? lookNote(look, plot) : '', shots ? directorNote(shots, true) : ''].filter(Boolean).join('\n').slice(0, 1200);
 async function done(fields, file) {
   const fd = new FormData();
   for (const [k, v] of Object.entries({job_id: jobId, plot, line, ...fields})) fd.append(k, String(v));
@@ -190,6 +193,9 @@ try {
     look = line === 'semi' || KIT ? {look: 'classic', said: true} : pickLook({plot, param: job.look, texts: Object.values(said)});
     oddLook = unknownLooks(said.edits).pop() || '';
     for (const [k, v] of Object.entries(said)) if (stripLook(v) !== v) { job[k] = stripLook(v); delete job[k + '_b64']; }
+    // «المدة 45 ثانية» (form or edit) is an order too: read it and take it out of the edits
+    const ed = durationIn(text('edits')); wantLength = durationIn(`المدة ${String(job.duration || '').trim()}`).want ?? ed.want;
+    if (ed.want !== null) { job.edits = ed.rest; delete job.edits_b64; }
     args.push('--look', look.look);
     console.log(lookNote(look, plot));
     // «ملف القطعة»: download his photos, sort them by caption (or one Gemini request), keep his feature notes
@@ -269,6 +275,16 @@ try {
       const dz = [...dossier.notes, ...(m.dossier_done || [])];
       if (dz.length) editsNote = [editsNote, '📎 ملف القطعة:\n' + dz.map((x) => '• ' + x).join('\n')].filter(Boolean).join('\n');
     } catch (e) {}
+    // how long the video is and which places the camera visits: his wish, or what this plot's facts need
+    try {
+      let floor = 0;
+      if (job.voice) { // his own recording is never cut
+        fs.mkdirSync('out', {recursive: true}); await getClip(String(job.voice).trim(), 'out/note.ogg', 2_000);
+        floor = probeSeconds('out/note.ogg') + Math.max(0, Number(String(job.voice_from || '0').replace(/[^\d.]/g, '')) || 0) + 0.5;
+      }
+      const script = (() => { try { return String(job.script || '') || Buffer.from(String(job.script_b64 || ''), 'base64').toString('utf8'); } catch { return ''; } })();
+      length = writeDuration({want: wantLength, script, floor}); console.log(length.note);
+    } catch (e) { console.log('length plan skipped (65 s):', e.message); }
     // the director: camera moves / light / effects per part from the script's «||» text and the direction field
     try { shots = writeDirector(job); if (shots) console.log(directorNote(shots)); } catch (e) { console.log('director skipped (classic camera):', e.message); fs.writeFileSync('src/auto/shots.json', '{"parts":[]}'); }
     try { timing = writeTimingSheet(); } catch (e) { console.log('timing sheet skipped:', e.message); }
@@ -296,7 +312,7 @@ try {
   fs.mkdirSync('out', {recursive: true});
   const props = JSON.stringify({...(phones ? {phones} : {}), ...(voice?.clips.length ? {voice: voice.clips} : {})});
   fs.writeFileSync('out/props.json', props);
-  const total = 1950; // frames of PlotAuto
+  const total = JSON.parse(fs.readFileSync('src/auto/timing.json', 'utf8')).end; // frames of PlotAuto
   const procs = Math.max(1, Number(process.env.RENDER_PROCS || 1));
   const base = ['remotion', 'render', 'src/index.ts', comp];
   // light compression here: master.mjs makes the final file. The rate cap keeps the raw file sendable when that step is skipped

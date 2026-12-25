@@ -8,7 +8,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import fontJson from 'three/examples/fonts/helvetiker_bold.typeface.json';
 import {ZONE, TREES, PLOT, PLOT_PTS, FRONT_MID, FACE, FACE_ROT, DISTRICT, LANDMARKS, BUILDINGS, R, META, NEAR, ROAD_LINES, INTRO, CORNER, GARDEN, ROUTE} from './mapAuto';
 import {radialTexture, labelTexture as labelTex0, pinTexture} from '../textures';
-import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt} from './timelineAuto';
+import {T, clamp, camAt, lineProgress, svcPhase, slotAt, INTRO_O, sizeAt, PF} from './timelineAuto';
 const VILLAS:any[]=[];
 import {HEAD, svcStart, svcLen} from './timelineAuto';
 import {Zone} from './Zone';
@@ -373,11 +373,11 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     </group>}
     {f>T.boxUp+20&&f<T.numbers&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07/LENS*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
     {(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
-    {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30}/>}
+    {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30*PF}/>}
     {!still&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}
     {CORNER&&f>T.boxUp+60&&f<T.numbers+5&&sprite('corner',[CORNER.x+CORNER.dx*15,3,CORNER.z+CORNER.dz*15],cornerLbl,0.05,clamp(f,T.boxUp+60,T.boxUp+75)*(1-clamp(f,T.numbers-10,T.numbers+5)),cornerSpot)}
-    {GARDEN.length>3&&f>T.orbit+55&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55,T.orbit+70)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
-    {(()=>{const v0=CORNER?T.orbit+135:T.orbit+60;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
+    {GARDEN.length>3&&f>T.orbit+55*PF&&f<T.junction&&sprite('garden',[(GARDEN[0][0]+GARDEN[1][0]+GARDEN[2][0]+GARDEN[3][0])/4,8,(GARDEN[0][1]+GARDEN[1][1]+GARDEN[2][1]+GARDEN[3][1])/4],gardenLbl,0.042,clamp(f,T.orbit+55*PF,T.orbit+55*PF+15)*(1-clamp(f,T.junction-15,T.junction)),new THREE.Vector2(0.5,0))}
+    {(()=>{const v0=T.orbit+(CORNER?135:60)*PF;return f>v0&&f<T.junction&&sprite('villa',[PLOT.cx,24,PLOT.cz],villaLbl,0.04,clamp(f,v0,v0+15)*(1-clamp(f,T.junction-15,T.junction)));})()}
     {/* 700 m² facing south-east (toward the road) */}
     {f>=T.numbers&&f<T.orbit+25&&<group position={[PLOT.cx+shake,numY,PLOT.cz]} rotation-y={FACE_ROT} scale={Math.min(1,26/(numGeo.userData.w+9))}>
       <mesh geometry={numGeo} material={numMat} position={[-3,0,0]}/>

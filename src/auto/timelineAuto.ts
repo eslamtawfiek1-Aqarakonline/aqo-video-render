@@ -3,7 +3,7 @@ import {PLOT, LANDMARKS, FACE, FACE_ANG, CORNER, META, ZONE} from './mapAuto';
 import TM0 from './timing.json';
 import {ACTIVE, directedCam, SvcInfo} from './director';
 const TM:any=TM0;
-// 65 s at 30 fps. Services get the time between `routes` and `overview`, split evenly.
+// Length and part starts come from timing.json (scripts/duration.mjs). Services get the time between `routes` and `overview`, split evenly.
 // The frame numbers live in timing.json so scripts/timing-sheet.mjs (voice/music sheet) reads the same values.
 const N = Math.max(1, LANDMARKS.length);
 // service slots: equal split, or the lengths the director wrote (TM.svc)
@@ -12,8 +12,11 @@ const SVC_START:number[]=SVC_LEN.map((_,i)=>TM.routes+SVC_LEN.slice(0,i).reduce(
 export const svcIndex=(f:number)=>{let i=0;while(i<N-1&&f>=SVC_START[i+1])i++;return i;};
 export const svcStart=(i:number)=>SVC_START[i]??TM.routes;
 export const svcLen=(i:number)=>SVC_LEN[i]??1;
-export const T = {rawda:TM.rawda, plotIn:TM.plotIn, boxUp:TM.boxUp, numbers:TM.numbers, orbit:TM.orbit, junction:TM.junction, routes:TM.routes, routeEach:Math.floor((TM.overview-TM.routes)/N), overview:TM.overview, outro:TM.outro, end:TM.end};
+export const T = {intro:(TM.intro||160) as number, rawda:TM.rawda, plotIn:TM.plotIn, boxUp:TM.boxUp, numbers:TM.numbers, orbit:TM.orbit, junction:TM.junction, routes:TM.routes, routeEach:Math.floor((TM.overview-TM.routes)/N), overview:TM.overview, outro:TM.outro, end:TM.end};
 export const clamp=(f:number,a:number,b:number,ease=Easing.inOut(Easing.cubic))=>interpolate(f,[a,b],[0,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp',easing:ease});
+// a part shorter than the length its cards were designed for brings them in proportionally earlier
+export const paceOf=(a:number,b:number,full:number)=>Math.min(1,Math.max(0.35,(b-a)/full));
+export const PN=paceOf(T.numbers,T.orbit,120), PF=paceOf(T.orbit,T.junction,170), PA=paceOf(T.junction,T.routes,100);
 type V=[number,number,number];
 const P:V=[PLOT.cx,0,PLOT.cz];
 const ease=(t:number)=>{t=Math.min(1,Math.max(0,t));return t*t*t*(t*(t*6-15)+10);}; // smootherstep: no jerk at the ends
@@ -48,8 +51,8 @@ function CORNER_KEYS(){
   const tgt:V=[lerp(P[0],C.x,0.55),5,lerp(P[2],C.z,0.55)];
   const at=(ang:number,r:number,h:number)=>({pos:[C.x+Math.cos(ang)*r,h,C.z+Math.sin(ang)*r] as V,tgt});
   return [
-    {f:T.orbit+70,...at(a-s*0.55,62,26)},
-    {f:T.orbit+125,...at(a+s*0.05,48,20)},
+    {f:T.orbit+70*PF,...at(a-s*0.55,62,26)},
+    {f:T.orbit+125*PF,...at(a+s*0.05,48,20)},
     {f:T.junction,...orbit(FACE_ANG+da+s*0.6,130,80)},
   ];
 }
@@ -61,9 +64,9 @@ const KEYS:{f:number;pos:V;tgt:V}[]=[
   {f:T.plotIn,pos:[P[0]-hx*300,380,P[2]-hz*300],tgt:P},
   // area number: always seen from the front (it faces the facade), a slow crane from front-left to front-right
   {f:T.numbers,pos:[P[0]+FACE[0]*80-SD[0]*22,24,P[2]+FACE[1]*80-SD[1]*22],tgt:[P[0],6,P[2]]},
-  {f:T.numbers+70,pos:[P[0]+FACE[0]*56+SD[0]*12,13,P[2]+FACE[1]*56+SD[1]*12],tgt:[P[0],5,P[2]]},
+  {f:T.numbers+70*PN,pos:[P[0]+FACE[0]*56+SD[0]*12,13,P[2]+FACE[1]*56+SD[1]*12],tgt:[P[0],5,P[2]]},
   {f:T.orbit,pos:[P[0]+FACE[0]*78+SD[0]*18,30,P[2]+FACE[1]*78+SD[1]*18],tgt:[P[0],7,P[2]]},
-  ...(CORNER?CORNER_KEYS():[{f:T.orbit+90,...orbit(FACE_ANG+0.45,95,48)},{f:T.junction,...orbit(FACE_ANG+0.85,130,80)}]),
+  ...(CORNER?CORNER_KEYS():[{f:T.orbit+90*PF,...orbit(FACE_ANG+0.45,95,48)},{f:T.junction,...orbit(FACE_ANG+0.85,130,80)}]),
   {f:T.routes,...start},
 ];
 function keyCam(f:number){
