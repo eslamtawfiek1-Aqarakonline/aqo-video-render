@@ -28,5 +28,8 @@ export const ROUTE:V2[]=(d.route||[]).map(w); // plot -> main road along the str
 export const ZONE:{poly:V2[];sites:{k:string;x:number;z:number}[]}|null=d.zone?{poly:d.zone.poly.map(w),sites:(d.zone.sites||[]).map((s:any)=>({k:s.k,x:s.x,z:-s.y}))}:null;
 // «ملف القطعة»: his main-street photos (shown on the main road part), the «مميزات القطعة» gallery and feature notes
 export const STREET_PHOTOS:{photo:string;ar:number;label:string}[]=d.street_photos||[];
+// places the camera has no time to visit (duration.mjs): still written in the final list, after the
+// visited ones so the numbers on the cards and in the list agree
+export const LISTED:any[]=[...(d.landmarks||[]),...(d.more||[])];
 export const GALLERY:{photo:string;ar:number;label:string}[]=d.gallery||[];
 export const FEATURES:string[]=d.features||[];

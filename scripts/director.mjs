@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildTimingSheet} from './timing-sheet.mjs';
+import {minLen} from './voice-fit.mjs';
 import {FIXED_LIGHT, LOOK_AR} from './look.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,7 +130,6 @@ const CANDIDATES = {
 };
 const SERVICE_OK = {track: 'track', arc: 'arc', orbit: 'arc', spiral: 'arc', slide: 'arc', topdown: 'topdown', hold: 'topdown', push: 'push', crash: 'push', descend: 'push', vertigo: 'push'};
 const kindOf = (id) => id.startsWith('service_') ? 'service' : id;
-const MIN = {intro: 160, district: 80, plot: 90, numbers: 110, facade: 120, area: 90, service: 75, overview: 120};
 // «night» is a bright blue-hour (N 0.6), never the full dark: Islam (Dec 17) «الفيديو ليلي جدا مش واضح اي معالم»
 export const LIGHT = {day: {D: 0, N: 0}, golden: {D: 0.55, N: 0}, sunset: {D: 1, N: 0}, dawn: {D: 0.8, N: 0.3}, night: {D: 1, N: 0.6}};
 const LIGHT_AR = {day: 'نهار', golden: 'ساعة ذهبية', sunset: 'غروب', dawn: 'فجر', night: 'ليل'};
@@ -139,7 +139,7 @@ const SPEED_AR = {slow: 'بطيء', fast: 'سريع'};
 // ---------- the plan ----------
 export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const notes = [], unknown = new Set();
-  const base = buildTimingSheet(plot, TM);
+  const base = buildTimingSheet(plot, TM), MIN = minLen(TM), IN = TM.intro || 160;
   const segs = base.segments.filter((g) => g.id !== 'outro');
   const meta = plot.meta || {};
 
@@ -234,7 +234,7 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   const asked = new Set();
   for (const p of parts) {
     if (!p.secs) continue;
-    if (p.id === 'intro') { notes.push('مدة المقدمة ثابتة (5.3 ث)'); continue; }
+    if (p.id === 'intro') { notes.push('مدة المقدمة ثابتة'); continue; }
     const k = kindOf(p.id);
     len[p.id] = Math.round(Math.min(baseLen[p.id] * 2.2, Math.max(MIN[k], p.secs * fps))); asked.add(p.id);
     if (Math.abs(len[p.id] - p.secs * fps) > 3) notes.push(`${p.title}: المدة بقت ${(len[p.id] / fps).toFixed(1)} ث (الحدود)`);
@@ -253,16 +253,16 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
   for (const id in len) len[id] = Math.round(len[id]);
   const fix = total - Object.values(len).reduce((a, b) => a + b, 0); len.overview += fix;
 
-  // new timing.json (same keys, piecewise remap; intro fixed at 160 frames)
+  // new timing.json (same keys, piecewise remap; intro fixed at IN frames)
   const svcIds = segs.filter((g) => kindOf(g.id) === 'service').map((g) => g.id);
   const T2 = {...TM};
-  T2.boxUp = 160 + len.district; T2.numbers = T2.boxUp + len.plot; T2.orbit = T2.numbers + len.numbers; T2.junction = T2.orbit + len.facade;
+  T2.boxUp = IN + len.district; T2.numbers = T2.boxUp + len.plot; T2.orbit = T2.numbers + len.numbers; T2.junction = T2.orbit + len.facade;
   T2.routes = T2.junction + len.area; T2.svc = svcIds.map((id) => len[id]);
   T2.overview = T2.routes + T2.svc.reduce((a, b) => a + b, 0); T2.outro = outroAt; T2.end = TM.end;
-  T2.plotIn = Math.round(160 + (TM.plotIn - 160) * (T2.boxUp - 160) / (TM.boxUp - 160));
+  T2.plotIn = Math.round(IN + (TM.plotIn - IN) * (T2.boxUp - IN) / (TM.boxUp - IN));
   if (!nSvc) delete T2.svc;
   // frame ranges per part
-  const starts = {intro: 0, district: 160, plot: T2.boxUp, numbers: T2.numbers, facade: T2.orbit, area: T2.junction, overview: T2.overview};
+  const starts = {intro: 0, district: IN, plot: T2.boxUp, numbers: T2.numbers, facade: T2.orbit, area: T2.junction, overview: T2.overview};
   let a = T2.routes; svcIds.forEach((id, i) => { starts[id] = a; a += T2.svc[i]; });
   parts.forEach((p) => { p.from = starts[p.id]; p.to = p.from + len[p.id]; p.label = label(p, steady); });
   parts.push({id: 'outro', title: 'الختام', move: 'pull', user: false, speed: 'slow', dir: 1, light: parts.at(-1).light, fx: [], from: T2.outro, to: T2.end, label: 'سحب لورا بطيء'});

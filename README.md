@@ -21,12 +21,13 @@
 - حقول الطلب الاختيارية: `pin`، `district`، `mujawara`، `choice`، `landmarks` (أماكن يطلب الشخص إظهارها: `اسم|لينك جوجل ماب أو lat,lng; اسم|…`، اللينك المختصر بيتفك على ماكينة الرندر، وكود Plus زي CG5P+856 مقبول).
 - الشوارع والمباني من OpenStreetMap/Overture بتبقى مزاحة 10–30 متر عن الخريطة الهندسية، فـ `gen_plot.py` بيحسب الإزاحة لكل قطعة ويطابقها على خطوط الخريطة (محتاج numpy + scipy، ولو مش موجودين بيكمل من غير تصحيح).
 - الخدمات: من نصوص الـ DXF + Overture + `city/services_extra.json` (خدمات متسجلة باليد من خرايط المجاورات، لأن مجاورات كتير ملهاش أسماء خدمات في الـ DXF، زي الفردوس 1). بيتاخد أقرب واحد من كل نوع (مسجد، مدرسة، حضانة، صحة، تجاري…) لحد 5، وبعدهم أماكن `landmarks`.
-- الفيديو 60 ثانية: الكاميرا بتبص في اتجاه ثابت وقت الخدمات، الخط يطلع من القطعة للخدمة والكاميرا تمشي معاه وترجع، وفي الآخر لقطة واسعة بكل الخدمات ومسافاتها.
+- الكاميرا بتبص في اتجاه ثابت وقت الخدمات، الخط يطلع من القطعة للخدمة والكاميرا تمشي معاه وترجع، وفي الآخر لقطة واسعة بكل الخدمات ومسافاتها.
 - بيانات المدينة (`city/*.json.gz`، 7 ميجا) متعملة مرة واحدة من `السادات كلوود.dxf` + Overture بسكربتات `scripts/plot/build_pack/`. المسار بيتغير بـ `CITY_DIR`.
 - ربط الأرقام بالقطع: بعد أي إعادة بناء لـ `plots.json.gz` شغّل `inner_rings.py` وبعده `relabel.py` (بيقيس من وسط الرقم المكتوب مش من بداية الكتابة، وبيرجّع الأرقام اللي سقطت). قطعة ليها قيمة تامنة = 1 حدودها تقريبية.
 - قبل أي تعديل في `gen_plot.py` أو `city/`: `python3 scripts/plot/check_plots.py` (محتاج shapely). بيتأكد إن تسلسل الأرقام كامل في كل المجاورات، وإن القطع المرجعية بنفس مساحتها.
 
 - الشكل (خط الإنتاج): `look` = `classic` (واقعي سينمائي) | `model` (ماكيت) | `blueprint` (مخطط هندسي) | `flat` (كرتوني ملون). فاضي = كل قطعة ليها شكلها الثابت (`scripts/look.mjs`)، أو آخر شكل اتكتب في أي نص: «شكل الماكيت»، «شكل تاني». الألوان والعدسة في `src/auto/look.ts`، المباني في `lookScene.tsx`، الكروت والمقدمة في `kits.tsx`، ألوان الأرض في `PAL` جوه `gen_plot.py`.
+- المدة: من خانة «مدة الفيديو» في الفورم أو «تعديل N: المدة 45 ثانية» (30 لـ 90 ثانية). «تلقائي» أو فاضي = 40 لـ 65 ثانية حسب مزايا القطعة. الفيديو القصير بيزور أهم الأماكن بس وبجمل أقصر، والباقي بيتكتب في القايمة الأخيرة. الاسكريبت أو الفويس بتاع الشخص مبيتقصش: الفيديو هو اللي بيطول (`scripts/duration.mjs`).
 - اختيارات لكل طلب: `show_plot` / `show_area` = `no` بيخفوا رقم القطعة / اسم المنطقة من الفيديو (الدبوس بينزل مكانه برضه)، `intro` = `clouds` | `globe` | `night` (فاضي = بتتبدل).
 - الرندر لازم يبقى `--concurrency=1` لكل عملية (لو عايز سرعة شغّل كذا عملية على أجزاء فريمات زي `RENDER_PROCS`). أكتر من 1 في نفس العملية بيطلع فريمات بترجع لورا (رعشة). `scripts/jitter_check.py video.mp4` بيكشفها.
 
@@ -47,6 +48,7 @@
 - `src/auto/Zone.tsx`: the services land is outlined and simple models of its services rise on it.
 - `scripts/master.mjs`: last step of the job. -14 LUFS, bt709, 1080x1920, under 30 MB, then a check for black screen, length, sound and size. Falls back to the rendered file, and copies the picture or skips when the job is close to `JOB_MINUTES` (60).
 - `scripts/check-look.mjs`: run before any change to the style words (`look.mjs`). People type ى for ي and ه for ة: fold the letters before comparing any Arabic word, never match raw text.
+- `scripts/check-duration.mjs`: run before any change to the length words or the plan (`duration.mjs`). The planned length is the length of the file: `Root.tsx` and the sound both read `timing.json`.
 - `scripts/plot/check_plots.py [filter]`: run before any change to the map pack or `gen_plot.py`.
 - `src/auto/Sound.tsx`: all sound is rendered once for the whole video (`PlotSound`) and put on the joined picture parts.
 - `splitPcm` in `scripts/voice.mjs`: cuts the voice into lines phrase by phrase; a doubtful cut tries the next voice model and is reported.

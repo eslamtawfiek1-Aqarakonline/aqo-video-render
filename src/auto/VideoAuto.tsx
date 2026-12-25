@@ -2,9 +2,9 @@ import React, {useEffect, useState} from 'react';
 import {Img, Sequence, AbsoluteFill, useCurrentFrame, delayRender, continueRender, OffthreadVideo, staticFile, Easing} from 'remotion';
 import {ThreeCanvas} from '@remotion/three';
 import {SceneAuto} from './SceneAuto';
-import {T, clamp, camAt, svcPhase, slotAt, svcLen, svcStart, AI_CLIPS, aiOpacity, aiCover} from './timelineAuto';
+import {T, clamp, camAt, svcPhase, slotAt, svcLen, svcStart, paceOf, PN, PF, PA, AI_CLIPS, aiOpacity, aiCover} from './timelineAuto';
 import {FLASHES, directedBars} from './director';
-import {LANDMARKS, META, ROADS, INTRO, CORNER, GARDEN, STREET_PHOTOS, GALLERY, FEATURES} from './mapAuto';
+import {LANDMARKS, LISTED, META, ROADS, INTRO, CORNER, GARDEN, STREET_PHOTOS, GALLERY, FEATURES} from './mapAuto';
 import {GlobeIntro} from './GlobeIntro';
 import {PHONES} from '../props';
 import {Sound} from './Sound';
@@ -43,7 +43,7 @@ const Chip0:React.FC<{a:number;b:number;i:number;label:string;value:string;base?
     <div style={{direction:'rtl',display:'flex',gap:22,alignItems:'center',padding:'14px 40px',borderRadius:22,background:'rgba(8,14,28,0.78)',border:`3px solid ${gold}`,boxShadow:'0 10px 40px rgba(0,0,0,0.45)',fontFamily:'Cairo'}}>
       <span style={{fontWeight:700,fontSize:44,color:'#cfd8ea'}}>{label}</span><span style={{fontWeight:900,fontSize:value.length>14?44:54,color:'#fff',whiteSpace:'nowrap'}}>{value}</span></div></div>;};
 const Chip=KIT?.Chip||Chip0;
-const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,150,175)*(1-clamp(f,T.outro-10,T.outro+5))*(1-aiCover(f));
+const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,T.intro-10,T.intro+15)*(1-clamp(f,T.outro-10,T.outro+5))*(1-aiCover(f));
   return <div style={{position:'absolute',top:SAFE.row,left:60,width:120,height:120,opacity:o}}><svg viewBox="-60 -60 120 120" width={120} height={120}>
     <circle r={54} fill="rgba(8,14,28,0.6)" stroke="rgba(255,255,255,0.5)" strokeWidth={3}/><g transform={`rotate(${-th*180/Math.PI})`}>
     <polygon points="0,-44 11,0 -11,0" fill="#ff4b3a"/><polygon points="0,44 11,0 -11,0" fill="#e8ecf5"/><text y={-46} textAnchor="middle" fill="#fff" fontSize={22} fontWeight={900} fontFamily="Cairo" dy={-2}>N</text></g></svg></div>;};
@@ -106,13 +106,14 @@ const TOP2=KIT?448:372; // below the title
 const FT_FONT=(t:string)=>t.length>26?36:44;
 const FT_H=chipRows(FEATURES.map(t=>({len:t.length+3,font:FT_FONT(t)})),960,66,16);
 const FT_MAX=430, FT_K=FEATURES.length?Math.min(1,FT_MAX/FT_H):1;
-const LIST=fitRows(LANDMARKS.length,LK.id==='flat'?104:96,14,GALLERY.length?1000:FEATURES.length?Math.max(760,TOP2+FT_H*FT_K+30):760);
+const LIST=fitRows(LISTED.length,LK.id==='flat'?104:96,14,GALLERY.length?1000:FEATURES.length?Math.max(760,TOP2+FT_H*FT_K+30):760);
+const PO=paceOf(T.overview,T.outro,130);
 // final wide shot: every service with its distance, one row after the other
 const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.outro+10)return null;
   const o=1-clamp(f,T.outro-12,T.outro+8);
   return <div style={{position:'absolute',inset:0,direction:'rtl',fontFamily:'Cairo',opacity:o}}>
     {!KIT&&<div style={{position:'absolute',top:SAFE.title,width:'100%',textAlign:'center',fontWeight:900,fontSize:76,color:'#fff',textShadow:'0 6px 30px rgba(0,0,0,0.6)',opacity:clamp(f,T.overview,T.overview+15)}}>كل اللي محتاجه… جنبك</div>}
-    <div style={{position:'absolute',top:LIST.top,left:0,right:0,margin:'0 90px',display:'flex',flexDirection:'column',gap:14,lineHeight:1.3,transform:`scale(${LIST.scale})`,transformOrigin:'50% 0%'}}>{LANDMARKS.map((l:any,k:number)=>{const t=clamp(f,T.overview+18+k*9,T.overview+34+k*9,Easing.out(Easing.back(1.6)));
+    <div style={{position:'absolute',top:LIST.top,left:0,right:0,margin:'0 90px',display:'flex',flexDirection:'column',gap:14,lineHeight:1.3,transform:`scale(${LIST.scale})`,transformOrigin:'50% 0%'}}>{LISTED.map((l:any,k:number)=>{const t=clamp(f,T.overview+(18+k*9)*PO,T.overview+(18+k*9)*PO+16,Easing.out(Easing.back(1.6)));
       if(KIT)return <KIT.Row key={k} l={l} k={k} t={t}/>;
       return <div key={k} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 34px',borderRadius:24,background:'rgba(8,14,28,0.8)',border:`3px solid ${k===0?gold:'rgba(255,200,61,0.55)'}`,opacity:Math.min(1,t),transform:`translateX(${(1-t)*(k%2?-160:160)}px)`}}>
         <span style={{display:'flex',alignItems:'center',gap:18}}><span style={{fontFamily:'"Noto Color Emoji"',fontSize:52}}>{l.icon}</span><span style={{fontWeight:900,fontSize:l.name.length>16?40:48,color:'#fff'}}>{l.name}</span></span>
@@ -153,7 +154,7 @@ const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=
 // a warm light leak when the camera reaches the corner, and a soft gold grade during the orbit
 const Cinema:React.FC=()=>{const f=useCurrentFrame();
   const bars=Math.max(directedBars(f),clamp(f,T.plotIn-30,T.plotIn)*(1-clamp(f,T.numbers-20,T.numbers)),clamp(f,T.orbit-10,T.orbit+15)*(1-clamp(f,T.junction-15,T.junction+10)));
-  const leakAt=CORNER?T.orbit+95:T.orbit+60;const leak=clamp(f,leakAt,leakAt+18)*(1-clamp(f,leakAt+22,leakAt+60));
+  const leakAt=T.orbit+(CORNER?95:60)*PF;const leak=clamp(f,leakAt,leakAt+18)*(1-clamp(f,leakAt+22,leakAt+60));
   const grade=clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-20,T.junction));
   const H=130*bars;
   return <>
@@ -185,18 +186,18 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
       <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
       <Cinema/></>}
     {!KIT&&INTRO!=='globe'&&<Title a={-20} b={135} text="مدينة السادات" sub={HOOK}/>}
-    <Title a={160} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
+    <Title a={T.intro} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
     <Title a={T.boxUp+10} b={T.numbers-5} text={SHOW_PLOT?`قطعة رقم ${META.plot}`:'موقع القطعة'} sub={DIST?`${DIST} — مدينة السادات`:'مدينة السادات'}/>
-    <Chip a={T.numbers+30} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
-    {META.front>0&&META.depth>0&&<Chip a={T.numbers+60} b={T.orbit} i={1} label="الأبعاد" value={`${Math.round(META.front)} × ${Math.round(META.depth)} م`}/>}
+    <Chip a={T.numbers+30*PN} b={T.orbit} i={0} label="المساحة" value={`${NUM(META.area)} م²`}/>
+    {META.front>0&&META.depth>0&&<Chip a={T.numbers+60*PN} b={T.orbit} i={1} label="الأبعاد" value={`${Math.round(META.front)} × ${Math.round(META.depth)} م`}/>}
     <Title a={T.orbit} b={T.junction} text={CORNER?'ناصية مميزة':'الموقع والواجهة'} sub={GARDEN.length>3?'ومعاها مساحة إضافية كحديقة':FACE_SUB} size={88}/>
-    <Chip a={T.orbit+14} b={T.junction} i={0} label="الواجهة" value={META.facade}/>
-    {META.corner&&<Chip a={T.orbit+54} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
-    {GARDEN.length>3&&<Chip a={T.orbit+84} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
-    {META.detached_nostrip&&<Chip a={T.orbit+84} b={T.junction} i={META.corner?2:1} label="غير ملتصقة" value="مفيش مباني ملاصقة"/>}
+    <Chip a={T.orbit+14*PF} b={T.junction} i={0} label="الواجهة" value={META.facade}/>
+    {META.corner&&<Chip a={T.orbit+54*PF} b={T.junction} i={1} label="القطعة" value="ناصية"/>}
+    {GARDEN.length>3&&<Chip a={T.orbit+84*PF} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
+    {META.detached_nostrip&&<Chip a={T.orbit+84*PF} b={T.junction} i={META.corner?2:1} label="غير ملتصقة" value="مفيش مباني ملاصقة"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
-    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+25+k*25} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1330}/>)}
-    {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1440}/>}
+    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+(25+k*25)*PA} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1330}/>)}
+    {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50*PA} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1440}/>}
     <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}
     <StreetPhotos/>
