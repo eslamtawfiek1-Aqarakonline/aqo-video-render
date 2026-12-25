@@ -50,5 +50,7 @@
 - `scripts/check-look.mjs`: run before any change to the style words (`look.mjs`). People type ى for ي and ه for ة: fold the letters before comparing any Arabic word, never match raw text.
 - `scripts/check-duration.mjs`: run before any change to the length words or the plan (`duration.mjs`). The planned length is the length of the file: `Root.tsx` and the sound both read `timing.json`.
 - `scripts/plot/check_plots.py [filter]`: run before any change to the map pack or `gen_plot.py`.
+- `scripts/plot/check_everywhere.py [part/parts] [folder]`: every fix tried on about 145 plots from every mujawara and district (drawn size, distances, markers, services and green, way to the main road, the words of old requests). Run with `check_plots.py`; then `node scripts/check-duration.mjs folder` tries every length on the same plots. A new fix adds its line here (see CLAUDE.md).
+- `scripts/plot/build_pack/split_shared.py`: an outline that holds several numbers is divided, so a plot is drawn at its own size. Run after `relabel.py`.
 - `src/auto/Sound.tsx`: all sound is rendered once for the whole video (`PlotSound`) and put on the joined picture parts.
 - `splitPcm` in `scripts/voice.mjs`: cuts the voice into lines phrase by phrase; a doubtful cut tries the next voice model and is reported.

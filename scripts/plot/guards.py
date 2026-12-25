@@ -136,6 +136,8 @@ def verify(d, built=None):
         if p.get('strip'): out.append(f'{p["name"]}: جزيرة طريق مش أرض')
     z = d.get('zone')
     if z and len(z['poly']) > 2 and any(_pip(x, y, z['poly']) for x, y in [(m['near_center'][0], m['near_center'][1])]): out.append('منطقة الخدمات مغطية القطعة')
+    a = abs(sum(plot[i - 1][0] * plot[i][1] - plot[i][0] * plot[i - 1][1] for i in range(len(plot)))) / 2
+    if m['area_map'] and abs(a - m['area_map']) > .15 * a: out.append(f"القطعة مرسومة {round(a)} م² والمكتوب على الخريطة {m['area_map']} م²")
     if not (m['area'] > 0 and m['front'] > 0): out.append('المساحة أو الواجهة مش معروفة')
     return out
 

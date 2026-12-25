@@ -16,7 +16,7 @@ export function buildTimingSheet(plot, TM, shots = null) {
   const drawn = meta.look && meta.look !== 'classic'; // drawn styles have their own opening
   const intro = drawn ? meta.look : meta.intro || 'clouds';
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
-  const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
+  const dist = showArea && meta.district ? (/^(حي|الحي|منطقة|المنطقة|مجاورة|بيت الوطن)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
   const each = Math.floor((TM.overview - TM.routes) / Math.max(1, lms.length));
   const svcLen = Array.isArray(TM.svc) && TM.svc.length === lms.length ? TM.svc : lms.map(() => each);
   const svcAt = (i) => TM.routes + svcLen.slice(0, i).reduce((a, b) => a + b, 0);

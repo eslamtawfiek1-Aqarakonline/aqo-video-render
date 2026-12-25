@@ -16,7 +16,7 @@ const B=((META.bearing??135)+360)%360;
 const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<135?'شمس الصبح على واجهتك':B<225?'شمس الشتا الدافية على واجهتك':'شمس العصر على واجهتك';
 // the person can hide the plot number and/or the area name in the video (the map still uses them)
 const SHOW_PLOT=META.show_plot!==false, SHOW_AREA=META.show_area!==false;
-const DIST:string=SHOW_AREA&&META.district?(/^(حي|منطقة|مجاورة)/.test(META.district)?META.district:`حي ${META.district}`):'';
+const DIST:string=SHOW_AREA&&META.district?(/^(حي|الحي|منطقة|المنطقة|مجاورة|بيت الوطن)/.test(META.district)?META.district:`حي ${META.district}`):'';
 // the sun diagram sits on the side of the screen the garden is NOT on (it used to cover it)
 const SUN_LEFT=(()=>{if(GARDEN.length<4)return 20;const {pos,tgt}=camAt(T.orbit+100);
   const gx=GARDEN.reduce((s,p)=>s+p[0],0)/4-tgt[0],gz=GARDEN.reduce((s,p)=>s+p[1],0)/4-tgt[2];

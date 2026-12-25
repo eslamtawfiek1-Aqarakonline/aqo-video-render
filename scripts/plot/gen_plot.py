@@ -303,6 +303,9 @@ def plus_code(code):
         g = AL.index(code[10]); lat += (g // 4) * 0.000025 - 0.000125 / 2 + 0.0000125; lng += (g % 4) * 0.00003125 - 0.000125 / 2 + 0.0000156
     return lat, lng
 ORIG = {}
+MAX_FAR = 9000  # m: the farthest place the map can hold
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guards as GD
 EXTRA = []  # places named in the request: (name, kind, x, y, distance)
 CAT_SHORT = {'mosque': 'مسجد', 'school': 'مدرسة', 'health': 'مستشفى', 'services': 'معلم'}
 NO_PLACE = []  # asked for, but no link and not on our map: told to the person, never dropped silently
@@ -322,13 +325,13 @@ for part in asked:
     xy = (resolve_place(where) if where.strip() else None) or known_place(nm)
     if not xy: NO_PLACE.append(nm.strip()); DOSSIER_DONE.append(f'مكان «{nm.strip()}»: ابعت لينكه على جوجل ماب عشان أشاور عليه'); print(json.dumps({'warn': f'مكان «{nm.strip()}» مفهوش لوكيشن واضح'}, ensure_ascii=False)); continue
     x, y = xy; d = math.hypot(x - cx, y - cy)
-    if d > 9000: continue
+    if d > MAX_FAR: DOSSIER_DONE.append(f'مكان «{nm.strip()}» بعيد عن القطعة {GD.fmt_d(d)}، فمش ظاهر على خريطة الفيديو'); continue
     k = 'uni' if re.search(r'جامع[ةه]|كلي[ةه]', nm) else 'mosque' if 'مسجد' in nm else 'school' if 'مدرس' in nm else 'health' if re.search(r'مستشف|صح', nm) else 'services'
     nm = nm.strip()
     if len(nm) > 26: nm = ('جامعة مدينة السادات' if 'السادات' in nm else 'الجامعة') if k == 'uni' else CAT_SHORT[k]
     ORIG[nm] = part.split('|', 1)[0].strip(); EXTRA.append((nm, k, x, y, d))
 # the map must reach the farthest requested place
-R = max(2600, min(6000, max([e[4] for e in EXTRA] or [0]) + 700))
+R = max(2600, min(MAX_FAR + 700, max([e[4] for e in EXTRA] or [0]) + 700))
 
 # ---------- neighbours + roads ----------
 neigh = [[loc(x, y) for x, y in dq(p[6])] for p in plots if p is not P0 and abs(p[1] - LX) < 150 and abs(p[2] - LY) < 150]
@@ -426,8 +429,6 @@ for i in range(len(PLOT)):
     edges.append({'i': i, 'len': round(ln, 1), 'n': [round(nx, 4), round(ny, 4)], 'open': not blocked, 'road_d': round(rd, 1)})
     cands_f.append((score, i, nx, ny, ln))
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import guards as GD
 import overrides as OVM
 BUILT = GD.Built([PLOT] + [[loc(x, y) for x, y in dq(p[6])] for p in plots if p is not P0 and abs(p[1] - LX) < 1000 and abs(p[2] - LY) < 1000 and 50 < p[3] < 5000 and len(p[6]) >= 6 and not (len(p) > 7 and p[7] == 1)])
 
@@ -794,7 +795,7 @@ for g in [P for P in L['green'] if len(P) > 2] + [[(a - LX + SDX, c - LY + SDY) 
         a, b = g[i], g[i + 1]; dx, dy = b[0] - a[0], b[1] - a[1]; LL = dx * dx + dy * dy
         t = 0 if LL == 0 else max(0, min(1, ((cx - a[0]) * dx + (cy - a[1]) * dy) / LL))
         qx, qy = a[0] + t * dx, a[1] + t * dy; d = math.hypot(qx - cx, qy - cy)
-        if d < 1500 and (gbest is None or d < gbest[0]): gbest = (d, qx, qy, ga)
+        if d < 4000 and (gbest is None or d < gbest[0]): gbest = (d, qx, qy, ga)
 if OV['green']:  # the person named / shaded the green area
     G_ = OV['green']['P']
     if G_ and len(G_) > 2:
@@ -843,8 +844,21 @@ def side_line(e):
 def on_line(Lx, x, y):
     c = closest_on(Lx, cx, cy) if len(Lx) > 1 else None
     return (c[1], c[2]) if c else (x, y)
+def looks_at(target):
+    """an open side of the plot really faces it (a neighbour's row in between = near, but not on that street)"""
+    for e in [e for e in edges if e['open']] or [e for e in edges if e['i'] == fi]:
+        (ax, ay), (bx_, by_) = EDGE_PTS[e['i']]
+        for t in (0.1, 0.5, 0.9):
+            sx, sy = ax + (bx_ - ax) * t, ay + (by_ - ay) * t
+            tx, ty = target(sx, sy); l = math.hypot(tx - sx, ty - sy)
+            if l < 2 or ((tx - sx) * e['n'][0] + (ty - sy) * e['n'][1]) / l > 0.6: return True
+    return False
+def near_of(P):
+    ring = GD.densify([*P, P[0]]); return lambda x, y: min(ring, key=lambda q: math.hypot(q[0] - x, q[1] - y))
+# his own words («قدام / على منطقة خدمات») are trusted; otherwise the map must show it
+FACES = FRONT and (bool(re.search(r'(?:قدام|امام|قصاد|مقابل|علي)\s+(?:\S+\s+){0,2}(?:ال)?خدمات', EDN)) or looks_at(near_of(big[3]) if big[3] is not None else (lambda x, y: big[5]['pt'])))
 FRONT_ST = None
-if FRONT:
+if FACES:
     if big[3] is not None: d_, a_, b_ = closest_pair(PLOT, big[3])
     else:
         b_ = big[5]['pt']; a_ = min(PLOT, key=lambda q: math.hypot(q[0] - b_[0], q[1] - b_[1])); d_ = math.hypot(a_[0] - b_[0], a_[1] - b_[1])
@@ -970,7 +984,7 @@ if nb and nb[1][3]:
 pick.sort(key=lambda p: p['m'])
 # route from the plot to the main road along the streets (shown as a moving light / car in the video)
 ROUTE = []
-def street_route(sx, sy, gx, gy):
+def street_route(sx, sy, gx, gy, M=160):
     if A.safe: return []
     try:
         import numpy as np
@@ -978,7 +992,7 @@ def street_route(sx, sy, gx, gy):
         from scipy.sparse import csr_matrix
         from scipy.sparse.csgraph import dijkstra
     except Exception: return []
-    RES = 2.0; x0 = min(sx, gx) - 160; y0 = min(sy, gy) - 160; W_ = int((max(sx, gx) + 160 - x0) / RES); H_ = int((max(sy, gy) + 160 - y0) / RES)
+    RES = 2.0; x0 = min(sx, gx) - M; y0 = min(sy, gy) - M; W_ = int((max(sx, gx) + M - x0) / RES); H_ = int((max(sy, gy) + M - y0) / RES)
     if W_ * H_ > 700_000: return []
     im = Image.new('L', (W_, H_), 0); d_ = ImageDraw.Draw(im)
     for a_, nl, P in cblocks:
@@ -1031,11 +1045,18 @@ if main_roads:
         pts.append(tuple(Lr[-1]))
         ROUTE = [[round(x, 1), round(y, 1)] for x, y in pts if math.hypot(x - cx, y - cy) < 160]
     else:
-        ROUTE = street_route(fm[0], fm[1], r0['x'], r0['y'])
-        if ROUTE:
-            Lp = sum(math.hypot(ROUTE[i + 1][0] - ROUTE[i][0], ROUTE[i + 1][1] - ROUTE[i][1]) for i in range(len(ROUTE) - 1))
-            if Lp > 3.5 * math.hypot(r0['x'] - fm[0], r0['y'] - fm[1]) + 60: ROUTE = []
-        if not ROUTE: ROUTE = [[round(fm[0], 1), round(fm[1], 1)], [r0['x'], r0['y']]]
+        # the car leaves from the open side that gets there first; round the block when the road runs behind the plot
+        def way(sx, sy):
+            Rt = street_route(sx, sy, r0['x'], r0['y']); return (plen(Rt), Rt) if Rt else None
+        air = math.hypot(r0['x'] - fm[0], r0['y'] - fm[1]); best_r = way(*fm)
+        if not best_r or best_r[0] > 3.5 * air + 60:
+            for e in edges:
+                if not e['open'] or e['i'] == fi: continue
+                (ax_, ay_), (bx_, by_) = EDGE_PTS[e['i']]; w_ = way((ax_ + bx_) / 2 + e['n'][0] * 5, (ay_ + by_) / 2 + e['n'][1] * 5)
+                if w_ and (not best_r or w_[0] < best_r[0]): best_r = w_
+        if not best_r:  # the way round leaves the first window
+            Rt = street_route(fm[0], fm[1], r0['x'], r0['y'], 400); best_r = (plen(Rt), Rt) if Rt else None
+        ROUTE = best_r[1] if best_r and best_r[0] <= max(3.5 * air + 60, 700) else [[round(fm[0], 1), round(fm[1], 1)], [r0['x'], r0['y']]]
 if OV['route'] and len(OV['route']) > 1: ROUTE = [[round(x, 1), round(y, 1)] for x, y in OV['route']]  # his drawn path
 if ROUTE:  # same gate for the moving light / car
     ROUTE = GD.clear_line(ROUTE, BUILT, (cx, cy), 12)
@@ -1277,7 +1298,7 @@ if gbest:
     for c in CANDS:
         if c['kind'] == 'green' and c['P'] and min(OVM._seg_d(gbest[1], gbest[2], c['P'][i], c['P'][(i + 1) % len(c['P'])]) for i in range(len(c['P']))) < 3: GL = c['letter']; break
     if OV['green']: GL = OV['green']['letter']
-CHOICE = {'zone': letter_of(big) if big is not None else None, 'zone_m': round(ZONE_D) if big is not None and ZONE_D < 1e8 else None, 'zone_front': FRONT,
+CHOICE = {'zone': letter_of(big) if big is not None else None, 'zone_m': round(ZONE_D) if big is not None and ZONE_D < 1e8 else None, 'zone_front': FACES,
           'main': [num_of(r) for r in main_roads], 'main_m': [r['m'] for r in main_roads], 'green': GL, 'green_m': round(gbest[0]) if gbest else None,
           'route': len(ROUTE) > 1, 'route_drawn': bool(OV['route'])}
 if A.preview:
@@ -1301,7 +1322,7 @@ meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': ro
         'corner': corner, 'corner_pt': corner_pt, 'garden': ({'depth': GARDEN['depth'], 'len': GARDEN['len'], 'area': round(GARDEN['depth'] * GARDEN['len']), 'said': DETACHED} if GARDEN else None), 'detached': DETACHED, 'detached_nostrip': DETACHED_NOSTRIP, 'district': (f'{DNAME} {MUJ}' if DNAME and MUJ else DNAME), 'near_center': [round(cx), round(cy)], 'near_half': NEAR,
         'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'resolved_by': ('choice' if A.choice else 'pin') if pin else 'district', 'osm_shift': [SDX, SDY], 'main_roads': [{k: v for k, v in r.items() if k != 'line'} for r in main_roads],
         'intro': A.intro or ['clouds', 'globe', 'night'][(n * 7 + int(LX)) % 3], 'mujawara': MUJ or None, 'look': LOOK,
-        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FRONT, 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE,
+        'edits': A.edits.strip()[:600] or None, 'edits_done': EDITS_DONE, 'services_front': FACES, 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE,
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'zone': ({'poly': [[round(x, 1), round(y, 1)] for x, y in ZONE_POLY], 'sites': ZONE_SITES} if len(ZONE_POLY) > 2 else None), 'street_photos': STREET_PHOTOS, 'gallery': GALLERY, 'features': FEATURES, 'buildings': bl, 'trees': trees, 'R': R}
