@@ -1,5 +1,6 @@
-// The length words the way people type them, and the plan every length gives for a sample plot.  node scripts/check-duration.mjs
+// The length words the way people type them, and the plan every length gives for a sample plot.  node scripts/check-duration.mjs [folder of plot.json files]
 import {durationIn, planDuration, SHORTEST, LONGEST, AUTO} from './duration.mjs';
+import fs from 'node:fs';
 import {OUTRO_LINE} from './voice.mjs';
 
 let bad = 0;
@@ -26,9 +27,22 @@ for (const want of ['auto', null, 30, 45, 60, 90, 10, 300]) {
   if (n < 1 || n + r.plot.more.length !== plot.landmarks.length) fail(want, 'a place was lost', n, r.plot.more.length);
   if (!r.plot.landmarks.some((l) => l.key === 'zone')) fail(want, 'the services zone is not visited');
 }
+// the real plots kept by scripts/plot/check_everywhere.py: every length, for every plot
+const dir = process.argv[2];
+const files = dir ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')) : [];
+for (const x of files) {
+  const d = JSON.parse(fs.readFileSync(`${dir}/${x}`, 'utf8')), real = {...d.meta, landmarks: d.landmarks};
+  for (const want of ['auto', 30, 45, 60, 90]) {
+    const r = planDuration({plot: real, want}), n = r.plot.landmarks.length;
+    if (r.timing.end !== r.seconds * r.timing.fps) fail(x, want, 'end is not the planned length');
+    if (want === 'auto' ? r.seconds < AUTO[0] || r.seconds > AUTO[1] : r.seconds !== want) fail(x, want, 'length', r.seconds);
+    if (order.some((k, i) => i && !(r.timing[k] > r.timing[order[i - 1]]))) fail(x, want, 'parts out of order');
+    if (n + r.plot.more.length !== d.landmarks.length) fail(x, want, 'a place was lost');
+  }
+}
 // his own words are never cut: the video gets longer instead
 const own = Array.from({length: 11}, (_, i) => `الجملة رقم ${i + 1} فيها كلام كفاية عن القطعة ومكانها ومميزاتها`).join('\n');
 if (planDuration({plot, want: 30, script: own}).seconds <= 30) fail('own script squeezed into 30 s');
 if (!OUTRO_LINE) fail('no closing line');
-console.log(bad ? `duration: ${bad} wrong` : `duration: ok (${words.length} wordings, 8 plans)`);
+console.log(bad ? `duration: ${bad} wrong` : `duration: ok (${words.length} wordings, 8 plans${files.length ? `, ${files.length} real plots x 5 lengths` : ''})`);
 process.exit(bad ? 1 : 0);

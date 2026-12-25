@@ -366,7 +366,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     {/* lights */}
     {/* target rings */}
     {ring>0.001&&[0,1,2].map(k=>{const s=((pulse+k/3)%1);return <mesh key={k} rotation-x={-Math.PI/2} position={[PLOT.cx,0.8,PLOT.cz]} scale={10+s*55}><ringGeometry args={[0.92,1,64]}/><meshBasicMaterial color={LK.plot.ring} transparent opacity={ring*(1-s)} depthWrite={false} toneMapped={false}/></mesh>;})}
-    {/* golden box = real plot 98 polygon */}
+    {/* golden box = the plot's real polygon */}
     {boxH>0.05&&(!still||still.box)&&<group>
       <mesh rotation-x={-Math.PI/2}><extrudeGeometry args={[plotShape,{depth:boxH,bevelEnabled:false}]}/><meshBasicMaterial color={LK.plot.fill} transparent opacity={(CLASSIC?lerp(0.5,0.32,N):0.6)*boxO} depthWrite={false} toneMapped={false} blending={CLASSIC&&N>0.5?THREE.AdditiveBlending:THREE.NormalBlending}/></mesh>
       <lineSegments rotation-x={-Math.PI/2}><edgesGeometry args={[new THREE.ExtrudeGeometry(plotShape,{depth:boxH,bevelEnabled:false})]}/><lineBasicMaterial color={LK.plot.edge} toneMapped={false}/></lineSegments>

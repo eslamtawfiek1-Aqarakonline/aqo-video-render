@@ -44,7 +44,7 @@ export function autoLines(t, plot, level = 0) {
   const {svc: tight = 0, feats: nFeats = 2, brief = 0, skip = []} = LEVELS[level];
   const meta = plot.meta || {}, lms = plot.landmarks || [];
   const showPlot = meta.show_plot !== false, showArea = meta.show_area !== false;
-  const dist = showArea && meta.district ? (/^(حي|منطقة|مجاورة)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
+  const dist = showArea && meta.district ? (/^(حي|الحي|منطقة|المنطقة|مجاورة|بيت الوطن)/.test(meta.district) ? meta.district : `حي ${meta.district}`) : '';
   const roads = meta.main_roads || [];
   const L = {};
   L.intro = 'مدينة السادات… فرصة جديدة مستنياك';

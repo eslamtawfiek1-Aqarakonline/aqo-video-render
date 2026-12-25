@@ -8,6 +8,7 @@ REF = [  # args, expected area m² (±3 %)
     (['1', '--district', 'الفردوس', '--mujawara', '1'], 276), (['576', '--district', 'النرجس', '--mujawara', '7'], 209),
     (['576', '--district', 'النرجس', '--mujawara', '6'], 276), (['741', '--district', 'النخيل', '--choice', '1'], 209),
     (['100', '--district', 'الزيتون', '--mujawara', '3'], 209),
+    (['560', '--district', 'النرجس', '--mujawara', '7'], 209),  # two plots shared one outline: was drawn 418
     (['397', '--district', 'الزيتون', '--mujawara', '1'], 209), (['397', '--district', 'الزيتون 1'], 209),  # number written on a divider line, 4 m outside the traced mujawara
     (['701', '--district', 'الزيتون', '--mujawara', '1'], 209), (['458', '--district', 'الزيتون', '--mujawara', '2'], 209), (['767', '--district', 'الفردوس', '--mujawara', '1'], 276),
     # الحي المتميز: official outlines; sale number «حرف + رقم» = another number on the city map; بيت الوطن = 1-300 on the central axis
