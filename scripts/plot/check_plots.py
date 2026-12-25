@@ -27,8 +27,15 @@ FAIL = [(['99', '--district', 'الحي المتميز C', '--mujawara', '1'], '
 # Every reference plot is also built the way he asks for it («قريب من منطقة خدمات», a facade main street, an extra place)
 EDITS = ['على اكبر منطقة خدمات', 'الشارع اللي قدام القطعة شارع رئيسي', 'غير ملتصقة بجنينة، قدام منطقة خدمات']
 SCENES = [([*a, '--edits', EDITS[i % 3], '--landmarks', 'جامعة مدينة السادات|30.3700,30.5060'], None) for i, (a, _) in enumerate(REF)]
+# his own words, one form line each (627, Dec 25: «الزيتون 2» + next line «الشارع الرئيسي…» was read as street number 2, a
+# place without a link was dropped silently): (args, what must be true of the result)
+P627 = ['627', '--district', 'الزيتون 1', '--size', '209']
+WORDS = [([*P627, '--edits', 'الفاصل بين الزيتون واحد والزيتون 2\nالشارع الرئيسي المتجه الى المحور والى الجامعه مباشره', '--landmarks', 'جامعة مدينة السادات|'],
+          lambda m, L: m['main_roads'][0]['note'] == 'بين الزيتون 1 والزيتون 2' and m['main_roads'][0]['on'] and m['main_roads'][1]['words'] == ['في اتجاه الجامعة'] and any(l['key'] == 'uni' and l['mine'] and 1800 < l['m'] < 2200 for l in L)),
+         ([*P627, '--edits', 'ب خدمات، 2 شارع رئيسي'], lambda m, L: 'شارع 2 = الشارع الرئيسي' in m['edits_done']),
+         ([*P627, '--edits', 'الشارع اللي قدام القطعة شارع رئيسي', '--landmarks', 'مكان مالوش وجود|'], lambda m, L: m['main_roads'][0]['on'] and any('ابعت لينكه' in t for t in m['dossier_done']))]
 if len(sys.argv) > 1:  # only the plots whose arguments contain this text, e.g. check_plots.py 397
-    REF, PICK, FAIL, SCENES = [[t for t in L if sys.argv[1] in ' '.join(t[0])] for L in (REF, PICK, FAIL, SCENES)]
+    REF, PICK, FAIL, SCENES, WORDS = [[t for t in L if sys.argv[1] in ' '.join(t[0])] for L in (REF, PICK, FAIL, SCENES, WORDS)]
 bad = 0
 
 # coverage: inside a mujawara the plots are numbered 1, 2, 3... so a hole in the series = a lost plot («مش موجودة»)
@@ -73,13 +80,13 @@ def misplaced(d):
 def run(args):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto')
     r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--out', d], capture_output=True, text=True)
-    try: m = json.load(open(f'{d}/src/auto/plot.json')); far = misplaced(m); m = m['meta']; m['far'] = far
+    try: m = json.load(open(f'{d}/src/auto/plot.json')); far = misplaced(m); L = m['landmarks']; m = m['meta']; m['far'] = far; m['stops'] = L
     except Exception: m = None
     return r, m
 
 
 last = lambda r: json.loads(r.stdout.strip().split('\n')[-1])
-with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL + SCENES))
+with ThreadPoolExecutor(os.cpu_count() or 2) as pool: done = list(pool.map(lambda t: run(t[0]), REF + PICK + FAIL + SCENES + WORDS))
 for (args, area), (r, m) in zip(REF, done):
     if m is None: print('FAIL', args, r.stdout[-300:], r.stderr[-300:]); bad += 1; continue
     nc = m['near_center']; ok = (area is None or abs(m['area'] - area) <= 0.005 * area) and not m.get('qa') and not m['far'] and math.hypot(*nc) < 40 and 'warning' not in r.stderr
@@ -94,4 +101,7 @@ for (args, word), (r, _) in zip(FAIL, done[len(REF) + len(PICK):]):
 for (args, _), (r, m) in zip(SCENES, done[len(REF) + len(PICK) + len(FAIL):]):
     ok = m is not None and not m.get('qa') and not m['far'] and 'Traceback' not in r.stderr
     print('ok  ' if ok else 'FAIL', 'scene', ' '.join(args[:-2]), (m or {}).get('qa') or '', (m or {}).get('far') or '', '' if m else r.stderr[-300:]); bad += not ok
+for (args, good), (r, m) in zip(WORDS, done[len(REF) + len(PICK) + len(FAIL) + len(SCENES):]):
+    ok = m is not None and not m.get('qa') and bool(good(m, m['stops']))
+    print('ok  ' if ok else 'FAIL', 'words', ' '.join(args[5:]).replace('\n', ' / '), '' if ok else (m or {}).get('edits_done'), '' if ok else r.stderr[-300:]); bad += not ok
 sys.exit(1 if bad else 0)

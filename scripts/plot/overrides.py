@@ -191,6 +191,7 @@ def block_candidates(EMPTY, OPEN, greens, PLOT, cx, cy, gap_fn, maxn=len(LETTERS
 ZONE_W = r'(?:اكبر\s+)?(?:منطقه\s+)?(?:ال)?خدمات'
 GREEN_W = r'(?:حديقه|جنينه|مسطح(?:\s+اخضر)?|منطقه\s+خضرا|اخضر)'
 NOT_W = r'(?:مش|ليس|ليست|غير|مو)\s*(?:منطقه\s+)?(?:ال)?خدمات'
+DISTRICT_W = r'(?:زيتون|نخيل|نرجس|فردوس|روضه|بنفسج|اشجار|ياسمين|متميز|الوطن|مجاوره|مجاورات|قطعه|حي|منطقه|مرحله|عماره)'
 TAG = re.compile(r'\{\s*([^\s@{}]{1,3})\s*@\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\}')
 
 
@@ -200,7 +201,7 @@ def parse_text(text, cands, streets, epsg0):
     tags = {}
     for m in TAG.finditer(T):  # the bot's pins: {ب@565593.6,858697.8}
         tags.setdefault(_letter_key(m.group(1)), (float(m.group(2)) - epsg0[0], float(m.group(3)) - epsg0[1]))
-    N = _norm(TAG.sub(' ', T))
+    N = _norm(re.sub(r'\s*\n\s*', ' ، ', TAG.sub(' ', T)))  # one line = one sentence: a number never joins the next line's words
     by_letter = {_letter_key(c['letter']): c for c in cands}
     def cand_of(l):
         k = _letter_key(l)
@@ -223,6 +224,8 @@ def parse_text(text, cands, streets, epsg0):
     by_num = {r['num']: r for r in streets}
     for m in re.finditer(r'(?:شارع\s*(?:رقم\s*)?)?(?<![\d.,])(\d{1,2})(?![\d.,])\s*[:=\-–]?\s*(?:هو|ده|يبقي)?\s*(?:ال)?(?:شارع\s*)?(?:ال)?رئيسي', N):
         r = by_num.get(int(m.group(1)))
+        # «الزيتون 2 الشارع الرئيسي» is a district's number, not street 2 of the preview (627, Dec 25)
+        if re.search(DISTRICT_W + r'\s*$', N[:m.start(1)]): continue
         if r: ev.append((m.start(), 'main', r))
     ev.sort(key=lambda t: t[0])
     return [(k, c) for _, k, c in ev]

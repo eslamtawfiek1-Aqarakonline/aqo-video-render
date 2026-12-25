@@ -150,10 +150,9 @@ const Features:React.FC=()=>{const f=useCurrentFrame();const n=GALLERY.length;if
   </>;};
 const Flash:React.FC<{at:number}>=({at})=>{const f=useCurrentFrame();const o=f>=at&&f<at+10?1-(f-at)/10:0;return o?<AbsoluteFill style={{background:'#fff',opacity:o*0.55}}/>:null;};
 
-// cinema language: letterbox bars on the hero moments (descent on the plot, the corner/facade orbit),
-// a warm light leak when the camera reaches the corner, and a soft gold grade during the orbit
+// cinema language: a warm light leak when the camera reaches the corner, and a soft gold grade during the orbit
 const Cinema:React.FC=()=>{const f=useCurrentFrame();
-  const bars=Math.max(directedBars(f),clamp(f,T.plotIn-30,T.plotIn)*(1-clamp(f,T.numbers-20,T.numbers)),clamp(f,T.orbit-10,T.orbit+15)*(1-clamp(f,T.junction-15,T.junction+10)));
+  const bars=directedBars(f); // black bars only when he asks for «شريط سينما»: on their own they look like a cropped file (worse in the 4:5 copy)
   const leakAt=T.orbit+(CORNER?95:60)*PF;const leak=clamp(f,leakAt,leakAt+18)*(1-clamp(f,leakAt+22,leakAt+60));
   const grade=clamp(f,T.orbit,T.orbit+20)*(1-clamp(f,T.junction-20,T.junction));
   const H=130*bars;
@@ -196,7 +195,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {GARDEN.length>3&&<Chip a={T.orbit+84*PF} b={T.junction} i={2} label="غير ملتصقة" value="حديقة خاصة"/>}
     {META.detached_nostrip&&<Chip a={T.orbit+84*PF} b={T.junction} i={META.corner?2:1} label="غير ملتصقة" value="مفيش مباني ملاصقة"/>}
     <Title a={T.junction+10} b={T.routes} text="المنطقة حوالين القطعة" sub={DIST||'مدينة السادات'} size={88}/>
-    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+(25+k*25)*PA} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):`${r.width} م • على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1330}/>)}
+    {ROADS.slice(0,2).map((r:any,k:number)=><Chip key={'r'+k} a={T.junction+(25+k*25)*PA} b={T.routes} i={k} label={r.on?'على شارع رئيسي':'شارع رئيسي'} value={r.on?(r.note||(r.width?`عرض ${r.width} م`:'واجهة القطعة')):r.words?.[0]||`${r.width?`عرض ${r.width} م • `:''}على بعد ${Math.max(10,Math.round(r.edge/10)*10)} م`} base={1330}/>)}
     {ROADS.length===0&&LANDMARKS.length>0&&<Chip a={T.junction+50*PA} b={T.routes} i={0} label={`أقرب ${LANDMARKS[0].name}`} value={`≈ ${LANDMARKS[0].km}`} base={1440}/>}
     <Title a={T.routes+10} b={T.routes+svcLen(0)*0.45} text="خدمات حوالين القطعة" sub="المسافات بخط مستقيم من خريطة المدينة" size={80}/>
     {LANDMARKS.map((l:any,i:number)=><SvcCard key={i} i={i} l={l}/>)}

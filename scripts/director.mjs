@@ -56,13 +56,13 @@ const MODS = [
 ];
 const MOODS = {
   luxury: {ar: 'فخم وهادي', words: ['فخم', 'فخامه', 'راقي', 'رايق', 'شيك', 'فاخر', 'luxury'], speed: 'slow',
-    prefer: ['orbit', 'arc', 'push', 'reveal', 'spiral', 'slide', 'descend', 'pull', 'track', 'tilt'], light: ['golden', 'sunset'], fx: {hero: ['bars']}},
+    prefer: ['orbit', 'arc', 'push', 'reveal', 'spiral', 'slide', 'descend', 'pull', 'track', 'tilt'], light: ['golden', 'sunset'], fx: {}},
   energetic: {ar: 'حماسي سريع', words: ['حماسي', 'حماس', 'اكشن', 'طاقه', 'جامد', 'ريلز', 'تيك توك', 'energetic'], speed: 'fast',
     prefer: ['crash', 'fpv', 'vertigo', 'flyover', 'spiral', 'orbit', 'descend', 'track', 'pull', 'push'], light: ['day', 'golden'], fx: {plot: ['flash'], overview: ['flash']}},
   documentary: {ar: 'وثائقي واضح', words: ['وثائقي', 'معلوماتي', 'بسيط', 'واضح', 'هندسي', 'شرح', 'documentary'], speed: 'normal',
     prefer: ['topdown', 'hold', 'slide', 'push', 'track', 'descend', 'pull', 'arc'], light: ['day', 'day'], fx: {}},
   dramatic: {ar: 'سينمائي درامي', words: ['درامي', 'دراما', 'هوليود', 'هوليوود', 'فيلم', 'ملحمي', 'اسطوري', 'dramatic'], speed: 'normal',
-    prefer: ['reveal', 'vertigo', 'tilt', 'spiral', 'orbit', 'descend', 'pull', 'arc', 'track', 'crash'], light: ['sunset', 'golden'], fx: {hero: ['bars'], plot: ['flash']}},
+    prefer: ['reveal', 'vertigo', 'tilt', 'spiral', 'orbit', 'descend', 'pull', 'arc', 'track', 'crash'], light: ['sunset', 'golden'], fx: {plot: ['flash']}},
 };
 const FOCUS = [[['ناصيه', 'الناصيه', 'كورنر'], 'facade'], [['حديقه', 'جنينه', 'الحديقه', 'الجنينه'], 'facade'], [['الواجهه', 'واجهه'], 'facade'],
   [['الشارع', 'شارع'], 'area'], [['المساحه', 'مساحه'], 'numbers'], [['الخدمات', 'خدمات'], 'service'], [['القطعه', 'الموقع'], 'plot']];

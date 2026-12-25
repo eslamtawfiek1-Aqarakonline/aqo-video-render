@@ -41,7 +41,7 @@ export function buildTimingSheet(plot, TM, shots = null) {
     `واجهة ${meta.facade || ''}${meta.corner ? '، وناصية' : ''}${meta.garden ? '، ومعاها مساحة زيادة تتعمل حديقة' : ''}`,
     meta.corner ? 'لفة سينمائية بتقف على الناصية (نص دايرة دهبي)' + (meta.garden ? ' والحديقة بتطلع جنبها' : '') : 'لفة هادية حوالين القطعة');
   add('area', TM.junction, TM.routes, 'المنطقة والشوارع الرئيسية',
-    ['المنطقة حوالين القطعة', ...roads.slice(0, 2).map((r) => (r.on ? `على شارع رئيسي عرض ${r.width} م` : `شارع رئيسي ${r.width} م`))],
+    ['المنطقة حوالين القطعة', ...roads.slice(0, 2).map((r) => `${r.on ? "على شارع رئيسي" : "شارع رئيسي"} ${r.note || r.words?.[0] || (r.width ? `عرض ${r.width} م` : "")}`.trim())],
     roads.some((r) => r.on) ? 'على شارع رئيسي' : 'وسط خدمات المنطقة', 'طلوع لفوق والجو بيليّل');
   lms.forEach((l, i) => {
     const a = svcAt(i), len = svcLen[i];
