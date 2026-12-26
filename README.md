@@ -26,7 +26,7 @@
 - ربط الأرقام بالقطع: بعد أي إعادة بناء لـ `plots.json.gz` شغّل `inner_rings.py` وبعده `relabel.py` (بيقيس من وسط الرقم المكتوب مش من بداية الكتابة، وبيرجّع الأرقام اللي سقطت). قطعة ليها قيمة تامنة = 1 حدودها تقريبية.
 - قبل أي تعديل في `gen_plot.py` أو `city/`: `python3 scripts/plot/check_plots.py` (محتاج shapely). بيتأكد إن تسلسل الأرقام كامل في كل المجاورات، وإن القطع المرجعية بنفس مساحتها.
 
-- الشكل (خط الإنتاج): `look` = `classic` (واقعي سينمائي) | `model` (ماكيت) | `blueprint` (مخطط هندسي) | `flat` (كرتوني ملون). فاضي = كل قطعة ليها شكلها الثابت (`scripts/look.mjs`)، أو آخر شكل اتكتب في أي نص: «شكل الماكيت»، «شكل تاني». الألوان والعدسة في `src/auto/look.ts`، المباني في `lookScene.tsx`، الكروت والمقدمة في `kits.tsx`، ألوان الأرض في `PAL` جوه `gen_plot.py`.
+- الشكل (خط الإنتاج): `look` = `classic` (واقعي سينمائي) | `model` (ماكيت) | `blueprint` (مخطط هندسي) | `flat` (كرتوني ملون) | `golden` (ذهبي كلاسيكي = الواقعي القديم، بيطلع لوحده في ربع القطع الواقعية عشان الفيديوهات ماتبقاش شبه بعضها). فاضي = كل قطعة ليها شكلها الثابت (`scripts/look.mjs`)، أو آخر شكل اتكتب في أي نص: «شكل الماكيت»، «شكل تاني». الألوان والعدسة في `src/auto/look.ts`، المباني في `lookScene.tsx`، الكروت والمقدمة في `kits.tsx`، ألوان الأرض في `PAL` جوه `gen_plot.py`.
 - المدة: من خانة «مدة الفيديو» في الفورم أو «تعديل N: المدة 45 ثانية» (30 لـ 90 ثانية). «تلقائي» أو فاضي = 40 لـ 65 ثانية حسب مزايا القطعة. الفيديو القصير بيزور أهم الأماكن بس وبجمل أقصر، والباقي بيتكتب في القايمة الأخيرة. الاسكريبت أو الفويس بتاع الشخص مبيتقصش: الفيديو هو اللي بيطول (`scripts/duration.mjs`).
 - اختيارات لكل طلب: `show_plot` / `show_area` = `no` بيخفوا رقم القطعة / اسم المنطقة من الفيديو (الدبوس بينزل مكانه برضه)، `intro` = `clouds` | `globe` | `night` (فاضي = بتتبدل).
 - الرندر لازم يبقى `--concurrency=1` لكل عملية (لو عايز سرعة شغّل كذا عملية على أجزاء فريمات زي `RENDER_PROCS`). أكتر من 1 في نفس العملية بيطلع فريمات بترجع لورا (رعشة). `scripts/jitter_check.py video.mp4` بيكشفها.
@@ -42,8 +42,8 @@
 لو مفيش إخراج مكتوب، المخرج بيختار إحساس ووصفة مختلفة كل فيديو. `director=off` يرجّع الكاميرا القديمة.
 القاموس: `node scripts/director.mjs --words`. تجربة خطة من غير رندر: `node scripts/director.mjs "<اسكريبت>" "<وصف الإخراج>" [seed]`.
 
-## Picture engine v2 (`src/auto/engine/`, off unless asked for)
-The same facts, timing, voice and cards with a new world and a computed camera. `gen_plot.py --visual v2` = new world with the present camera, `--visual cinema` = new world, computed camera, light plan and merged transitions. Without `--visual` nothing in the present picture changes, and `run-job.mjs` does not pass it yet. Realistic look only.
+## Picture engine v2 (`src/auto/engine/`)
+The same facts, timing, voice and cards with a new world and a computed camera. `gen_plot.py --visual v2` = new world with the present camera, `--visual cinema` = new world, computed camera, light plan and merged transitions. `run-job.mjs` passes `cinema` for the look `classic` (`engineOf` in `scripts/look.mjs`). The look `golden` is the earlier picture: no `--visual`. If the new street data cannot be made for a plot, the job goes on with the earlier picture and says so with the video.
 
 - `scripts/plot/env_maps.py`: works out from the city map where the asphalt, curbs, pavements, medians, land and green are, and writes them as two distance pictures (`public/auto/env_near.png`, `env_far.png`) with the curb line, the measured street in front of the facade and trees that stand off the road. Only what the map holds: no lamps, cars, gates or floor counts are made up.
 - Speed (4 cores, no GPU): what costs is work per pixel on the ground. Four shadow samples, `WHEN()` for parts of a shader that are rarely needed (software rendering runs both sides of an «if»), nothing drawn twice, front to back, city and trees in squares of the map.

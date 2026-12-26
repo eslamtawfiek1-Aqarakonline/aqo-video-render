@@ -6,8 +6,12 @@
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-export const LOOKS = ['classic', 'model', 'blueprint', 'flat'];
-export const LOOK_AR = {classic: 'الواقعي السينمائي', model: 'الماكيت', blueprint: 'المخطط الهندسي', flat: 'الكرتوني الملون'};
+// classic = the realistic video of the new picture engine. golden = the earlier realistic one (sunset glow), kept so that two
+// realistic videos need not look the same (Islam, Dec 26). To gen_plot.py both are the look «classic»; engineOf says which engine.
+export const MAIN = ['classic', 'model', 'blueprint', 'flat'];
+export const LOOKS = [...MAIN, 'golden'];
+export const LOOK_AR = {classic: 'الواقعي السينمائي', model: 'الماكيت', blueprint: 'المخطط الهندسي', flat: 'الكرتوني الملون', golden: 'الذهبي الكلاسيكي'};
+export const engineOf = (look) => (look === 'golden' ? {look: 'classic', visual: ''} : {look, visual: look === 'classic' ? 'cinema' : ''});
 export const FIXED_LIGHT = ['model', 'blueprint', 'flat']; // studio light / drawings: no sunset or night
 
 // Words are compared the way people type them, not letter by letter: ى=ي, ة=ه, أإآ=ا, no harakat, no tatweel, no hidden marks.
@@ -15,13 +19,14 @@ export const FIXED_LIGHT = ['model', 'blueprint', 'flat']; // studio light / dra
 const HIDDEN = /[\p{M}\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu;
 const fold = (w) => w.normalize('NFKC').replace(HIDDEN, '').toLowerCase().replace(/[أإآٱ]/g, 'ا').replace(/[ىی]/g, 'ي').replace(/ة/g, 'ه').replace(/ک/g, 'ك');
 const NAMES = {
-  classic: ['واقعي', 'واقعيه', 'حقيقي', 'سينمائي', 'سينمائيه', 'سينما', 'عادي', 'قديم', 'اصلي', 'كلاسيك', 'كلاسيكي', 'classic', 'realistic'],
+  classic: ['واقعي', 'واقعيه', 'حقيقي', 'سينمائي', 'سينمائيه', 'سينما', 'عادي', 'اصلي', 'classic', 'realistic'],
+  golden: ['ذهبي', 'ذهبيه', 'دهبي', 'دهبيه', 'قديم', 'كلاسيك', 'كلاسيكي', 'golden'],
   model: ['ماكيت', 'مجسم', 'model'],
   blueprint: ['مخطط', 'هندسي', 'هندسيه', 'رسم', 'blueprint'],
   flat: ['كرتون', 'كرتوني', 'كارتون', 'كارتوني', 'ملون', 'flat', 'cartoon'],
 };
 const NEXT = new Set(['تاني', 'تانيه', 'ثاني', 'ثانيه', 'جديد', 'مختلف', 'غيره']);
-const TAIL = new Set(['هندسي', 'ملون', 'سينمائي']); // second word of a two-word name
+const TAIL = new Set(['هندسي', 'ملون', 'سينمائي', 'كلاسيكي']); // second word of a two-word name
 // clear enough to be an order without the word «شكل», when nothing else is in the sentence («خليه واقعي»)
 const ALONE = new Set(['واقعي', 'واقعيه', 'ماكيت', 'هندسي', 'كرتون', 'كرتوني', 'كارتون', 'كارتوني']);
 const LEAD = /^(?:و|ب|وب|بال|وال|وبال|ال)?(?:شكل|شكله|ا?ستايل|طراز|لوك|look|style)$/;
@@ -77,7 +82,8 @@ export const stripLook = (text) => String(text || '').split('\n').flatMap((l) =>
   return r.split(/[^\p{L}\p{N}\p{M}\u0640]+/u).every((w) => !w || FILLER.test(fold(w))) ? (head.trim() ? [head] : []) : [head + r];
 }).join('\n');
 
-export const ownLook = (plot) => { const n = Number(String(plot).replace(/\D/g, '')) || 0; return LOOKS[(n * 7 + Math.floor(n / 10)) % LOOKS.length]; };
+// one realistic plot in four gets the golden one by itself
+export const ownLook = (plot) => { const n = Number(String(plot).replace(/\D/g, '')) || 0, look = MAIN[(n * 7 + Math.floor(n / 10)) % MAIN.length]; return look === 'classic' && Math.floor(n / 3) % 4 === 3 ? 'golden' : look; };
 
 // param = the job's explicit style; texts = everything he wrote, oldest first. The last word wins.
 export function pickLook({plot, param = '', texts = []}) {

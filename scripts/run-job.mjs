@@ -9,7 +9,7 @@ import {buildTimingSheet} from './timing-sheet.mjs';
 import {durationIn, writeDuration} from './duration.mjs';
 import {writeDirector, directorNote} from './director.mjs';
 import {prepareDossier} from './dossier.mjs';
-import {pickLook, lookNote, stripLook, unknownLooks, LOOKS, LOOK_AR} from './look.mjs';
+import {pickLook, lookNote, stripLook, unknownLooks, engineOf, LOOKS, LOOK_AR} from './look.mjs';
 import {makeSizes} from './sizes.mjs';
 import {master, inspect} from './master.mjs';
 import {kitShots, kitCaption} from './ai-kit.mjs';
@@ -39,6 +39,7 @@ let look = null; // visual style {look, said} for PlotAuto videos
 let checkNote = ''; // what the automatic check found (map facts before the render, the finished file after it)
 let wantLength = null; // seconds | 'auto' | null
 let length = null; // how long the video is and why {seconds, note}
+let engineNote = ''; // the new picture engine could not be used for this plot
 let oddLook = ''; // «شكل …» with a word the factory does not know
 let editsNote = ''; // which of the person's edits were applied
 let dossier = {file: '', notes: [], landmarks: [], photos: []}; // «ملف القطعة»: his photos + notes for this plot
@@ -196,7 +197,9 @@ try {
     // «المدة 45 ثانية» (form or edit) is an order too: read it and take it out of the edits
     const ed = durationIn(text('edits')); wantLength = durationIn(`المدة ${String(job.duration || '').trim()}`).want ?? ed.want;
     if (ed.want !== null) { job.edits = ed.rest; delete job.edits_b64; }
-    args.push('--look', look.look);
+    // which engine draws it (README, «Picture engine v2»); real AI clips keep the earlier one they were matched to
+    const engine = line === 'semi' || KIT ? {look: look.look, visual: ''} : engineOf(look.look);
+    args.push('--look', engine.look);
     console.log(lookNote(look, plot));
     // «ملف القطعة»: download his photos, sort them by caption (or one Gemini request), keep his feature notes
     try { dossier = await prepareDossier(job, getClip); } catch (e) { console.log('dossier skipped:', e.message); dossier.notes.push('ملف القطعة ماتقراش: ' + String(e.message).slice(0, 80)); }
@@ -236,8 +239,11 @@ try {
     args.push('--intro', line === 'semi' ? 'clouds' : String(job.intro || ['clouds', 'globe', 'night'][Number(String(jobId).replace(/\D/g, '').slice(-6) || Date.now()) % 3]));
     const runMap = (extra = []) => execFileSync(process.env.PYTHON || 'python3', [...args, ...extra], {encoding: 'utf8', maxBuffer: 64 << 20});
     try {
-      try { console.log(runMap()); }
-      catch (err0) {
+      const crashed = (e) => { if (e.status === 2 || e.status === 3) throw e; return String(e.stderr || e.message).trim().split('\n').slice(-4).join(' | '); };
+      try {
+        try { console.log(runMap(engine.visual && !PREVIEW ? ['--visual', engine.visual] : [])); }
+        catch (e) { if (!engine.visual || PREVIEW) throw e; console.log('new picture engine skipped, using the earlier one:', crashed(e)); console.log(runMap()); engineNote = 'الشكل الجديد ماركبش على القطعة دي، فالفيديو طلع بالشكل القديم'; }
+      } catch (err0) {
         // a crash (not a clean «plot not found» / «pick one» answer) must never lose the video: log the real error and retry
         // once without the optional extras (open-land zone, street route search)
         if (err0.status === 2 || err0.status === 3) throw err0;
@@ -372,7 +378,7 @@ try {
     else console.log('mastering skipped: job is', minutes.toFixed(0), 'minutes old');
   } catch (e) { console.log('mastering skipped, sending the rendered file:', e.message); }
   // the automatic check: reports, never stops
-  const found = [];
+  const found = engineNote ? [engineNote] : [];
   try { found.push(...(JSON.parse(fs.readFileSync('src/auto/plot.json', 'utf8')).meta?.qa || [])); } catch {}
   try { if (minutes < LIMIT - 4) found.push(...inspect(out, {seconds: total / 30})); } catch (e) { console.log('check skipped:', e.message); }
   if (found.length) checkNote = '🔎 الفحص التلقائي لاحظ:\n' + [...new Set(found)].slice(0, 4).map((x) => '• ' + x).join('\n');
