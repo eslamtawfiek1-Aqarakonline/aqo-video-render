@@ -19,6 +19,7 @@ ap.add_argument('--size', default='', help='plot area typed in the form (m²). U
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
 ap.add_argument('--look', default='classic', help='classic | model | blueprint | flat: visual style of the video (scripts/look.mjs)')
+ap.add_argument('--visual', default='', choices=['', 'v2', 'cinema'], help='picture engine: empty = the present one, v2 = new streets, buildings, light; cinema = v2 + computed camera (README, «Picture engine v2»)')
 ap.add_argument('--edits', default='', help="the person's edits for this plot (bot «تعديل N: ...»), plain text read by rules")
 ap.add_argument('--marks', default='', help='annotated images (the preview map with his drawing): "path;path"')
 ap.add_argument('--preview', default='', help='write the lettered preview map to this path (+ preview.json beside it) and skip the video textures')
@@ -1275,7 +1276,7 @@ def draw(half, ox, oy, N, out, pal):
             q = k * g; w_ = max(1, int((0.22 if k % 5 else 0.5) * s))
             X, Y = f(ox + q, oy + q); dr.line([X, 0, X, M], fill=C['grid'], width=w_); dr.line([0, Y, M, Y], fill=C['grid'], width=w_)
     im = im.filter(ImageFilter.GaussianBlur(0.6)).resize((N, N), Image.LANCZOS); im.save(out, quality=88)
-NEAR = 520
+NEAR = 520; ENV = None
 # what the factory chose, in the preview's letters / numbers (so the person can just correct it)
 def letter_of(e):
     if e is None: return None
@@ -1312,6 +1313,9 @@ if A.preview:
                        'named': c.get('named', [])[:3]} for c in CANDS],
           'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE}
     json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
+elif A.visual and LOOK == 'classic':  # the new engine draws the ground itself from the map's distances (env_maps.py)
+    import env_maps
+    ENV = env_maps.write({'cblocks': cblocks, 'blocks': blocks, 'parcel': L['parcel'], 'road': L['road'], 'greens': greens, 'oroads': oroads, 'buildings': bl, 'trees': trees}, cx, cy, PLOT, R, f'{A.out}/public/auto', NEAR)
 else:
     # the drawn styles light the same sheet darker instead of a separate night map
     for pal, nm in (('classic', 'day'), ('night', 'night')) if LOOK == 'classic' else ((LOOK, 'day'),):
@@ -1326,6 +1330,7 @@ meta = {'plot': n, 'area': round(AREA), 'area_map': round(AREA_MAP), 'front': ro
         'show_plot': A.show_plot.strip().lower() not in ('no', 'لا', '0', 'false'), 'show_area': A.show_area.strip().lower() not in ('no', 'لا', '0', 'false')}
 data = {'meta': meta, 'plot': [list(p) for p in PLOT], 'garden': garden_poly, 'face': [round(fnx, 4), round(fny, 4)], 'district_poly': [list(p) for p in dpoly],
         'landmarks': pick, 'road_lines': [r['line'] for r in main_roads], 'route': ROUTE, 'zone': ({'poly': [[round(x, 1), round(y, 1)] for x, y in ZONE_POLY], 'sites': ZONE_SITES} if len(ZONE_POLY) > 2 else None), 'street_photos': STREET_PHOTOS, 'gallery': GALLERY, 'features': FEATURES, 'buildings': bl, 'trees': trees, 'R': R}
+if ENV: data['trees'] = ENV.pop('trees'); meta['visual'] = A.visual; data['env'] = ENV
 QA = GD.verify(data, BUILT)  # last look before the render: check_plots.py fails on any of these, run-job tells the person
 meta['qa'] = QA
 if QA: print('QUALITY:', '; '.join(QA), file=sys.stderr)

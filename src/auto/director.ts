@@ -2,10 +2,13 @@
 // light (dusk/night) and per-part effects. Empty plan -> the classic hand-tuned camera in timelineAuto.ts.
 import SHOTS from './shots.json';
 import {PLOT, LANDMARKS, FACE, CORNER, BUILDINGS} from './mapAuto';
+import {CINEMA} from './engine/switch';
+import {cinemaPose, cinemaWide, cinemaLight, setHead} from './engine/cinema';
+import {lift} from './engine/fit';
 
 type V=[number,number,number];
 export type Pose={pos:V;tgt:V;fov?:number};
-export type Part={id:string;move:string;speed:string;height:string|null;dir:number;deg:string|null;fx:string[];from:number;to:number;hero?:boolean;L:{D:number;N:number}};
+export type Part={id:string;move:string;speed:string;height:string|null;dir:number;deg:string|null;fx:string[];from:number;to:number;hero?:boolean;user?:boolean;L:{D:number;N:number}};
 export const PLAN:{parts:Part[]}=(SHOTS as any)?.parts?.length?(SHOTS as any):{parts:[]};
 export const ACTIVE=PLAN.parts.length>0;
 
@@ -43,7 +46,7 @@ const P:V=[PLOT.cx,0,PLOT.cz];
 type Ctx={C:V;R:number;H:[number,number]};
 let hx=0,hz=-1;{const near=LANDMARKS.filter((l:any)=>l.m<1500);const pool=near.length?near:LANDMARKS;
   if(pool.length){const mx=pool.reduce((s:number,l:any)=>s+l.x,0)/pool.length-P[0],mz=pool.reduce((s:number,l:any)=>s+l.z,0)/pool.length-P[2];const d=Math.hypot(mx,mz);if(d>20){hx=mx/d;hz=mz/d;}}}
-const HEAD:[number,number]=[hx,hz];
+const HEAD:[number,number]=[hx,hz];setHead(HEAD);
 const DM=Math.max(250,...LANDMARKS.filter((l:any)=>l.m<1500).map((l:any)=>l.m||0));
 function wideCtx():Ctx{const all=[P,...LANDMARKS.filter((l:any)=>l.m<1500).map((l:any)=>[l.x,0,l.z] as V)];
   const cx=all.reduce((s,p)=>s+p[0],0)/all.length,cz=all.reduce((s,p)=>s+p[2],0)/all.length;
@@ -122,10 +125,11 @@ function shake(p:Part,f:number,pose:Pose):Pose{
 export const partAt=(f:number)=>{const ps=PLAN.parts;let i=0;while(i<ps.length-1&&f>=ps[i+1].from)i++;return i;};
 function raw(i:number,f:number,svc:(f:number)=>SvcInfo|null):Pose{
   const p=PLAN.parts[i];
-  if(p.id.startsWith('service_')){const s=svc(f);if(s)return svcPose(p,s);}
+  if(p.id.startsWith('service_')&&!(CINEMA&&!p.user)){const s=svc(f);if(s)return svcPose(p,s);}
   if(p.id==='outro'){ // keep drifting away from where the overview ended
     const prev=PLAN.parts[i-1];const end=raw(i-1,prev.to-1,svc);const u=cl((f-p.from)/(p.to-p.from));
     const C=end.tgt;const k=1+0.15*smooth(u);return {pos:[C[0]+(end.pos[0]-C[0])*k,C[1]+(end.pos[1]-C[1])*k,C[2]+(end.pos[2]-C[2])*k],tgt:C,fov:end.fov};}
+  if(CINEMA&&!p.user){const u=cl((f-p.from)/Math.max(1,p.to-p.from));if(p.id==='overview'){const x=wideCtx();return cinemaWide(x.C,x.R,u);}const q=cinemaPose(p.id,u,svc(f));if(q)return q;}
   if(p.id==='numbers')return numbersPose(p,cl((f-p.from)/Math.max(1,p.to-p.from)));
   return move(p,cl((f-p.from)/Math.max(1,p.to-p.from)),ctxOf(p.id));
 }
@@ -159,12 +163,16 @@ export function directedCam(f:number,svc:(f:number)=>SvcInfo|null):Pose{
     const prev=PLAN.parts[i-1];const a=raw(i-1,prev.to-1,svc);const k=smooth((f-p.from)/W);
     pose=blend(a,pose,k);
   }
+  if(CINEMA&&!p.user)return lift(pose,(k)=>{const g=Math.min(PLAN.parts[PLAN.parts.length-1].to,Math.max(0,f+k));const j=partAt(g);return raw(j,g,svc).pos;});
   return safe(shake(p,f,pose));
 }
 
 // light: each part's {D (dusk), N (night)}, changing smoothly around the part start
 export function directedLight(f:number){
-  const i=partAt(f);const p=PLAN.parts[i];if(i===0)return p.L;
+  const i=partAt(f);const p=PLAN.parts[i];
+  // cinema: one slow afternoon over the whole video, unless a light was asked for
+  if(CINEMA&&!(PLAN as any).own_light){const b=cinemaLight(p.id),a=i?cinemaLight(PLAN.parts[i-1].id):b;const k=sstep(p.from-15,p.from+(p.to-p.from)*(p.id==='overview'?0.6:0.9),f);return {D:lerp(a.D,b.D,k),N:lerp(a.N,b.N,k)};}
+  if(i===0)return p.L;
   const a=PLAN.parts[i-1].L;const k=sstep(p.from-20,p.from+40,f);
   return {D:lerp(a.D,p.L.D,k),N:lerp(a.N,p.L.N,k)};
 }

@@ -9,6 +9,8 @@ import {GlobeIntro} from './GlobeIntro';
 import {PHONES} from '../props';
 import {Sound} from './Sound';
 import {SunDiagram} from '../Hybrid';
+import {V2, CINEMA} from './engine/switch';
+import {houseGrow} from './engine/stages';
 import {LK, CLASSIC} from './look';
 import {KIT} from './kits';
 import {SAFE, fitRows, chipRows} from './safe';
@@ -171,18 +173,22 @@ const AiClips:React.FC=()=>{const f=useCurrentFrame();
 const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div style={{position:'absolute',top:SAFE.row,left:36,opacity:o}}>
   <div style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:28,color:'#fff',background:'rgba(0,0,0,0.5)',border:'2px solid rgba(255,255,255,0.45)',borderRadius:14,padding:'4px 20px'}}>تصور توضيحي بالذكاء الاصطناعي</div></div>:null;};
 
+// the new engine: written for as long as any part of the illustrative house is in the picture
+const HouseBadge:React.FC=()=>{const g=houseGrow(useCurrentFrame());return g>0.002?<div style={{position:'absolute',bottom:SAFE.note+44,width:'100%',textAlign:'center'}}>
+  <span style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:32,color:'#fff',background:'rgba(12,16,28,0.62)',border:'2px solid rgba(255,214,140,0.55)',borderRadius:14,padding:'4px 24px'}}>تصور معماري توضيحي</span></div>:null;};
+
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
   const f=useCurrentFrame();
   const [ready,setReady]=useState(false);const [h]=useState(()=>delayRender('fonts'));
   useEffect(()=>{Promise.all([document.fonts.load('900 80px Cairo','قطعة'),document.fonts.load('700 80px Cairo','قطعة'),document.fonts.load('500 40px Cairo','قطعة'),document.fonts.load('110px "Noto Color Emoji"','🏫'),...[LK.bold,LK.soft].map(w=>document.fonts.load(`${w} 80px "${LK.font}"`,'قطعة 123'))]).then(()=>{setReady(true);continueRender(h);});},[]);
-  const vign='radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.45) 100%)';
+  const vign=`radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) ${V2?62:55}%, rgba(0,0,0,${V2?0.26:0.45}) 100%)`;
   return <AbsoluteFill style={{background:'#000'}}>
     {ready&&<ThreeCanvas width={1080} height={1920} camera={{fov:52,position:[0,500,500]}} gl={{antialias:true,preserveDrawingBuffer:true}} shadows>
       <SceneAuto/></ThreeCanvas>}
     {AI_CLIPS.length>0&&<AiClips/>}
     {KIT?<KIT.Under/>:<>
       <AbsoluteFill style={{background:vign,pointerEvents:'none'}}/>
-      <AbsoluteFill style={{background:'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
+      <AbsoluteFill style={{background:V2?'linear-gradient(180deg, rgba(10,14,24,0.30) 0%, rgba(10,14,24,0) 24%, rgba(10,14,24,0) 76%, rgba(10,14,24,0.30) 100%)':'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
       <Cinema/></>}
     {!KIT&&INTRO!=='globe'&&<Title a={-20} b={135} text="مدينة السادات" sub={HOOK}/>}
     <Title a={T.intro} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
@@ -204,10 +210,11 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {KIT&&<KIT.Title a={T.overview} b={T.outro} text="كل اللي محتاجه… جنبك" size={88}/>}
     <Overview/>
     <Features/>
-    {!KIT&&<Flash at={T.numbers+18}/>}
+    {!KIT&&!CINEMA&&<Flash at={T.numbers+18}/>}
     {FLASHES.map((a,k)=><Flash key={'df'+k} at={a}/>)}
     {KIT&&<KIT.Frame/>}
     <Compass/>
+    {V2&&<HouseBadge/>}
     <Outro/>
     {AI_CLIPS.length>0&&f<T.outro&&<AiBadge/>}
     {f<T.outro&&<Img src={staticFile(LK.glow?'islam_badge.png':'islam_logo_light.png')} style={{position:'absolute',top:SAFE.row,right:LK.id==='blueprint'?52:36,height:LK.id==='blueprint'?100:LK.glow?110:124,...(LK.glow?{}:{background:LK.paper,borderRadius:18,padding:'8px 14px'}),opacity:KIT||INTRO==='globe'?clamp(f,20,40):1,filter:LK.glow?'drop-shadow(0 2px 6px rgba(0,0,0,0.75))':'drop-shadow(0 2px 8px rgba(0,0,0,0.3))'}}/>}
