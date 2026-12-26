@@ -11,7 +11,7 @@ function noiseTexture(){
     const q=(p:number,r:number)=>g[(r%n)*n+(p%n)];return (q(i,j)*(1-a)+q(i+1,j)*a)*(1-b)+(q(i,j+1)*(1-a)+q(i+1,j+1)*a)*b;};};
   const L=[64,32,16,8,4,2].map(layer);const mix=(x:number,y:number,k:number[])=>{let s=0,t=0;k.forEach((w,i)=>{if(w){s+=L[i](x,y)*w;t+=w;}});return s/t;};
   for(let y=0;y<S;y++)for(let x=0;x<S;x++)d.set([mix(x,y,[8,4,2,1,0,0]),mix(x,y,[0,0,8,4,2,1]),mix(x,y,[0,0,0,0,3,2]),R()].map((v,i)=>255*Math.min(1,Math.max(0,i<3?(v-0.5)*1.7+0.5:v))),(y*S+x)*4);
-  const t=new THREE.DataTexture(d,S,S,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=4;t.needsUpdate=true;return t;
+  const t=new THREE.DataTexture(d,S,S,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.anisotropy=1;t.needsUpdate=true;return t;
 }
 const C=(r:number,g:number,b:number)=>new THREE.Color().setRGB(r,g,b);
 // shared by reference: one write per frame moves the whole world
@@ -42,15 +42,24 @@ export function setLight(L:Light,f:number){
 }
 export const GLSL=`
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDens; uniform float uNight; uniform float uLamp; uniform float uF; uniform float uCover; uniform float uEdge; uniform sampler2D uNz;
+// software rendering works out both sides of an «if» for every pixel; a loop that never starts is really skipped
+#define WHEN(c) for(int qk=0;qk<1&&(c);qk++)
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 skyCol(vec3 d){ float h=max(d.y,0.0); float s=max(dot(d,uSun),0.0); vec3 c=mix(uHor,uTop,1.0-exp(-h*3.6)); c=mix(uHaze,c,smoothstep(-0.02,0.16,d.y)); return c+uGlow*(pow(s,5.0)*0.35+pow(s,60.0)*0.5)*(1.0-smoothstep(0.35,0.9,h)*0.6); }
 // air: denser near the ground, warmer toward the sun
 vec3 air(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float L=length(v); vec3 d=v/max(L,0.001); float a=cameraPosition.y/230.0,b=max(w.y,0.0)/230.0; float m=abs(a-b)<0.001?exp(-a):(exp(-b)-exp(-a))/(a-b);
-  float q=L/8500.0; float k=1.0-exp(-uDens*L*m-q*q*q); float s=max(dot(d,uSun),0.0); 
+  float q=L/8500.0; float k=1.0-exp(-uDens*L*m-q*q*q); float s=max(dot(d,uSun),0.0);
   // the edge of the map dissolves into the sky behind it, so the horizon is never a cut
-  float e=smoothstep(0.70,0.985,max(abs(w.x),abs(w.z))/uEdge); vec3 far=skyCol(normalize(vec3(d.x,max(d.y,0.0),d.z))); return mix(mix(c,uHaze+uGlow*0.4*s*s*s*s,k*0.97),far,e); }
+  c=mix(c,uHaze+uGlow*0.4*s*s*s*s,k*0.97); float e=smoothstep(0.70,0.985,max(abs(w.x),abs(w.z))/uEdge);
+  WHEN(e>0.0){ c=mix(c,skyCol(normalize(vec3(d.x,max(d.y,0.0),d.z))),e); } return c; }
 `;
 const VARY='varying vec3 vW; varying vec3 vWn;';
+// the sun's shadow with a smooth edge from four samples instead of the seventeen and more of the library: half the time of a street picture
+const SHADOW=(()=>{const c=THREE.ShaderChunk.shadowmap_pars_fragment,a=c.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'),b=c.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');if(a<0||b<a)return c;
+  return c.slice(0,a)+`#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec2 ts=1.0/shadowMapSize, sp=shadowCoord.xy*shadowMapSize-0.5, sf=fract(sp), sb=(floor(sp)+0.5)*ts; sf=sf*sf*(3.0-2.0*sf);
+    shadow=mix(mix(texture2DCompare(shadowMap,sb,shadowCoord.z),texture2DCompare(shadowMap,sb+vec2(ts.x,0.0),shadowCoord.z),sf.x),mix(texture2DCompare(shadowMap,sb+vec2(0.0,ts.y),shadowCoord.z),texture2DCompare(shadowMap,sb+ts,shadowCoord.z),sf.x),sf.y);
+  `+c.slice(b);})();
 // frag: GLSL that sets diffuseColor.rgb, and may set aoK (sky light), sunK (sun light) and add to glowK (light of its own)
 export function dress<M extends THREE.Material>(m:M,name:string,o:{vertHead?:string;vert?:string;head?:string;frag:string;uniforms?:Record<string,{value:any}>}):M{
   (m as any).fog=false;m.customProgramCacheKey=()=>'aqo-'+name;
@@ -64,7 +73,7 @@ export function dress<M extends THREE.Material>(m:M,name:string,o:{vertHead?:str
         #endif
         vW=(modelMatrix*wq).xyz; vWn=normalize(mat3(modelMatrix)*wn);`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>\n${VARY}\n${GLSL}\n${o.head||''}`)
-      .replace('#include <color_fragment>',`#include <color_fragment>\n float aoK=1.0; float sunK=1.0; vec3 glowK=vec3(0.0); vec3 V=normalize(vW-cameraPosition);\n{${o.frag}}`)
+      .replace('#include <shadowmap_pars_fragment>',SHADOW).replace('#include <color_fragment>',`#include <color_fragment>\n float aoK=1.0; float sunK=1.0; vec3 glowK=vec3(0.0); vec3 V=normalize(vW-cameraPosition);\n{${o.frag}}`)
       .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=aoK; reflectedLight.directDiffuse*=sunK; totalEmissiveRadiance+=glowK;')
       .replace('#include <opaque_fragment>','outgoingLight=air(outgoingLight,vW);\n#include <opaque_fragment>');
   };
@@ -77,7 +86,7 @@ export function installGrade(){
     color=max(vec3(0.0),mix(vec3(l),color,1.36)); color=pow(color,vec3(1.36))*1.36; l=clamp(dot(color,vec3(0.2126,0.7152,0.0722)),0.0,1.0);
     color*=mix(vec3(0.955,0.99,1.06),vec3(1.03,1.0,0.955),smoothstep(0.02,0.45,l)); return clamp(color,0.0,1.0); }`);
 }
-export const skyMaterial=()=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false,uniforms:{...U},
+export const skyMaterial=()=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{...U},
   vertexShader:'varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:`varying vec3 vP; ${GLSL} void main(){ vec3 d=normalize(vP); vec3 c=skyCol(d); float s=max(dot(d,uSun),0.0);
     // thin high cloud: stretched by the perspective of a flat layer, lit from the sun side

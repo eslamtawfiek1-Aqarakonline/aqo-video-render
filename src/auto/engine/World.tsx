@@ -20,11 +20,12 @@ export const World:React.FC<{f:number;s:WorldState}>=({f,s})=>{
   const {gl,scene,size}=useThree();
   const o=useMemo(()=>{const un={...RISE,uPlan:GU.uPlan,uPlanR:GU.uPlanR,uP:GU.uP};
     const sun=new THREE.DirectionalLight('#fff',1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;const hemi=new THREE.HemisphereLight('#fff','#fff',1);
-    const city=new THREE.Mesh(cityGeometry(BUILDINGS,PLOT.cx,PLOT.cz),cityMaterial(un));city.castShadow=city.receiveShadow=true;city.frustumCulled=false;
+    const cm=cityMaterial(un),cells=new Map<string,any[]>();for(const b of BUILDINGS){const k=Math.floor(b.p[0][0]/400)+','+Math.floor(b.p[0][1]/400);(cells.get(k)||cells.set(k,[]).get(k)!).push(b);} // squares: only what is in the picture is worked on
     const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});dm.customProgramCacheKey=()=>'aqo-city-depth';dm.onBeforeCompile=q=>{Object.assign(q.uniforms,un,{uF:U.uF});
       q.vertexShader=q.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aS; uniform float uF; uniform float uRise; uniform float uPlan; uniform float uPlanR; uniform vec2 uP;').replace('#include <begin_vertex>',`#include <begin_vertex>
-        float gk=clamp((uF-aS.y)/34.0,0.0,1.0); gk=1.0-pow(1.0-gk,3.0); transformed.y*=mix(1.0,max(gk,0.001),uRise); if(uPlan>0.001) transformed.y*=mix(1.0,max(0.02,1.0-smoothstep(uPlanR-60.0,uPlanR+4.0,length(position.xz-uP))),uPlan);`);};city.customDepthMaterial=dm;
-    const house=new THREE.Mesh(houseGeometry(),houseMaterial());house.customDepthMaterial=houseDepth();house.castShadow=house.receiveShadow=true;house.position.set(PLOT.cx,0.14,PLOT.cz);house.rotation.y=FACE_ROT;house.frustumCulled=false;
+        float gk=clamp((uF-aS.y)/34.0,0.0,1.0); gk=1.0-pow(1.0-gk,3.0); transformed.y*=mix(1.0,max(gk,0.001),uRise); if(uPlan>0.001) transformed.y*=mix(1.0,max(0.02,1.0-smoothstep(uPlanR-60.0,uPlanR+4.0,length(position.xz-uP))),uPlan);`);};
+    const city=[...cells.values()].map(L=>{const m=new THREE.Mesh(cityGeometry(L,PLOT.cx,PLOT.cz),cm);m.castShadow=m.receiveShadow=true;m.customDepthMaterial=dm;m.renderOrder=-28;return m;});
+    const house=new THREE.Mesh(houseGeometry(),houseMaterial());house.customDepthMaterial=houseDepth();house.castShadow=house.receiveShadow=true;house.position.set(PLOT.cx,0.14,PLOT.cz);house.rotation.y=FACE_ROT;house.frustumCulled=false;house.renderOrder=-30;
     return {sun,hemi,city,house,trees:forest(TREES,PLOT.cx,PLOT.cz,un),sky:skyMaterial()};},[]);
   const l=setLight(s.light,f);RISE.uRise.value=s.rise;GU.uPlan.value=s.plan;GU.uPlanR.value=s.planR;HU.uBuild.value=s.house;o.house.visible=s.house>0.001;
   setLineView(size.width,size.height);
@@ -40,10 +41,10 @@ export const World:React.FC<{f:number;s:WorldState}>=({f,s})=>{
     const growing=(s.rise>0&&f<150)||s.plan>0.001;const key=[half,a.toFixed(2),b.toFixed(2),l.dir.x.toFixed(5),l.dir.y.toFixed(5),s.house.toFixed(4),growing?f:''].join();
     gl.shadowMap.needsUpdate=key!==shadowKey||!o.sun.shadow.map;shadowKey=key;} // nothing moved: last frame's shadow is still right
   return <>
-    <mesh scale={12000} position={[s.pos[0],0,s.pos[2]]} renderOrder={-20} frustumCulled={false}><sphereGeometry args={[1,48,24]}/><primitive object={o.sky} attach="material"/></mesh>
+    <mesh scale={12000} position={[s.pos[0],0,s.pos[2]]} renderOrder={-10} frustumCulled={false}><sphereGeometry args={[1,48,24]}/><primitive object={o.sky} attach="material"/></mesh>
     <primitive object={o.sun}/><primitive object={o.sun.target}/><primitive object={o.hemi}/>
     <Ground/>
-    <primitive object={o.city}/>
+    {o.city.map((c,i)=><primitive key={'c'+i} object={c}/>)}
     {o.trees.map((t,i)=><primitive key={i} object={t}/>)}
     <primitive object={o.house}/>
   </>;
