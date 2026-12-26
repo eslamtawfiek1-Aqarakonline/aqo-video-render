@@ -14,6 +14,8 @@ import {houseGrow} from './engine/stages';
 import {LK, CLASSIC} from './look';
 import {KIT, FILM} from './kits';
 import {SAFE, fitRows, chipRows} from './safe';
+// the source line stays readable over bright sand and over the night: a thin edge in the opposite tone
+const HALO=Array(3).fill(`0 0 5px ${LK.glow?'rgba(20,16,10,0.55)':LK.paper}`).join(',');
 const CARDS=KIT||(CINEMA?FILM:null); // the cards of the style; its opening and frame are in KIT
 const B=((META.bearing??135)+360)%360;
 const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<135?'شمس الصبح على واجهتك':B<225?'شمس الشتا الدافية على واجهتك':'شمس العصر على واجهتك';
@@ -221,7 +223,7 @@ export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
     {AI_CLIPS.length>0&&f<T.outro&&<AiBadge/>}
     {f<T.outro&&<Img src={staticFile(LK.glow?'islam_badge.png':'islam_logo_light.png')} style={{position:'absolute',top:SAFE.row,right:LK.id==='blueprint'?52:36,height:LK.id==='blueprint'?100:LK.glow?110:124,...(LK.glow?{}:{background:LK.paper,borderRadius:18,padding:'8px 14px'}),opacity:KIT||INTRO==='globe'?clamp(f,20,40):1,filter:LK.glow?'drop-shadow(0 2px 6px rgba(0,0,0,0.75))':'drop-shadow(0 2px 8px rgba(0,0,0,0.3))'}}/>}
     {f>T.orbit+20&&f<T.junction&&<div style={{position:'absolute',top:890,left:SUN_LEFT,width:640,height:600,transform:'scale(0.5)',transformOrigin:'0 0',opacity:clamp(f,T.orbit+20,T.orbit+35)*(1-clamp(f,T.junction-15,T.junction))}}><Sequence from={T.orbit+20} layout="none"><SunDiagram a={0} top={0} rot={(META.bearing||135)-180} label={SHOW_PLOT?`قطعة ${META.plot}`:'القطعة'} ink={LK.glow?'#fff':LK.ink}/></Sequence></div>}
-    {!muted&&<div style={{position:'absolute',bottom:SAFE.note-24,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:LK.glow?'rgba(255,255,255,0.72)':f<T.outro||LK.id==='model'?LK.ink:'rgba(255,255,255,0.72)'}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
+    {!muted&&<div style={{position:'absolute',bottom:SAFE.note-24,width:'100%',textAlign:'center',direction:'rtl',fontFamily:'Cairo',fontWeight:500,fontSize:21,color:LK.glow?'rgba(255,255,255,0.72)':f<T.outro||LK.id==='model'?LK.ink:'rgba(255,255,255,0.72)',...(CINEMA&&f<T.outro?{textShadow:HALO}:{})}}>المسافات من خريطة المدينة • بيانات © OpenStreetMap / Overture • الأشجار والمباني الجديدة والفيلا للتوضيح</div>}
     {!muted&&<Sound/>}
     {KIT?<KIT.Opening/>:INTRO==='globe'&&f<160&&<GlobeIntro/>}
   </AbsoluteFill>;
