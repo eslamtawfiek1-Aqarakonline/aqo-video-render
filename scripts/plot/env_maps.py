@@ -79,6 +79,12 @@ def streets(sh, cblocks, plots, parcel, road, greens, oroads):
     keep = lane & (size > 40) & ((hit / np.maximum(size, 1) > 0.09) | ((half < 9) & (((hit > 0) & (band > 25)) | (band > 70)))); keep[0] = False
     r = keep[lab]
     # the lines themselves (curb drawn twice, a break in the asphalt) are closed; slivers thinner than a lane are not a street
+    # a band narrower than a lane that runs along the numbered plots is their pavement, even where it opens into a wider corner. (Half a
+    # street, cut off by a drawn centre line, can be as narrow, but lies further out.) It goes before the closing joins the two
+    if k > 2:
+        thin = r & ~opened(r, 1.95 * k); tl, c = nd.label(thin); by = nd.distance_transform_edt(~land) < 3.9 * k
+        share = np.bincount(tl.ravel(), weights=by.ravel(), minlength=c + 1) / np.maximum(np.bincount(tl.ravel(), minlength=c + 1), 1)
+        off = share > 0.6; off[0] = False; r &= ~off[tl]
     r = closed(r, 0.7 * k) & ~land
     r = opened(r, min(2.1 * k, 30)) if k > 2 else r
     # open space: too big a region for its centreline -> the road's own width. No centreline at all -> the gap between curb blocks
@@ -90,6 +96,8 @@ def streets(sh, cblocks, plots, parcel, road, greens, oroads):
     far_from = nd.distance_transform_edt(~(r | drawn)) > 45 * k if (r | drawn).any() else np.ones((n, n), bool)
     ring = sh.draw(lines=[P + [P[0]] for _, _, P in cblocks], width=22)
     r |= opened(ring & ~blk & ~land & far_from, 1.5 * k)
+    # where a centreline passes from one piece of asphalt to the next, the gap of a few metres (drawn stop lines, islands of a junction) is street
+    if k > 2: r |= closed(r, 4.0 * k) & sh.draw(lines=[P for w, P in oroads if w >= 6], width=6) & ~land & ~(nd.distance_transform_edt(~land) < 3.0 * k)
     # medians: two curb lines a few metres apart in the middle of a street hold a strip that is not asphalt
     if k > 1.5: r &= ~opened(closed(sh.draw(lines=road), 2.1 * k), 0.45 * k)
     # traffic islands: crumbs under 14 m² are drawing noise, not islands
@@ -205,16 +213,33 @@ def replant(trees, sdf, sh, houses):
     return out
 
 
-def write(G, cx, cy, plot, R, out, near=520):
+def across(sdf, sh, plot, face):
+    """metres from the middle of the facade to the curb in front of it, and how wide that street is (None: no street within 60 m)"""
+    (ax, ay), (bx, by) = plot[0], plot[1]; mx, my = (ax + bx) / 2, (ay + by) / 2; a = None
+    for i in range(0, 480):
+        d = i / 4; X, Y = sh.at(mx + face[0] * d, my + face[1] * d)
+        if not (0 <= X < sh.n and 0 <= Y < sh.n): break
+        if a is None and sdf[Y, X] < 0: a = d
+        elif a is not None and sdf[Y, X] > 0: return a, round(d - a, 1)
+        if a is None and d > 60: break
+    return a, None
+
+
+def write(G, cx, cy, plot, face, R, out, near=520, quick=False):
     ncx, ncy = round(cx), round(cy)
     jobs = [(near, ncx, ncy, 4096, 3072, NEAR_STEP, LINE_NEAR, f'{out}/env_near.png', G), (R, 0, 0, 3072, 3072, FAR_STEP, LINE_FAR, f'{out}/env_far.png', G)]
-    with ProcessPoolExecutor(2) as ex: (r, sdf), _ = ex.map(sheet, jobs)
-    sn = Sheet(near, ncx, ncy, 3072)
+    if quick: near, n = CURB_R + 15, 1088; jobs = [(near, ncx, ncy, n, n, NEAR_STEP, LINE_NEAR, f'{out}/env_near.png', G)]; r, sdf = sheet(jobs[0])  # the checks: same steps, only the land around the plot
+    else:
+        n = 3072
+        with ProcessPoolExecutor(2) as ex: (r, sdf), _ = ex.map(sheet, jobs)
+    sn = Sheet(near, ncx, ncy, n)
     X, Y = sn.at(cx, cy); w = int(60 * sn.k); around = sdf[Y - w:Y + w, X - w:X + w]
     pm = sn.draw(polys=[plot])
+    curb_m, width = across(sdf, sn, plot, face)
     houses = sn.draw(polys=[b['p'] for b in G['buildings']]); hp = houses.sum()
     return {'curb': joined(contour(sdf, sn, cx, cy, CURB_R)),
             'report': {'street_near': round(float((around < 0).mean()), 3), 'plot_on_street': round(float(r[pm].mean()) if pm.any() else 1.0, 4),
                        'to_street': round(float(sdf[pm].min()) if pm.any() else -1, 2),
+                       'front_curb': curb_m, 'front_width': width,
                        'buildings_on_street': round(float((houses & r).sum() / hp), 3) if hp else 0},
             'trees': replant(G['trees'], sdf, sn, dilate(houses, 1.2 * sn.k))}

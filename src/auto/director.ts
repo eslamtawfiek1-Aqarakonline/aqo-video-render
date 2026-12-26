@@ -4,7 +4,7 @@ import SHOTS from './shots.json';
 import {PLOT, LANDMARKS, FACE, CORNER, BUILDINGS} from './mapAuto';
 import {CINEMA} from './engine/switch';
 import {cinemaPose, cinemaWide, cinemaLight, setHead} from './engine/cinema';
-import {lift} from './engine/fit';
+import {lift, travel, pace} from './engine/fit';
 
 type V=[number,number,number];
 export type Pose={pos:V;tgt:V;fov?:number};
@@ -154,16 +154,40 @@ function blend(a:Pose,b:Pose,k:number):Pose{
   const r=ra*Math.pow(rb/ra,k);
   return {pos:[tgt[0]+u[0]*r,tgt[1]+u[1]*r,tgt[2]+u[2]*r],tgt,fov:lerp(a.fov||52,b.fov||52,k)};
 }
+// cinema: the services are one flight, plot -> first place -> next place -> the whole picture, without coming back to the plot each time.
+// It stays on a place exactly as long as its card is up (go/hold of the slot), closing in a little.
+const stopOf=(i:number)=>{const p=PLAN.parts[i];return p&&p.id.startsWith('service_')&&!p.user;};
+function stopKey(i:number,svc:(f:number)=>SvcInfo|null,end:number){
+  const p=PLAN.parts[i],L=p.to-p.from,s=svc(p.from)!,A=p.from+L*s.go[1],B=p.from+L*s.hold,q=cinemaPose(p.id,0,svc(Math.round((A+B)/2)))!;
+  const z=end?0.95:1.04;return {f:end?B:A,pose:{...q,pos:q.pos.map((v,k)=>q.tgt[k]+(v-q.tgt[k])*z) as V}};
+}
+const landing=(p:Part)=>p.from+Math.min(75,(p.to-p.from)*0.6);
+function flight(i:number,f:number,svc:(f:number)=>SvcInfo|null):Pose|null{
+  const p=PLAN.parts[i];if(i<1)return null;
+  let a,b;
+  if(p.id==='overview'&&!p.user){if(!stopOf(i-1)||f>=landing(p))return null;a=stopKey(i-1,svc,1);b={f:landing(p),pose:raw(i,landing(p),svc)};}
+  else if(!stopOf(i)||!svc(p.from))return null;
+  else{const A=stopKey(i,svc,0),B=stopKey(i,svc,1),n=PLAN.parts[i+1];
+    if(f<A.f){a=stopOf(i-1)?stopKey(i-1,svc,1):{f:p.from,pose:raw(i-1,PLAN.parts[i-1].to-1,svc)};b=A;}
+    else if(f<=B.f){a=A;b=B;}
+    else{a=B;b=stopOf(i+1)?stopKey(i+1,svc,0):n&&n.id==='overview'&&!n.user?{f:landing(n),pose:raw(i+1,landing(n),svc)}:null;if(!b)return B.pose;}}
+  return travel(a.pose,b.pose,pace((f-a.f)/Math.max(1,b.f-a.f)));
+}
 // pose at frame f: the part's move, blended in from where the previous part ended (unless «قطع»)
-export function directedCam(f:number,svc:(f:number)=>SvcInfo|null):Pose{
+function posed(f:number,svc:(f:number)=>SvcInfo|null):Pose{
   const i=partAt(f);const p=PLAN.parts[i];
-  let pose=raw(i,f,svc);
+  if(CINEMA){const q=flight(i,f,svc);if(q)return q;}
+  const pose=raw(i,f,svc);
   const W=Math.max(30,Math.min(75,(p.to-p.from)*0.55));
-  if(i>0&&!p.fx.includes('cut')&&f-p.from<W){
+  if(i>0&&!p.fx.includes('cut')&&f-p.from<W&&!(CINEMA&&p.id==='overview'&&!p.user&&stopOf(i-1))){
     const prev=PLAN.parts[i-1];const a=raw(i-1,prev.to-1,svc);const k=smooth((f-p.from)/W);
-    pose=blend(a,pose,k);
+    return blend(a,pose,k);
   }
-  if(CINEMA&&!p.user)return lift(pose,(k)=>{const g=Math.min(PLAN.parts[PLAN.parts.length-1].to,Math.max(0,f+k));const j=partAt(g);return raw(j,g,svc).pos;});
+  return pose;
+}
+export function directedCam(f:number,svc:(f:number)=>SvcInfo|null):Pose{
+  const p=PLAN.parts[partAt(f)],pose=posed(f,svc),end=PLAN.parts[PLAN.parts.length-1].to;
+  if(CINEMA&&!p.user)return lift(pose,(k)=>posed(Math.min(end,Math.max(0,f+k)),svc).pos);
   return safe(shake(p,f,pose));
 }
 

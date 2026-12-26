@@ -42,6 +42,17 @@
 لو مفيش إخراج مكتوب، المخرج بيختار إحساس ووصفة مختلفة كل فيديو. `director=off` يرجّع الكاميرا القديمة.
 القاموس: `node scripts/director.mjs --words`. تجربة خطة من غير رندر: `node scripts/director.mjs "<اسكريبت>" "<وصف الإخراج>" [seed]`.
 
+## Picture engine v2 (`src/auto/engine/`, off unless asked for)
+The same facts, timing, voice and cards with a new world and a computed camera. `gen_plot.py --visual v2` = new world with the present camera, `--visual cinema` = new world, computed camera, light plan and merged transitions. Without `--visual` nothing in the present picture changes, and `run-job.mjs` does not pass it yet. Realistic look only.
+
+- `scripts/plot/env_maps.py`: works out from the city map where the asphalt, curbs, pavements, medians, land and green are, and writes them as two distance pictures (`public/auto/env_near.png`, `env_far.png`) with the curb line, the measured street in front of the facade and trees that stand off the road. Only what the map holds: no lamps, cars, gates or floor counts are made up.
+- `atmos.ts`: one sun, sky, haze and colour grade for every surface (`dress()`), so nothing in the picture has its own light. The sun stands where it really rises or sets in Sadat City, on the side that rakes the facade.
+- `ground.tsx`: land, streets, curbs, paving and grass drawn in the shader from the distance pictures; sharp at any height. `buildings.ts`: the city in one mesh, on its own footprints and heights, windows with depth and glass; `trees.ts`: instanced, two levels of detail.
+- `house.ts`, `stages.ts`: the illustrative house, sized from the plot and its front, inside its lines, built in steps (frame, walls, finish). It always carries «تصور معماري توضيحي».
+- `cinema.ts` (what each part shows, from where, in which light), `fit.ts` (distance from the size of the subject and the 9:16 frame, a clear line of sight, `travel()` between far places), `outline.ts` and `marks.tsx` (edge and dimension lines), `number.ts` (area number, car).
+- `node scripts/visual-trial.mjs <plot> --district "…"`: the present picture (A), `v2` (B) and `cinema` (C) of one plot side by side, with time and memory. `--stills 60,300` for single frames.
+- `node scripts/check-engine.mjs <folder>`: run after `check_everywhere.py 1/1 <folder>`. Edge and front line equal the map, buildings and places not moved, house inside the land, camera above ground, outside buildings, without jumps, house and number whole in the frame.
+
 ## Quality gates (part of every video)
 - `scripts/plot/guards.py`: map rules used by `gen_plot.py`. A street or route line never crosses plots or doubles back, a road strip is never a services area, one distance text everywhere, at most 7 stops. What is left goes to `meta.qa` and to the person with the video; it never stops a render.
 - `src/auto/safe.ts`: the part of the screen the social apps do not cover. Titles, cards, lists and the outro are placed from it and shrink to fit, in every style.
@@ -50,7 +61,7 @@
 - `scripts/check-look.mjs`: run before any change to the style words (`look.mjs`). People type ى for ي and ه for ة: fold the letters before comparing any Arabic word, never match raw text.
 - `scripts/check-duration.mjs`: run before any change to the length words or the plan (`duration.mjs`). The planned length is the length of the file: `Root.tsx` and the sound both read `timing.json`.
 - `scripts/plot/check_plots.py [filter]`: run before any change to the map pack or `gen_plot.py`.
-- `scripts/plot/check_everywhere.py [part/parts] [folder]`: every fix tried on about 145 plots from every mujawara and district (drawn size, distances, markers, services and green, way to the main road, the words of old requests). Run with `check_plots.py`; then `node scripts/check-duration.mjs folder` tries every length on the same plots. A new fix adds its line here (see CLAUDE.md).
+- `scripts/plot/check_everywhere.py [part/parts] [folder]`: every fix tried on about 145 plots from every mujawara and district (drawn size, distances, markers, services and green, way to the main road, the words of old requests). Run with `check_plots.py`; then `node scripts/check-engine.mjs folder` and `node scripts/check-duration.mjs folder` tries every length on the same plots. A new fix adds its line here (see CLAUDE.md).
 - `scripts/plot/build_pack/split_shared.py`: an outline that holds several numbers is divided, so a plot is drawn at its own size. Run after `relabel.py`.
 - `src/auto/Sound.tsx`: all sound is rendered once for the whole video (`PlotSound`) and put on the joined picture parts.
 - `splitPcm` in `scripts/voice.mjs`: cuts the voice into lines phrase by phrase; a doubtful cut tries the next voice model and is reported.

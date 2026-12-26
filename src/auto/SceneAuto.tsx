@@ -32,7 +32,8 @@ const vec=(c:string)=>{const k=new THREE.Color(c).convertLinearToSRGB();return `
 const VS:[number,number,number]=[Math.min(1.6,Math.max(0.5,(META.front||20)/20)),1,Math.min(1.8,Math.max(0.5,(META.depth||35)/35))];
 
 // route plot -> main road (Islam, Dec 17: always shown as a moving light / car): a lit trail that grows behind the car
-export const ROUTE_A=T.junction+6, ROUTE_B=T.routes+30;
+export const ROUTE_A=T.junction+(CINEMA?Math.round(0.4*(T.routes-T.junction)):6), // cinema: once the camera has risen above the house
+   ROUTE_B=T.routes+30;
 export const routeP=(f:number)=>clamp(f,ROUTE_A,ROUTE_B,Easing.inOut(Easing.sin));
 // area number: falls from the sky and lands on the plot (impact = flash + soft hit + light dust)
 export const DROP_AT=T.numbers, LAND=T.numbers+18;
@@ -46,13 +47,13 @@ const dayFar=V2?null:loadTex('auto/day_far.jpg'), dayNear=V2?null:loadTex('auto/
 const PHOTO_TEX=LANDMARKS.map((l:any)=>l.photo&&!l.photo_card?loadTex(l.photo):null); // «ملف القطعة» photos are flat cards (VideoAuto) // load before the first frame
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
 const duskClassic=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing.sin));
-const introNight=(f:number)=>INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
-const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
+const introNight=(f:number)=>INTRO==='night'&&!CINEMA?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
+const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'&&!CINEMA?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
 // the director's light (نهار/ساعة ذهبية/غروب/ليل) replaces the classic day->night; the night intro still opens at night
 export const dusk=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
 export const night=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
 // night intro: city lights switch on in a wave that travels with the camera toward the plot
-export const revealR=(f:number)=>INTRO==='night'&&f<T.plotIn+20?lerp(1250,3600,clamp(f,0,T.plotIn-30,Easing.inOut(Easing.quad))):1e7; // the first frame already shows a lit city (it is the cover picture too)
+export const revealR=(f:number)=>INTRO==='night'&&!CINEMA&&f<T.plotIn+20?lerp(1250,3600,clamp(f,0,T.plotIn-30,Easing.inOut(Easing.quad))):1e7; // the first frame already shows a lit city (it is the cover picture too)
 function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false, // depth is tested: this ground layer is drawn after the buildings and used to wipe them out at night
   uniforms:{map:{value:map},uOp:{value:0},uB:{value:1.5},uO:{value:new THREE.Vector2(INTRO_O[0],INTRO_O[1])},uR:{value:1e7}},
   vertexShader:'varying vec2 vUv; varying vec3 vW; void main(){vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;}',
@@ -391,7 +392,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       <mesh rotation-x={-Math.PI/2} position={[PLOT.cx,1,PLOT.cz]}><planeGeometry args={[130,130]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.65)*boxO} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
       <mesh geometry={plotFlat} position={[0,((f*0.25)%1)*boxH+0.5,0]}><meshBasicMaterial color="#fff2b0" transparent opacity={0.25*boxO} depthWrite={false} blending={BL} toneMapped={false} side={THREE.DoubleSide}/></mesh>
     </group>}
-    {f>T.boxUp+20&&f<T.numbers&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07/LENS*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
+    {f>T.boxUp+20&&f<T.numbers&&!CINEMA&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.07/LENS*pin.aspect*clamp(f,T.boxUp+20,T.boxUp+35,Easing.out(Easing.back(2))),0.07/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
     {!V2&&(!still||still.villa)&&<Villa f={f} a={T.orbit+10} b={T.junction} D={D} N={N}/>}
     {GARDEN.length>3&&(!still||still.villa)&&<Garden f={f} D={D} N={N} a={T.orbit+30*PF}/>}
     {!still&&!V2&&<CornerMark f={f} a={T.boxUp+45} b={T.routes+30} glow={glow}/>}

@@ -3,28 +3,23 @@
 import React, {useMemo} from 'react';
 import * as THREE from 'three';
 import {Easing} from 'remotion';
-import {PLOT, PLOT_PTS, FACE, FRONT_MID, CORNER} from '../mapAuto';
+import {PLOT_PTS, FACE, FRONT_MID, CORNER} from '../mapAuto';
 import {T, clamp} from '../timelineAuto';
 import {CINEMA} from './switch';
 import {fatLines, Seg} from './lines';
 import {HOUSE, toWorld} from './house';
+import {Y, loop, EDGE, DIMS} from './outline';
 
-const Y=0.32;
-const loop=(p:number[][],y:number):Seg[]=>p.map((a,i)=>{const b=p[(i+1)%p.length];return [a[0],y,a[1],b[0],y,b[1]] as Seg;});
 const L:React.FC<{g:{g:THREE.BufferGeometry;m:THREE.ShaderMaterial};p?:number;o?:number;y?:number;top?:boolean}>=({g,p=1,o=1,y=1,top})=>{if(o<=0.002||p<=0)return null;g.m.uniforms.p.value=p;g.m.uniforms.o.value=o;g.m.uniforms.y.value=y;g.m.depthTest=!top;return <mesh geometry={g.g} material={g.m} frustumCulled={false} renderOrder={12}/>;};
 export const PlotMarks:React.FC<{f:number}>=({f})=>{
   const k=useMemo(()=>{
-    const edge=fatLines(loop(PLOT_PTS,Y),{color:'#fff0d2',px:3.4,m:0.20});
+    const edge=fatLines(EDGE,{color:'#fff0d2',px:3.4,m:0.20});
     // soft light standing on the edge, 1.5 m high
     const P:number[]=[],U:number[]=[];PLOT_PTS.forEach((a,i)=>{const b=PLOT_PTS[(i+1)%PLOT_PTS.length];P.push(a[0],0,a[1],b[0],0,b[1],b[0],1,b[1],a[0],0,a[1],b[0],1,b[1],a[0],1,a[1]);U.push(0,0,0,0,0,1,0,0,0,1,0,1);});
     const cg=new THREE.BufferGeometry();cg.setAttribute('position',new THREE.Float32BufferAttribute(P,3));cg.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));
     const cm=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{o:{value:0},h:{value:1.5}},vertexShader:'uniform float h; varying float v; void main(){v=uv.y; vec3 p=position; p.y=p.y*h+0.2; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',fragmentShader:'uniform float o; varying float v; void main(){float a=(1.0-v)*(1.0-v); gl_FragColor=vec4(vec3(1.0,0.78,0.46)*a*o,1.0);}'});
     const sh=new THREE.Shape();PLOT_PTS.forEach((p,i)=>i?sh.lineTo(p[0],-p[1]):sh.moveTo(p[0],-p[1]));sh.closePath();const fill=new THREE.ShapeGeometry(sh);fill.rotateX(-Math.PI/2);
-    // dimension lines 2.4 m outside the front and the side
-    const dims=[[0,1],[PLOT_PTS.length-1,0]].map(([i,j])=>{const a=PLOT_PTS[i],b=PLOT_PTS[j];const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,t=[(b[0]-a[0])/l,(b[1]-a[1])/l];let n=[-t[1],t[0]];if((a[0]+b[0])/2*n[0]+(a[1]+b[1])/2*n[1]<PLOT.cx*n[0]+PLOT.cz*n[1])n=[-n[0],-n[1]];
-      const at=(p:number[],d:number)=>[p[0]+n[0]*d,p[1]+n[1]*d];const A=at(a,2.4),B=at(b,2.4);const s=(p:number[],q:number[]):Seg=>[p[0],Y,p[1],q[0],Y,q[1]];
-      const tick=(p:number[]):Seg=>s([p[0]-(t[0]+n[0])*0.55,p[1]-(t[1]+n[1])*0.55],[p[0]+(t[0]+n[0])*0.55,p[1]+(t[1]+n[1])*0.55]);
-      return fatLines([s(A,B),s(at(a,0.5),at(a,3.0)),s(at(b,0.5),at(b,3.0)),tick(A),tick(B)],{color:'#ffffff',px:2.2,m:0.07});});
+    const dims=DIMS.map(q=>fatLines(q,{color:'#ffffff',px:2.2,m:0.07}));
     // the volume the house will fill
     const H=HOUSE,c=[[H.x0,H.z0],[H.x1,H.z0],[H.x1,H.z1],[H.x0,H.z1]].map(q=>toWorld(q[0],q[1]));const top=H.floors*H.fh+0.3;const vol:Seg[]=[...loop(c,Y),...c.map(q=>[q[0],Y,q[1],q[0],top,q[1]] as Seg)];for(let i=1;i<=H.floors;i++)vol.push(...loop(c,0.3+i*H.fh));
     const volume=fatLines(vol,{color:'#ffe2b0',px:2.4,m:0.05});

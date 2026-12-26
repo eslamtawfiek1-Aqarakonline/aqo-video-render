@@ -174,7 +174,8 @@ const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div s
   <div style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:28,color:'#fff',background:'rgba(0,0,0,0.5)',border:'2px solid rgba(255,255,255,0.45)',borderRadius:14,padding:'4px 20px'}}>تصور توضيحي بالذكاء الاصطناعي</div></div>:null;};
 
 // the new engine: written for as long as any part of the illustrative house is in the picture
-const HouseBadge:React.FC=()=>{const g=houseGrow(useCurrentFrame());return g>0.002?<div style={{position:'absolute',bottom:SAFE.note+44,width:'100%',textAlign:'center'}}>
+const HouseBadge:React.FC=()=>{const f=useCurrentFrame(),g=houseGrow(f);const over=f>=T.junction-6&&ROADS.length>1; // two road cards reach down to its place: it stands above them
+  return g>0.002?<div style={{position:'absolute',...(over?{top:1240}:{bottom:SAFE.note+44}),width:'100%',textAlign:'center'}}>
   <span style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:32,color:'#fff',background:'rgba(12,16,28,0.62)',border:'2px solid rgba(255,214,140,0.55)',borderRadius:14,padding:'4px 24px'}}>تصور معماري توضيحي</span></div>:null;};
 
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{

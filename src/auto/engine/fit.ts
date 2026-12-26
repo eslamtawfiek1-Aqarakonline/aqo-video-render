@@ -24,6 +24,22 @@ export function hidden(p:Pose,pts:V[]){let s=0;for(const q of pts)s+=(blocked(p.
 // the best of a few azimuths around the wished one
 export function clearAz(wish:number,span:number,make:(az:number)=>Pose,pts:V[],prefer=0.35){let best=wish,cost=1e9;for(let i=0;i<=16;i++){const az=wish+((i%2?1:-1)*Math.ceil(i/2)/8)*span;const c=hidden(make(az),pts)+prefer*Math.abs(az-wish)/Math.max(0.01,span);if(c<cost-1e-6){cost=c;best=az;}}return {az:best,cost};}
 // the camera path never goes through a building: where it would, it climbs before and comes down after
-export function lift(p:Pose,posAt:(k:number)=>V):Pose{if(p.pos[1]>26)return p;let y=p.pos[1];for(let k=-24;k<=24;k+=3){const q=k?posAt(k):p.pos;const w=0.5+0.5*Math.cos(Math.PI*k/27);for(const b of near)if(q[1]<b.h+3&&inside(q[0],q[2],b.p))y=Math.max(y,p.pos[1]+(b.h+3-q[1])*w);}
+export function lift(p:Pose,posAt:(k:number)=>V):Pose{if(p.pos[1]>26)return p;let y=p.pos[1];for(let k=-26;k<=26;k++){const q=k?posAt(k):p.pos;const w=0.5+0.5*Math.cos(Math.PI*k/27);for(const b of near)if(q[1]<b.h+3&&inside(q[0],q[2],b.p))y=Math.max(y,p.pos[1]+(b.h+3-q[1])*w);}
   return {...p,pos:[p.pos[0],Math.max(1.6,y),p.pos[2]]};}
 export const FAZ=Math.atan2(FACE[1],FACE[0]); // azimuth the facade looks to
+
+// from one view to another the way the eye finds easiest: far places are reached by rising, crossing and coming down at one even pace,
+// near ones by a plain glide (van Wijk & Nuij, «Smooth and efficient zooming and panning»). k = 0..1 is the way covered.
+export function travel(a:Pose,b:Pose,k:number,RHO=1.25):Pose{
+  const o=(p:Pose)=>p.pos.map((v,i)=>v-p.tgt[i]) as V,oa=o(a),ob=o(b),w0=Math.hypot(...oa),w1=Math.hypot(...ob);
+  const D=Math.hypot(b.tgt[0]-a.tgt[0],b.tgt[2]-a.tgt[2]),q=RHO*RHO;let w:number,x:number;
+  if(D<1e-3*w0){w=w0*Math.pow(w1/w0,k);x=k;}
+  else{const B=(e:number)=>{const c=(w1*w1-w0*w0+(e?-1:1)*q*q*D*D)/(2*(e?w1:w0)*q*D);return Math.log(Math.sqrt(c*c+1)-c);};const r0=B(0),S=(B(1)-r0)/RHO,s=k*S;
+    w=w0*Math.cosh(r0)/Math.cosh(RHO*s+r0);x=(w0*(Math.cosh(r0)*Math.tanh(RHO*s+r0)-Math.sinh(r0))/q)/D;}
+  const t=a.tgt.map((v,i)=>v+(b.tgt[i]-v)*x) as V;
+  const az0=Math.atan2(oa[2],oa[0]);let da=Math.atan2(ob[2],ob[0])-az0;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+  const p0=Math.asin(oa[1]/w0),pt=p0+(Math.asin(ob[1]/w1)-p0)*k,az=az0+da*k;
+  return {pos:[t[0]+Math.cos(az)*Math.cos(pt)*w,t[1]+Math.sin(pt)*w,t[2]+Math.sin(az)*Math.cos(pt)*w],tgt:t,fov:(a.fov||52)+((b.fov||52)-(a.fov||52))*k};
+}
+// an even pace with a soft start and end (a fifth of the time each)
+export const pace=(t:number,a=0.2)=>{t=Math.min(1,Math.max(0,t));const v=1/(1-a);return t<a?v*t*t/(2*a):t>1-a?1-v*(1-t)*(1-t)/(2*a):v*(t-a/2);};

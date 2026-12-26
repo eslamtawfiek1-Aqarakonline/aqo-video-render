@@ -1315,7 +1315,7 @@ if A.preview:
     json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
 elif A.visual and LOOK == 'classic':  # the new engine draws the ground itself from the map's distances (env_maps.py)
     import env_maps
-    ENV = env_maps.write({'cblocks': cblocks, 'blocks': blocks, 'parcel': L['parcel'], 'road': L['road'], 'greens': greens, 'oroads': oroads, 'buildings': bl, 'trees': trees}, cx, cy, PLOT, R, f'{A.out}/public/auto', NEAR)
+    ENV = env_maps.write({'cblocks': cblocks, 'blocks': blocks, 'parcel': L['parcel'], 'road': L['road'], 'greens': greens, 'oroads': oroads, 'buildings': bl, 'trees': trees}, cx, cy, PLOT, (fnx, fny), R, f'{A.out}/public/auto', NEAR, quick=A.tex < 1024)
 else:
     # the drawn styles light the same sheet darker instead of a separate night map
     for pal, nm in (('classic', 'day'), ('night', 'night')) if LOOK == 'classic' else ((LOOK, 'day'),):

@@ -53,7 +53,7 @@ const FRAG=`
   float rd=smoothstep(aa*0.6,-aa*0.6,sd); vec3 g0=mix(land,asp,rd);
   aoK=1.0-0.62*F.z; g0*=1.0-0.18*F.z; diffuseColor.rgb=g0;
   // evening: shop fronts and lamps warm the streets without showing where a lamp stands (the map does not say)
-  glowK+=uLamp*vec3(1.0,0.56,0.24)*(rd*0.26*(0.6+0.8*n0.g)+0.055*exp(-max(sd,0.0)/3.5)*(1.0-rd)+0.10*F.z*F.z);
+  glowK+=uLamp*vec3(1.0,0.56,0.24)*(rd*(0.125+0.075*smoothstep(0.3,0.8,n0.g))+0.055*exp(-max(sd,0.0)/3.5)*(1.0-rd)+0.10*F.z*F.z);
   // the architect's plan the opening starts from: reality spreads over it from the plot
   if(uPlan>0.001){ float r=length(w-uP); float ed=uPlanR+(n1.r-0.5)*uPlanR*0.22; float on=uPlan*smoothstep(ed-aa*2.0,ed+aa*2.0+6.0,r);
     vec3 pp=vec3(0.80,0.755,0.68)*(0.965+0.07*n2.b); pp=mix(pp,vec3(0.90,0.875,0.83),rd); float ln=max(0.16,px*0.95);

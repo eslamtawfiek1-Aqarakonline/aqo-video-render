@@ -8,17 +8,25 @@ const PLASTER=0,STONE=1,WOOD=2,GLASS=3,CONC=4,METAL=5,GRASS=6,PAVE=7,HEDGE=8,RAI
 const cos=Math.cos(FACE_ROT),sin=Math.sin(FACE_ROT);
 export const toWorld=(x:number,z:number):[number,number]=>[PLOT.cx+x*cos+z*sin,PLOT.cz-x*sin+z*cos];
 const inPlot=(x:number,z:number)=>{const [wx,wz]=toWorld(x,z);let c=false;for(let i=0,j=PLOT_PTS.length-1;i<PLOT_PTS.length;j=i++){const [xi,zi]=PLOT_PTS[i],[xj,zj]=PLOT_PTS[j];if((zi>wz)!==(zj>wz)&&wx<(xj-xi)*(wz-zi)/(zj-zi)+xi)c=!c;}return c;};
-// the largest centred rectangle with the plot's own proportions that stays inside its real outline
-export const SITE=(()=>{let w=(META.front||20)/2,d=(META.depth||20)/2;for(let k=0;k<60;k++){if([[-1,-1],[1,-1],[1,1],[-1,1],[0,1],[0,-1],[1,0],[-1,0]].every(([a,b])=>inPlot(a*w*0.985,b*d*0.985)))break;w*=0.97;d*=0.97;}return {w:w*2,d:d*2};})();
+// the land the house can use: the plot's own front x depth when it is a rectangle, else the largest rectangle that fits in the real
+// outline (triangles, cut corners). x, z = its middle
+export const SITE=(()=>{const W=META.front||20,D=META.depth||20;
+  const ok=(x:number,z:number,w:number,d:number)=>[[-1,-1],[1,-1],[1,1],[-1,1],[0,1],[0,-1],[1,0],[-1,0]].every(([a,b])=>inPlot(x+a*w*0.4925,z+b*d*0.4925));
+  for(let k=0;k<4;k++){const s=Math.pow(0.97,k);if(ok(0,0,W*s,D*s))return {w:W*s,d:D*s,x:0,z:0};}
+  let r={w:0,d:0,x:0,z:0},best=0;const L=Math.max(W,D)*1.5;
+  for(let x=-L/2;x<=L/2;x+=L/40)for(let z=-L/2;z<=L/2;z+=L/40)if(inPlot(x,z))for(const q of [0.35,0.5,0.7,1,1.4,2,2.8]){ // q = width / depth
+    let lo=0,hi=L;for(let i=0;i<9;i++){const m=(lo+hi)/2;if(ok(x,z,m*Math.sqrt(q),m/Math.sqrt(q)))lo=m;else hi=m;}
+    const w=lo*Math.sqrt(q),d=lo/Math.sqrt(q),v=Math.min(w,30)*Math.min(d,30)*Math.min(1,w/7)*Math.min(1,d/7);if(v>best){best=v;r={w,d,x,z};}}
+  return best?r:{w:W*0.4,d:D*0.4,x:0,z:0};})();
 export const HOUSE=(()=>{
   const {w:W,d:D}=SITE;const side=W>26?3.5:W>16?2:W>11?1:0.4,front=Math.min(5,Math.max(1.6,D*0.19)),back=Math.min(4,Math.max(0.7,D*0.09));
-  const w=Math.min(19,W-2*side),d=Math.min(15,D-front-back),floors=w*d>170?2:3,fh=3.35;
-  const z1=D/2-front,z0=z1-d;return {w,d,x0:-w/2,x1:w/2,z0,z1,floors,fh,h:floors*fh+0.3+1.0};})();
+  const small=W*D<110?0.4:1,w=Math.min(19,W-2*side),d=Math.min(15,D-(front+back)*small),floors=w*d>170?2:3,fh=3.35;
+  const z1=SITE.z+D/2-front*small,z0=z1-d;return {w,d,x0:SITE.x-w/2,x1:SITE.x+w/2,z0,z1,floors,fh,h:floors*fh+0.3+1.0};})();
 
 export function houseGeometry(){
   const P:number[]=[],N:number[]=[],A:number[]=[];
   const box=(b:Box,mat:number,t:number)=>{const [x0,y0,z0,x1,y1,z1]=b;if(x1-x0<0.005||y1-y0<0.005||z1-z0<0.005)return;
-    const f=(q:number[][],n:number[])=>{for(const i of [0,1,2,0,2,3]){P.push(...q[i]);N.push(...n);A.push(mat,t,y0,y1);}};
+    const f=(q:number[][],n:number[])=>{for(const i of [0,1,2,0,2,3]){P.push(q[i][0]+SITE.x,q[i][1],q[i][2]+SITE.z);N.push(...n);A.push(mat,t,y0,y1);}};
     f([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],[0,0,1]);f([[x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0]],[0,0,-1]);f([[x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1]],[1,0,0]);f([[x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0]],[-1,0,0]);
     f([[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]],[0,1,0]);if(y0>0.3)f([[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],[0,-1,0]);};
   const TH=0.3;
@@ -32,7 +40,7 @@ export function houseGeometry(){
       for(let i=0;i<=n;i++){const u=o.u0+(o.u1-o.u0)*i/Math.max(1,n);put(Math.max(o.u0,u-0.03),Math.min(o.u1,u+0.03),o.y0,o.y1,0.13,0.21,METAL,g);}
       put(o.u0,o.u1,o.y0,o.y0+0.06,0.13,0.21,METAL,g);put(o.u0,o.u1,o.y1-0.06,o.y1,0.13,0.21,METAL,g);if(o.y0>0.5+Math.floor(o.y0/HOUSE.fh)*HOUSE.fh)put(o.u0-0.08,o.u1+0.08,o.y0-0.07,o.y0,-0.07,0.2,CONC,g);}
   };
-  const {w,d,x0,x1,z0,z1,floors,fh}=HOUSE,G=0.3;
+  const {w,d,floors,fh}=HOUSE,G=0.3,x0=HOUSE.x0-SITE.x,x1=HOUSE.x1-SITE.x,z0=HOUSE.z0-SITE.z,z1=HOUSE.z1-SITE.z; // everything below is measured from the middle of the site
   // which side the solid stone volume stands on: away from the corner, so the open terraces look at the crossing
   let sgn=-1;if(CORNER){const dx=(CORNER.x-PLOT.cx)*cos-(CORNER.z-PLOT.cz)*sin;sgn=dx>0?-1:1;}
   const X=(u:number)=>sgn<0?x0+u*w:x1-u*w; // u = 0 at the stone side

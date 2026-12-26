@@ -3,7 +3,7 @@
 city pack (not a hand-made list), gives each the request texts that once went wrong, and checks the result on the map.
 Every fix made since the first video has its line here: add one with every new fix.
   python3 scripts/plot/check_everywhere.py [part/parts] [folder]     about 4 minutes for all, or 1/3, 2/3, 3/3 one after the other
-  with a folder the plots are kept there, for: node scripts/check-duration.mjs folder"""
+  with a folder the plots are kept there, for: node scripts/check-duration.mjs folder and node scripts/check-engine.mjs folder"""
 import gzip, json, math, os, random, re, shutil, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 rd = lambda k: json.load(gzip.open(f'city/{k}.json.gz', 'rt', encoding='utf-8'))
@@ -26,6 +26,7 @@ from guards import fmt_d
 
 plots = rd('plots'); M = [dict(m, q=dq(m['p'])) for m in rd('mujawaras')]; rnd = random.Random(627)
 SAY = 'الشارع الرئيسي المتجه الى المحور والى الجامعه مباشره'
+HOUSES = {(round(b['p'][0] / 10) + i, round(b['p'][1] / 10) + j) for b in rd('obld') for i in (-1, 0, 1) for j in (-1, 0, 1)}
 cases = []  # (args, own mujawara, other mujawara the plot looks at or None)
 for m in M:
     if m.get('group') or 'المنطقة 17' in m['district']: continue
@@ -66,11 +67,23 @@ def facts(D):
         if 'قدام القطعة' in (r.get('note') or '') and r['m'] > 22: bad.append(f"«قدام القطعة» for a street {r['m']} m away")
         out = [e['n'] for e in m['edges'] if e['open']]; cx, cy = m['near_center']; l = math.hypot(r['x'] - cx, r['y'] - cy) or 1
         if r.get('note') == 'قدام منطقة الخدمات' and 'خدمات' not in (m['edits'] or '') and out and l > 12 and max(((r['x'] - cx) * n[0] + (r['y'] - cy) * n[1]) / l for n in out) < .2: bad.append('«على شارع رئيسي», but the plot does not look at that street')
+    # the new picture engine (env_maps.py): the land is never drawn on the asphalt, there is a real street beside it, and
+    # every building stands where the city map has it
+    e = D.get('env', {}).get('report')
+    if not e: bad.append('no street data for the new engine')
+    else:
+        if e['plot_on_street'] > .01: bad.append(f"{round(100 * e['plot_on_street'])} % of the land drawn as street")
+        if e['front_curb'] is None and e['to_street'] > 12 and any(k['open'] and k['road_d'] < 12 for k in m['edges']): bad.append('no street beside the land')  # a footpath counts as open: then the street is at another side
+        if e['front_width'] and not 2.5 <= e['front_width'] <= 90: bad.append(f"street in front {e['front_width']} m wide")
+        if not D['env']['curb']: bad.append('no curb near the plot')
+    sx, sy = m['osm_shift']
+    for b in [b for b in D['buildings'] if math.hypot(*b['p'][0]) < 400][:60]:
+        if (round(b['p'][0][0] + ox - sx), round(b['p'][0][1] + oy - sy)) not in HOUSES: bad.append('a building moved from its place'); break
     return bad
 
 def run(c):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto'); args = c[0]
-    r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--out', d], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--visual', 'v2', '--out', d], capture_output=True, text=True)
     if r.returncode == 3 and '--choice' not in args: return run((args + ['--choice', '1'], *c[1:]))
     try: D = json.load(open(f'{d}/src/auto/plot.json'))
     except Exception: return c, r, None, ['no result ' + (r.stdout.strip().split('\n')[-1][:160] or r.stderr[-300:])]

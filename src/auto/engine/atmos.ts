@@ -1,6 +1,7 @@
 // One light for the whole world: sun, sky, haze, exposure and colour grade. Every material of the engine is «dressed» here,
 // so a street, a facade and a tree always agree about where the sun is and what the air between them looks like.
 import * as THREE from 'three';
+import {R} from '../mapAuto';
 
 const rng=(seed:number)=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 // tiling noise, four grains in four channels: r = soft clouds, g = medium, b = fine, a = single grains
@@ -16,7 +17,7 @@ const C=(r:number,g:number,b:number)=>new THREE.Color().setRGB(r,g,b);
 // shared by reference: one write per frame moves the whole world
 export const U={
   uSun:{value:new THREE.Vector3(0,1,0)}, uSunCol:{value:C(1,1,1)}, uTop:{value:C(.1,.25,.6)}, uHor:{value:C(.6,.7,.8)}, uHaze:{value:C(.6,.65,.7)}, uGlow:{value:C(.5,.3,.1)},
-  uDens:{value:0.00016}, uNight:{value:0}, uLamp:{value:0}, uF:{value:0}, uNz:{value:noiseTexture()}, uCover:{value:0.35},
+  uDens:{value:0.00016}, uNight:{value:0}, uLamp:{value:0}, uF:{value:0}, uNz:{value:noiseTexture()}, uCover:{value:0.35}, uEdge:{value:R},
 };
 // the light plan: D = 0 clear late morning, 0.55 golden hour, 1 the sun on the horizon. N = after sunset, the blue hour (never black)
 export type Light={D:number;N:number;az:number;el?:number};
@@ -40,12 +41,14 @@ export function setLight(L:Light,f:number){
   U.uHaze.value.setRGB(l.haze[0],l.haze[1],l.haze[2]);U.uGlow.value.setRGB(l.glow[0],l.glow[1],l.glow[2]);U.uDens.value=l.k;U.uNight.value=l.n;U.uLamp.value=Math.min(1,Math.max(0,l.n-0.04)*2.6);U.uF.value=f;return l;
 }
 export const GLSL=`
-uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDens; uniform float uNight; uniform float uLamp; uniform float uF; uniform float uCover; uniform sampler2D uNz;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDens; uniform float uNight; uniform float uLamp; uniform float uF; uniform float uCover; uniform float uEdge; uniform sampler2D uNz;
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 vec3 skyCol(vec3 d){ float h=max(d.y,0.0); float s=max(dot(d,uSun),0.0); vec3 c=mix(uHor,uTop,1.0-exp(-h*3.6)); c=mix(uHaze,c,smoothstep(-0.02,0.16,d.y)); return c+uGlow*(pow(s,5.0)*0.35+pow(s,60.0)*0.5)*(1.0-smoothstep(0.35,0.9,h)*0.6); }
 // air: denser near the ground, warmer toward the sun
 vec3 air(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float L=length(v); vec3 d=v/max(L,0.001); float a=cameraPosition.y/230.0,b=max(w.y,0.0)/230.0; float m=abs(a-b)<0.001?exp(-a):(exp(-b)-exp(-a))/(a-b);
-  float q=L/8500.0; float k=1.0-exp(-uDens*L*m-q*q*q); float s=max(dot(d,uSun),0.0); return mix(c,uHaze+uGlow*0.4*s*s*s*s,k*0.97); }
+  float q=L/8500.0; float k=1.0-exp(-uDens*L*m-q*q*q); float s=max(dot(d,uSun),0.0); 
+  // the edge of the map dissolves into the sky behind it, so the horizon is never a cut
+  float e=smoothstep(0.70,0.985,max(abs(w.x),abs(w.z))/uEdge); vec3 far=skyCol(normalize(vec3(d.x,max(d.y,0.0),d.z))); return mix(mix(c,uHaze+uGlow*0.4*s*s*s*s,k*0.97),far,e); }
 `;
 const VARY='varying vec3 vW; varying vec3 vWn;';
 // frag: GLSL that sets diffuseColor.rgb, and may set aoK (sky light), sunK (sun light) and add to glowK (light of its own)

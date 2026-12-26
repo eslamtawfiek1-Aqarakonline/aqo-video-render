@@ -15,18 +15,19 @@ export const P:V=[PLOT.cx,0,PLOT.cz];
 export const SUN_AZ=(()=>{const b=((META.bearing??135)%360+360)%360;let best=270,cost=1e9;for(const [lo,hi] of [[243,297],[63,117]])for(let s=lo;s<=hi;s+=3){const d=Math.abs(((s-b+540)%360)-180);const c=Math.abs(d-38)+(lo===63?4:0);if(c<cost){cost=c;best=s;}}
   const r=best*Math.PI/180;return Math.atan2(-Math.cos(r),Math.sin(r));})(); // compass -> world (x east, z south)
 
+const REACH=Math.max(250,...LANDMARKS.filter((l:any)=>l.m<1500).map((l:any)=>l.m||0)); // how far the nearby services spread
 // ---- the subjects ----
 const plotPts:V[]=PLOT_PTS.map(p=>[p[0],0,p[1]]);
 const housePts:V[]=[[HOUSE.x0,HOUSE.z0],[HOUSE.x1,HOUSE.z0],[HOUSE.x1,HOUSE.z1+1],[HOUSE.x0,HOUSE.z1+1]].flatMap(([x,z])=>{const [a,b]=toWorld(x,z);return [[a,0,b],[a,HOUSE.h,b]] as V[];});
-const mid=toWorld(0,(HOUSE.z0+HOUSE.z1)/2), HC:V=[mid[0],HOUSE.h*0.46,mid[1]];
+const mid=toWorld((HOUSE.x0+HOUSE.x1)/2,(HOUSE.z0+HOUSE.z1)/2), HC:V=[mid[0],HOUSE.h*0.46,mid[1]];
 // the side of the three-quarter view: toward the corner when there is one, else toward the sun
 const cornerSide=CORNER?Math.sign(wrap(Math.atan2(CORNER.z-P[2],CORNER.x-P[0])-FAZ))||1:Math.sign(wrap(SUN_AZ-FAZ))||1;
 const DEG=Math.PI/180, F_HOUSE=44, F_LAND=46;
-const houseAt=(az:number,pitch:number,w:number,h=0.62):Pose=>from(HC,az,pitch,fitDist(housePts,HC,az,pitch,F_HOUSE,w,h),F_HOUSE);
+const houseAt=(az:number,pitch:number,w:number,h=0.50):Pose=>from(HC,az,pitch,fitDist(housePts,HC,az,pitch,F_HOUSE,w,h),F_HOUSE);
 // three-quarter view of the house from a little above eye level: the frame the facade part ends on
 const HERO=!CINEMA?{az:FAZ,cost:0}:clearAz(FAZ+cornerSide*34*DEG,26*DEG,az=>houseAt(az,11*DEG,0.86),housePts,0.5);
 // the first look at the finished front from the pavement across the street; if something stands there the camera goes higher
-const STREET=(()=>{if(!CINEMA)return {az:FAZ,pitch:0.04,cost:0};let r={az:FAZ-cornerSide*16*DEG,pitch:3*DEG,cost:9};for(const pitch of [2.2,5,9,14]){const q=clearAz(FAZ-cornerSide*18*DEG,22*DEG,az=>houseAt(az,pitch*DEG,0.94),housePts,0.4);if(q.cost+pitch*0.02<r.cost)r={az:q.az,pitch:pitch*DEG,cost:q.cost+pitch*0.02};if(q.cost<0.25)break;}return r;})();
+const STREET=(()=>{if(!CINEMA)return {az:FAZ,pitch:0.04,cost:0};let r={az:FAZ-cornerSide*16*DEG,pitch:3*DEG,cost:9};for(const pitch of [2.2,5,9,14]){const q=clearAz(FAZ-cornerSide*18*DEG,22*DEG,az=>houseAt(az,pitch*DEG,0.92),housePts,0.4);if(q.cost+pitch*0.02<r.cost)r={az:q.az,pitch:pitch*DEG,cost:q.cost+pitch*0.02};if(q.cost<0.25)break;}return r;})();
 // aerial side: the land is shown with the light coming from the side and the facade toward the viewer
 const AIR=FAZ+wrap(HERO.az-FAZ)*0.6;
 const landD=(az:number,pitch:number,w:number)=>fitDist(plotPts,P,az,pitch,F_LAND,w,0.5);
@@ -50,7 +51,7 @@ export function cinemaPose(id:string,u:number,svc:Info|null):Pose|null{
     // the building: along the street while it goes up, then a rise to the three-quarter view
     case 'facade':{const k=glide(cl(u/0.62)),r=ease((u-0.46)/0.54);const a0=STREET.az-cornerSide*0.17*(1-k)*(STREET.cost<1?1:0);const az=lerp(a0,HERO.az,r),p=lerp(STREET.pitch,11*DEG,r);return eye(houseAt(az,p,lerp(lerp(0.80,0.92,k),0.86,r)));}
     // up and away: the house lets go of the frame and the street network with the way to the main road takes it
-    case 'area':{const s=houseAt(HERO.az,11*DEG,0.86);const D0=Math.hypot(s.pos[0]-HC[0],s.pos[1]-HC[1],s.pos[2]-HC[2]);const az=HERO.az+cornerSide*0.30*e;const D1=Math.min(420,Math.max(190,...(META.main_roads||[]).slice(0,1).map((r:any)=>(r.edge??r.m??100)*2.1+130)));
+    case 'area':{const s=houseAt(HERO.az,11*DEG,0.86);const D0=Math.hypot(s.pos[0]-HC[0],s.pos[1]-HC[1],s.pos[2]-HC[2]);const az=HERO.az+cornerSide*0.30*e;const D1=Math.max(Math.min(420,Math.max(190,...(META.main_roads||[]).slice(0,1).map((r:any)=>(r.edge??r.m??100)*2.1+130))),0.78*REACH); // wide enough for the way to the main road, and close to where the services part begins
       const t:V=[lerp(HC[0],P[0],e),lerp(HC[1],0,e),lerp(HC[2],P[2],e)];return from(t,az,lerp(11,42,ease(Math.min(1,u*1.25)))*DEG,D0*Math.pow(D1/D0,e),lerp(F_HOUSE,50,e));}
     case 'overview':case 'outro':return null; // wide() in director.ts: needs the services
   }
@@ -62,6 +63,6 @@ let head:[number,number]=[0,-1];export const setHead=(h:[number,number])=>{head=
 export function cinemaWide(C:V,R:number,u:number):Pose{const e=glide(u);const az=Math.atan2(-head[1],-head[0])+lerp(0.10,-0.10,e);return from([C[0]+head[0]*R*0.25*e,0,C[2]+head[1]*R*0.25*e],az,lerp(36,15,e)*DEG,R*lerp(1.9,2.15,e),50);}
 
 // ---- the light plan: one afternoon, from golden hour to the blue hour ----
-const DAY:Record<string,[number,number]>={intro:[0.30,0],district:[0.42,0],plot:[0.52,0],numbers:[0.56,0],facade:[0.66,0],area:[0.74,0],service:[0.80,0],overview:[1,0.62],outro:[1,0.62]};
+const DAY:Record<string,[number,number]>={intro:[0.30,0],district:[0.42,0],plot:[0.52,0],numbers:[0.56,0],facade:[0.66,0],area:[0.66,0],service:[0.62,0],overview:[1,0.62],outro:[1,0.62]};
 export const cinemaLight=(id:string)=>{const [D,N]=DAY[id]||DAY[id.split('_')[0]]||DAY.service;return {D,N};};
 export const REPORT={sun:SUN_AZ,hero:HERO,street:STREET,hidden:hidden(houseAt(HERO.az,11*DEG,0.86),housePts),landmarks:LANDMARKS.length};
