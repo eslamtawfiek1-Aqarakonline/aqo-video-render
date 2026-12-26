@@ -34,7 +34,10 @@ P627 = ['627', '--district', 'الزيتون 1', '--size', '209']
 WORDS = [([*P627, '--edits', 'الفاصل بين الزيتون واحد والزيتون 2\nالشارع الرئيسي المتجه الى المحور والى الجامعه مباشره', '--landmarks', 'جامعة مدينة السادات|'],
           lambda m, L: m['main_roads'][0]['note'] == 'بين الزيتون 1 والزيتون 2' and m['main_roads'][0]['on'] and m['main_roads'][1]['words'] == ['في اتجاه الجامعة'] and any(l['key'] == 'uni' and l['mine'] and 1800 < l['m'] < 2200 for l in L)),
          ([*P627, '--edits', 'ب خدمات، 2 شارع رئيسي'], lambda m, L: 'شارع 2 = الشارع الرئيسي' in m['edits_done']),
-         ([*P627, '--edits', 'الشارع اللي قدام القطعة شارع رئيسي', '--landmarks', 'مكان مالوش وجود|'], lambda m, L: m['main_roads'][0]['on'] and any('ابعت لينكه' in t for t in m['dossier_done']))]
+         ([*P627, '--edits', 'الشارع اللي قدام القطعة شارع رئيسي', '--landmarks', 'مكان مالوش وجود|'], lambda m, L: m['main_roads'][0]['on'] and any('ابعت لينكه' in t for t in m['dossier_done'])),
+         # the new picture engine: the land beside the asphalt, not on it, and a street of a believable width in front; without the switch nothing is added
+         ([*P627, '--visual', 'cinema'], lambda m, L: m['visual'] == 'cinema' and m['env']['plot_on_street'] <= .01 and 3 <= m['env']['front_width'] <= 60),
+         ([*P627], lambda m, L: 'visual' not in m and m['env'] is None)]
 if len(sys.argv) > 1:  # only the plots whose arguments contain this text, e.g. check_plots.py 397
     REF, PICK, FAIL, SCENES, WORDS = [[t for t in L if sys.argv[1] in ' '.join(t[0])] for L in (REF, PICK, FAIL, SCENES, WORDS)]
 bad = 0
@@ -81,7 +84,7 @@ def misplaced(d):
 def run(args):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto')
     r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--out', d], capture_output=True, text=True)
-    try: m = json.load(open(f'{d}/src/auto/plot.json')); far = misplaced(m); L = m['landmarks']; m = m['meta']; m['far'] = far; m['stops'] = L
+    try: m = json.load(open(f'{d}/src/auto/plot.json')); far = misplaced(m); L = m['landmarks']; env = m.get('env'); m = m['meta']; m['env'] = env and env['report']; m['far'] = far; m['stops'] = L
     except Exception: m = None
     return r, m
 

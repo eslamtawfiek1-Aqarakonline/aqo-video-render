@@ -2,10 +2,13 @@
 // light (dusk/night) and per-part effects. Empty plan -> the classic hand-tuned camera in timelineAuto.ts.
 import SHOTS from './shots.json';
 import {PLOT, LANDMARKS, FACE, CORNER, BUILDINGS} from './mapAuto';
+import {CINEMA} from './engine/switch';
+import {cinemaPose, cinemaWide, cinemaLight, setHead} from './engine/cinema';
+import {lift, travel, pace} from './engine/fit';
 
 type V=[number,number,number];
 export type Pose={pos:V;tgt:V;fov?:number};
-export type Part={id:string;move:string;speed:string;height:string|null;dir:number;deg:string|null;fx:string[];from:number;to:number;hero?:boolean;L:{D:number;N:number}};
+export type Part={id:string;move:string;speed:string;height:string|null;dir:number;deg:string|null;fx:string[];from:number;to:number;hero?:boolean;user?:boolean;L:{D:number;N:number}};
 export const PLAN:{parts:Part[]}=(SHOTS as any)?.parts?.length?(SHOTS as any):{parts:[]};
 export const ACTIVE=PLAN.parts.length>0;
 
@@ -43,7 +46,7 @@ const P:V=[PLOT.cx,0,PLOT.cz];
 type Ctx={C:V;R:number;H:[number,number]};
 let hx=0,hz=-1;{const near=LANDMARKS.filter((l:any)=>l.m<1500);const pool=near.length?near:LANDMARKS;
   if(pool.length){const mx=pool.reduce((s:number,l:any)=>s+l.x,0)/pool.length-P[0],mz=pool.reduce((s:number,l:any)=>s+l.z,0)/pool.length-P[2];const d=Math.hypot(mx,mz);if(d>20){hx=mx/d;hz=mz/d;}}}
-const HEAD:[number,number]=[hx,hz];
+const HEAD:[number,number]=[hx,hz];setHead(HEAD);
 const DM=Math.max(250,...LANDMARKS.filter((l:any)=>l.m<1500).map((l:any)=>l.m||0));
 function wideCtx():Ctx{const all=[P,...LANDMARKS.filter((l:any)=>l.m<1500).map((l:any)=>[l.x,0,l.z] as V)];
   const cx=all.reduce((s,p)=>s+p[0],0)/all.length,cz=all.reduce((s,p)=>s+p[2],0)/all.length;
@@ -122,10 +125,11 @@ function shake(p:Part,f:number,pose:Pose):Pose{
 export const partAt=(f:number)=>{const ps=PLAN.parts;let i=0;while(i<ps.length-1&&f>=ps[i+1].from)i++;return i;};
 function raw(i:number,f:number,svc:(f:number)=>SvcInfo|null):Pose{
   const p=PLAN.parts[i];
-  if(p.id.startsWith('service_')){const s=svc(f);if(s)return svcPose(p,s);}
+  if(p.id.startsWith('service_')&&!(CINEMA&&!p.user)){const s=svc(f);if(s)return svcPose(p,s);}
   if(p.id==='outro'){ // keep drifting away from where the overview ended
     const prev=PLAN.parts[i-1];const end=raw(i-1,prev.to-1,svc);const u=cl((f-p.from)/(p.to-p.from));
     const C=end.tgt;const k=1+0.15*smooth(u);return {pos:[C[0]+(end.pos[0]-C[0])*k,C[1]+(end.pos[1]-C[1])*k,C[2]+(end.pos[2]-C[2])*k],tgt:C,fov:end.fov};}
+  if(CINEMA&&!p.user){const u=cl((f-p.from)/Math.max(1,p.to-p.from));if(p.id==='overview'){const x=wideCtx();return cinemaWide(x.C,x.R,u);}const q=cinemaPose(p.id,u,svc(f));if(q)return q;}
   if(p.id==='numbers')return numbersPose(p,cl((f-p.from)/Math.max(1,p.to-p.from)));
   return move(p,cl((f-p.from)/Math.max(1,p.to-p.from)),ctxOf(p.id));
 }
@@ -150,21 +154,49 @@ function blend(a:Pose,b:Pose,k:number):Pose{
   const r=ra*Math.pow(rb/ra,k);
   return {pos:[tgt[0]+u[0]*r,tgt[1]+u[1]*r,tgt[2]+u[2]*r],tgt,fov:lerp(a.fov||52,b.fov||52,k)};
 }
+// cinema: the services are one flight, plot -> first place -> next place -> the whole picture, without coming back to the plot each time.
+// It stays on a place exactly as long as its card is up (go/hold of the slot), closing in a little.
+const stopOf=(i:number)=>{const p=PLAN.parts[i];return p&&p.id.startsWith('service_')&&!p.user;};
+function stopKey(i:number,svc:(f:number)=>SvcInfo|null,end:number){
+  const p=PLAN.parts[i],L=p.to-p.from,s=svc(p.from)!,A=p.from+L*s.go[1],B=p.from+L*s.hold,q=cinemaPose(p.id,0,svc(Math.round((A+B)/2)))!;
+  const z=end?0.95:1.04;return {f:end?B:A,pose:{...q,pos:q.pos.map((v,k)=>q.tgt[k]+(v-q.tgt[k])*z) as V}};
+}
+const landing=(p:Part)=>p.from+Math.min(75,(p.to-p.from)*0.6);
+function flight(i:number,f:number,svc:(f:number)=>SvcInfo|null):Pose|null{
+  const p=PLAN.parts[i];if(i<1)return null;
+  let a,b;
+  if(p.id==='overview'&&!p.user){if(!stopOf(i-1)||f>=landing(p))return null;a=stopKey(i-1,svc,1);b={f:landing(p),pose:raw(i,landing(p),svc)};}
+  else if(!stopOf(i)||!svc(p.from))return null;
+  else{const A=stopKey(i,svc,0),B=stopKey(i,svc,1),n=PLAN.parts[i+1];
+    if(f<A.f){a=stopOf(i-1)?stopKey(i-1,svc,1):{f:p.from,pose:raw(i-1,PLAN.parts[i-1].to-1,svc)};b=A;}
+    else if(f<=B.f){a=A;b=B;}
+    else{a=B;b=stopOf(i+1)?stopKey(i+1,svc,0):n&&n.id==='overview'&&!n.user?{f:landing(n),pose:raw(i+1,landing(n),svc)}:null;if(!b)return B.pose;}}
+  return travel(a.pose,b.pose,pace((f-a.f)/Math.max(1,b.f-a.f)));
+}
 // pose at frame f: the part's move, blended in from where the previous part ended (unless «قطع»)
-export function directedCam(f:number,svc:(f:number)=>SvcInfo|null):Pose{
+function posed(f:number,svc:(f:number)=>SvcInfo|null):Pose{
   const i=partAt(f);const p=PLAN.parts[i];
-  let pose=raw(i,f,svc);
+  if(CINEMA){const q=flight(i,f,svc);if(q)return q;}
+  const pose=raw(i,f,svc);
   const W=Math.max(30,Math.min(75,(p.to-p.from)*0.55));
-  if(i>0&&!p.fx.includes('cut')&&f-p.from<W){
+  if(i>0&&!p.fx.includes('cut')&&f-p.from<W&&!(CINEMA&&p.id==='overview'&&!p.user&&stopOf(i-1))){
     const prev=PLAN.parts[i-1];const a=raw(i-1,prev.to-1,svc);const k=smooth((f-p.from)/W);
-    pose=blend(a,pose,k);
+    return blend(a,pose,k);
   }
+  return pose;
+}
+export function directedCam(f:number,svc:(f:number)=>SvcInfo|null):Pose{
+  const p=PLAN.parts[partAt(f)],pose=posed(f,svc),end=PLAN.parts[PLAN.parts.length-1].to;
+  if(CINEMA&&!p.user)return lift(pose,(k)=>posed(Math.min(end,Math.max(0,f+k)),svc).pos);
   return safe(shake(p,f,pose));
 }
 
 // light: each part's {D (dusk), N (night)}, changing smoothly around the part start
 export function directedLight(f:number){
-  const i=partAt(f);const p=PLAN.parts[i];if(i===0)return p.L;
+  const i=partAt(f);const p=PLAN.parts[i];
+  // cinema: one slow afternoon over the whole video, unless a light was asked for
+  if(CINEMA&&!(PLAN as any).own_light){const b=cinemaLight(p.id),a=i?cinemaLight(PLAN.parts[i-1].id):b;const k=sstep(p.from-15,p.from+(p.to-p.from)*(p.id==='overview'?0.6:0.9),f);return {D:lerp(a.D,b.D,k),N:lerp(a.N,b.N,k)};}
+  if(i===0)return p.L;
   const a=PLAN.parts[i-1].L;const k=sstep(p.from-20,p.from+40,f);
   return {D:lerp(a.D,p.L.D,k),N:lerp(a.N,p.L.N,k)};
 }

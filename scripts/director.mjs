@@ -269,7 +269,7 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
 
   const u = [...unknown].slice(0, 12);
   if (u.length) notes.push(`كلمات المخرج مفهمهاش واتجاهلت: ${u.join('، ')} (ابعت «كلمات الإخراج» للقاموس)`);
-  const plan = {mood, mood_ar: M.ar + (moodPicked ? ' (اختيار المخرج)' : ''), hero, parts: parts.map(({secs, ...p}) => ({...p, L: LIGHT[p.light]})), notes};
+  const plan = {mood, mood_ar: M.ar + (moodPicked ? ' (اختيار المخرج)' : ''), hero, parts: parts.map(({secs, ...p}) => ({...p, L: LIGHT[p.light]})), notes, ...(dirLights.length || Object.values(cams).some((c) => c.light) ? {own_light: true} : {})};
   return {plan, timing: T2};
 }
 // a mood's speed never fights the move: no slow crash-zoom, no fast still shot
