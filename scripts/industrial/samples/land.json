@@ -1,0 +1,7 @@
+{
+  "demo": true, "id": "demo-land", "type": "land", "tier": "premium",
+  "name": "أرض صناعية", "place": "المنطقة الصناعية، مدينة السادات",
+  "location": {"pin": [7246, -3074]},
+  "facts": {"truck": "نعم", "concept": "لا"},
+  "photos": []
+}
