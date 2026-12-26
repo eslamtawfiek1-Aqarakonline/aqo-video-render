@@ -22,7 +22,7 @@ export const IndustrialFilm:React.FC=()=>{
   const topShade=show&&three?1:0;const mock=FILM.volumes.length>0&&three&&s.id!=='access'&&s.id!=='around';
   return <AbsoluteFill style={{background:C.graphite}}>
     {f3!==null&&ready&&<AbsoluteFill style={{filter:'contrast(1.10) saturate(1.10) brightness(1.03)'}}><ThreeCanvas width={1080} height={1920} camera={{fov:38,position:[0,500,500]}} gl={{antialias:true,preserveDrawingBuffer:true}} shadows><Three f={f3}/></ThreeCanvas></AbsoluteFill>}
-    {show&&topShade>0&&<div style={{position:'absolute',left:0,top:0,width:'100%',height:680,background:'linear-gradient(180deg,rgba(16,23,29,0.58),rgba(16,23,29,0.36) 50%,rgba(16,23,29,0))'}}/>}
+    {show&&topShade>0&&<div style={{position:'absolute',left:0,top:0,width:'100%',height:660,background:'linear-gradient(180deg,rgba(16,23,29,0.50),rgba(16,23,29,0.30) 52%,rgba(16,23,29,0))'}}/>}
     {show&&three&&<div style={{position:'absolute',left:0,bottom:0,width:'100%',height:420,background:'linear-gradient(0deg,rgba(16,23,29,0.55),rgba(16,23,29,0))'}}/>}
     {show&&s.id==='photo'&&<PhotoScene f={f} i={i}/>}
     {show&&s.id==='details'&&<DetailScene f={f} i={i}/>}

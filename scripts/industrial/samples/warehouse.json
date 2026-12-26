@@ -2,11 +2,11 @@
   "demo": true, "id": "demo-warehouse", "type": "warehouse", "tier": "premium",
   "name": "مخزن جمالون بأرصفة تحميل", "place": "المنطقة الصناعية، مدينة السادات",
   "location": {"pin": [7158, -3205]},
-  "facts": {"land_area": "3149", "built_area": "1440", "width": "30", "depth": "48", "eave": "9", "ridge": "11.2", "structure": "حديد (جمالون)", "clad": "صاج معزول", "columns": "من غير أعمدة", "floor": "خرسانة هليكوبتر", "skylight": "نعم", "floor_load": "5", "docks": "3", "power": "150", "fire": "موجودة ومعتمدة", "truck": "نعم"},
-  "building": {"source": "مخطط معماري (بيانات تجريبية)", "interior": true, "yard": true, "fence": {"h": 2.0}, "gates": [{"u": 23, "w": 7}],
+  "facts": {"land_area": "3149", "built_area": "1140", "width": "30", "depth": "38", "eave": "9", "ridge": "11.2", "structure": "حديد (جمالون)", "clad": "صاج معزول", "columns": "من غير أعمدة", "floor": "خرسانة هليكوبتر", "skylight": "نعم", "floor_load": "5", "docks": "3", "power": "150", "fire": "موجودة ومعتمدة", "truck": "نعم"},
+  "building": {"source": "مخطط معماري (بيانات تجريبية)", "interior": true, "yard": true, "fence": {"h": 2.0}, "gates": [{"u": -8, "w": 7}],
     "volumes": [
-      {"preset": "warehouse", "x": -8, "z": 0, "w": 30, "d": 48, "eave": 9, "ridge": 11.2, "bay": 8, "color": 2, "plinth": 1.6, "skylights": true, "inside": {"floor": "concrete"},
-        "openings": [{"side": "front", "kind": "roller", "u": 0, "w": 4.6, "h": 5, "main": true, "canopy": true}, {"side": "front", "kind": "roller", "u": -9.4, "w": 3.6, "h": 4.2, "dock": true}, {"side": "front", "kind": "roller", "u": 9.4, "w": 3.6, "h": 4.2, "dock": true}, {"side": "right", "kind": "louver", "u": 0, "w": 3, "h": 0.9, "y": 7.0, "repeat": 6, "gap": 5}, {"side": "left", "kind": "louver", "u": 0, "w": 3, "h": 0.9, "y": 7.0, "repeat": 6, "gap": 5}, {"side": "right", "kind": "door", "u": 18, "w": 1.1, "h": 2.2}]}
+      {"preset": "warehouse", "x": -8, "z": -4.8, "w": 30, "d": 38, "eave": 9, "ridge": 11.2, "bay": 9.5, "color": 2, "plinth": 1.6, "skylights": true, "inside": {"floor": "concrete"},
+        "openings": [{"side": "front", "kind": "roller", "u": 0, "w": 4.6, "h": 5, "main": true, "canopy": true}, {"side": "front", "kind": "roller", "u": -9.4, "w": 3.6, "h": 4.2, "dock": true}, {"side": "front", "kind": "roller", "u": 9.4, "w": 3.6, "h": 4.2, "dock": true}, {"side": "right", "kind": "louver", "u": 0, "w": 3, "h": 0.9, "y": 7.0, "repeat": 6, "gap": 5}, {"side": "left", "kind": "louver", "u": 0, "w": 3, "h": 0.9, "y": 7.0, "repeat": 6, "gap": 5}, {"side": "right", "kind": "door", "u": 14, "w": 1.1, "h": 2.2}]}
     ]},
   "photos": [
     {"file": "photos/warehouse_ext1.jpg", "kind": "exterior", "label": "واجهة المخزن"},

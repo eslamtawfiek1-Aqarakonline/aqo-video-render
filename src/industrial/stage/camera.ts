@@ -29,7 +29,9 @@ const raw=(s:Scene,k:number):Pose=>{const sg=s.side||1,p=pace(k,0.25);
     // the land as a person sees it from its own street: low, moving along the front, the far boundary in the picture
     case 'street':{const z=LAND.d/2+Math.min(12,Math.max(5,(META.industrial?.street||12)*0.5)),x=sg*LAND.w*lerp(0.42,-0.10,p),y=lerp(3.0,8.5,p);return {pos:world(x,y,z),tgt:world(-sg*LAND.w*lerp(0.10,0.04,p),0,LAND.d/2-Math.min(LAND.d*0.4,lerp(34,26,p))),fov:58};}
     case 'dimensions':{const P=FILM.volumes.length?built:ground,t=mid(P);const [az0,pt]=clear('dim'+sg,FAZ+sg*0.62,0.35,0.33,(a,q)=>view(P,[t[0],TOP*0.4,t[2]],a,q,FOV,0.80,0.40));return view(P,[t[0],TOP*0.4,t[2]],az0+sg*lerp(0.10,-0.10,p),lerp(pt+0.07,pt,p),FOV,0.78,0.40);}
-    case 'structure':case 'facade':{const P=s.id==='facade'&&near.length?near:built.length?built:ground,t=mid(P),tg:V=[t[0],TOP*0.42,t[2]];const lo=s.id==='facade'?0.115:0.20;const [az0,pt]=clear(s.id+sg,FAZ+sg*0.52,0.40,lo,(a,q)=>view(P,tg,a,q,FOV,0.86,0.5));return view(P,tg,az0+sg*lerp(0.20,-0.14,p),lerp(pt+0.09,pt,p),FOV,0.88,0.5);}
+    case 'structure':case 'facade':{// from low down the front of a long hall is enough; when neighbours push the camera up, the whole building is framed
+      const all=built.length?built:ground,low=(()=>{if(s.id!=='facade'||!near.length)return false;const t=mid(near),tg:V=[t[0],TOP*0.42,t[2]];return clear('front'+sg,FAZ+sg*0.52,0.40,0.115,(a,q)=>view(near,tg,a,q,FOV,0.86,0.5))[1]<0.28;})();
+      const P=low?near:all,t=mid(P),tg:V=[t[0],TOP*0.42,t[2]];const lo=s.id==='facade'?0.115:0.20;const [az0,pt]=clear(s.id+sg,FAZ+sg*0.52,0.40,lo,(a,q)=>view(P,tg,a,q,FOV,0.86,0.5));return view(P,tg,az0+sg*lerp(0.20,-0.14,p),lerp(pt+0.09,pt,p),FOV,0.88,0.5);}
     case 'interior':{const v=MAIN!,H=roofY(v,v.x*0,0);const L=v.d,z1=v.z+L/2-Math.min(3,L*0.08),z0=v.z+L/2-Math.min(L*0.34,24);const x=v.x+sg*v.w*lerp(v.w>34?0.20:0.04,v.w>34?0.25:0.12,p),y=lerp(2.0,Math.min(3.4,H*0.42),p);const z=lerp(z1,z0,p);
       const a=world(x,y,z),b=world(v.x+sg*v.w*(v.w>34?0.13:0.02)-sg*v.w*0.07*p,lerp(H*0.36,H*0.44,p),z-Math.min(L*0.5,24));return {pos:a,tgt:b,fov:lerp(62,66,p)};}
     case 'access':{const R=(ROUTE.length>1?ROUTE:[]).map(q=>[q[0],0,q[1]] as V);const far=R.length?Math.max(...R.map(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2]))):0;const P=[...ground,...R.filter(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2])<=Math.max(160,far))],t=mid(P);return view(P,t,FAZ+sg*lerp(0.30,0.02,p),lerp(0.80,0.72,p),FOV,0.74,0.44);}
@@ -39,13 +41,20 @@ const raw=(s:Scene,k:number):Pose=>{const sg=s.side||1,p=pace(k,0.25);
 // height of the picture's middle: titles stand at the top and cards at the bottom, so the subject sits a little above the centre
 const frameUp=(q:Pose,s:Scene):Pose=>{if(s.id==='interior'||s.id==='site'||s.id==='around'||s.id==='street')return q;const L=Math.hypot(q.pos[0]-q.tgt[0],q.pos[1]-q.tgt[1],q.pos[2]-q.tgt[2]);const d=L*Math.tan((q.fov||FOV)*Math.PI/360)*(s.id==='specs'?0.40:0.10);return {...q,pos:[q.pos[0],q.pos[1]-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7)),q.pos[2]],tgt:[q.tgt[0],q.tgt[1]-d*0.5-Math.max(0,d*0.5-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7))),q.tgt[2]]};};
 const poseOf=(i:number,f:number):Pose=>{const s=SC[i];return frameUp(raw(s,(f-s.at)/s.len),s);};
-// the way into the hall: in front of the open door, on its axis, then through it
-const gateway=():Pose=>{const v=MAIN!;const o=v.openings.find(q=>q.main&&q.side==='front');const x=v.x+(o?o.u:0),z=v.z+v.d/2;return {pos:world(x,2.1,z+Math.max(9,(o?.w||4)*2.4)),tgt:world(x,2.5,z-8),fov:50};};
+// the way into the hall: in front of the open door, on its axis, then through it. The boundary wall never stands between the camera and
+// the door: the stop is inside the wall where the yard is deep enough, and the wall is always crossed well above its top
+const FENCE=FILM.fence?.h||0;
+const gateway=():Pose=>{const v=MAIN!;const o=v.openings.find(q=>q.main&&q.side==='front');const x=v.x+(o?o.u:0),z=v.z+v.d/2,wish=Math.max(9,(o?.w||4)*2.4),yard=LAND.d/2-z-0.8;
+  const inYard=FENCE>0&&yard<wish&&yard>=5.5,D=inYard?yard:wish;const y=FENCE>0&&yard<wish?Math.max(2.1,FENCE+1.1):2.1;
+  return {pos:world(x,y,z+D),tgt:world(x,Math.max(2.5,y-0.2),z-8),fov:inYard?Math.min(66,2*Math.atan(Math.tan(25*Math.PI/180)*wish/D)*180/Math.PI):50};};
 export const BRIDGE=44; // frames of travel between two views (half before the cut, half after)
 function path(f:number):Pose{
   const i=sceneAt(f),s=SC[i];let q=poseOf(i,f);
   const link=(a:number,b:number,t:number):Pose=>{const A=poseOf(a,Math.min(f,SC[a].at+SC[a].len)),B=poseOf(b,Math.max(f,SC[b].at));
-    if(SC[b].id==='interior'){const g=gateway();return t<0.58?travel(A,g,ease(t/0.58)*0.999,1.3):(()=>{const u=ease((t-0.58)/0.42);return {pos:g.pos.map((v,k)=>lerp(v,B.pos[k],u)) as V,tgt:g.tgt.map((v,k)=>lerp(v,B.tgt[k],u)) as V,fov:lerp(g.fov!,B.fov!,u)};})();}
+    if(SC[b].id==='interior'){const g=gateway();return t<0.58?travel(A,g,ease(t/0.58)*0.999,1.3):(()=>{const u=ease((t-0.58)/0.42),v=MAIN!,z=lerp(local(g.pos[0],g.pos[2])[1],local(B.pos[0],B.pos[2])[1],u),wall=Math.min(LAND.d/2-0.4,local(g.pos[0],g.pos[2])[1]),door=v.z+v.d/2,head=Math.min(g.pos[1],(v.openings.find(o=>o.main&&o.side==='front')?.h||4)-0.6),far=door-6;
+      // over the wall or the gate first, under the head of the door next, then down to eye level
+      const y=!FENCE||g.pos[1]<=2.1?lerp(g.pos[1],B.pos[1],u):z>door?lerp(g.pos[1],head,ease((wall-z)/Math.max(0.5,wall-door))):lerp(head,B.pos[1],ease((door-z)/Math.max(1,door-Math.max(far,local(B.pos[0],B.pos[2])[1]))));
+      const pos=[lerp(g.pos[0],B.pos[0],u),y,lerp(g.pos[2],B.pos[2],u)] as V;return {pos,tgt:g.tgt.map((v,k)=>lerp(v,B.tgt[k],u)) as V,fov:lerp(g.fov!,B.fov!,u)};})();}
     return travel(A,B,ease(t),1.3);};
   const H=(n:number)=>{if(!SC[n]||SC[n].id!=='interior')return BRIDGE;const a=raw(SC[n-1],1).pos,b=gateway().pos;return 52+Math.min(36,Math.max(0,Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])-60)*0.4);}; // a large hall is entered from further away: more time, the same calm speed
   const next=SC[i+1],prev=SC[i-1];
