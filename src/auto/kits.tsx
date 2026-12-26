@@ -6,6 +6,7 @@ import {LK} from './look';
 import {T, clamp, svcPhase, slotAt} from './timelineAuto';
 import {META} from './mapAuto';
 import {SAFE} from './safe';
+import {V2} from './engine/switch';
 
 type TitleP={a:number;b:number;text:string;sub?:string;top?:number;size?:number};
 type ChipP={a:number;b:number;i:number;label:string;value:string;base?:number};
@@ -21,6 +22,11 @@ const area=(l:any)=>l.area?`مساحة حوالي ${l.area>=10000?`${Math.round(
 function useSvc(i:number){const f=useCurrentFrame();const ph=svcPhase(f,i),g=slotAt(i).go[1];
   return {on:ph>=g-0.08&&ph<=1,inn:clamp(ph,g-0.08,g+0.04,out3),out:clamp(ph,0.9,1),cnt:clamp(ph,g-0.04,g+0.14,out3),item:(k:number)=>clamp(ph,g+0.02+k*0.04,g+0.08+k*0.04,out3)};}
 const Emoji:React.FC<{t:string;s:number}>=({t,s})=><span style={{fontFamily:'"Noto Color Emoji"',fontSize:s,lineHeight:1}}>{t}</span>;
+
+// a macro lens in front of a small thing: only the middle of the picture is sharp. Strong from above, gentle beside the house
+const Lens:React.FC=()=>{const f=useCurrentFrame();const near=clamp(f,T.numbers-10,T.numbers+25)*(1-clamp(f,T.junction,T.junction+40));const px=6.5-3.5*near;
+  const band=(top:boolean):React.CSSProperties=>{const g=`linear-gradient(${top?0:180}deg, transparent 0%, #000 78%)`;return {position:'absolute',left:0,right:0,height:`${top?30-9*near:30-6*near}%`,[top?'top':'bottom']:0,backdropFilter:`blur(${px}px)`,WebkitMaskImage:g,maskImage:g};};
+  return <><div style={band(true)}/><div style={band(false)}/><AbsoluteFill style={{background:'radial-gradient(ellipse at 50% 46%, rgba(30,18,8,0) 58%, rgba(30,18,8,0.26) 100%)'}}/></>;};
 
 // ================= الماكيت: museum labels on cream card =================
 const card:React.CSSProperties={background:LK.paper,boxShadow:'0 14px 40px rgba(80,60,30,0.22), 0 2px 6px rgba(80,60,30,0.15)'};
@@ -48,7 +54,7 @@ const Model:Kit={
       </div></div>;},
   Row:({l,k,t})=><div style={{...card,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'12px 34px',borderRight:`10px solid ${k===0?LK.accent:LK.accent2}`,opacity:Math.min(1,t),transform:`translateX(${(1-t)*120}px)`}}>
     <span style={{display:'flex',alignItems:'center',gap:18}}><Emoji t={l.icon} s={44}/><span style={{...F(),fontSize:l.name.length>16?38:46,color:LK.ink}}>{l.name}</span></span><span style={{...F(),fontSize:48,color:LK.accent}}>{l.km}</span></div>,
-  Under:()=><AbsoluteFill style={{background:'linear-gradient(180deg, rgba(251,248,241,0.75) 0%, rgba(251,248,241,0) 20%, rgba(251,248,241,0) 84%, rgba(251,248,241,0.8) 100%)'}}/>, // studio haze
+  Under:()=>V2?<Lens/>:<AbsoluteFill style={{background:'linear-gradient(180deg, rgba(251,248,241,0.75) 0%, rgba(251,248,241,0) 20%, rgba(251,248,241,0) 84%, rgba(251,248,241,0.8) 100%)'}}/>, // studio haze
   Frame:()=>null,
   // two cream boards slide apart and show the model
   Opening:()=>{const f=useCurrentFrame();if(f>112)return null;const op=clamp(f,64,108,Easing.inOut(Easing.cubic)),w=clamp(f,-20,8,out3),l=clamp(f,2,50,Easing.inOut(Easing.cubic));
@@ -143,5 +149,34 @@ const Flat:Kit={
       return <div key={k} style={{position:'absolute',inset:0,background:c,clipPath:k===2&&ou>0?`circle(${(1-ou)*115}% at 50% 50%)`:k%2?`inset(0 ${(1-inn)*100}% 0 0)`:`inset(${(1-inn)*100}% 0 0 0)`,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',direction:'rtl'}}>
         <div style={{...F(),fontSize:150,lineHeight:1.1,color:k===1?'#fff':LK.ink,transform:`translateY(${(1-p)*90}px) rotate(-4deg)`}}>{w[0]}</div>
         <div style={{...F(),fontSize:290,lineHeight:1.1,color:k===1?LK.accent2:k===2?'#fff':LK.accent,transform:`scale(${0.4+0.6*p}) rotate(-4deg)`,textShadow:`0 14px 0 ${LK.ink}`}}>{w[1]}</div></div>;})}</>;},
+};
+// ================= الواقعي: quiet glass over the picture, one warm accent, the number is the hero =================
+const glass:React.CSSProperties={background:'rgba(14,20,32,0.52)',border:'1.5px solid rgba(255,255,255,0.26)',boxShadow:'0 18px 50px rgba(6,10,20,0.35), inset 0 1px 0 rgba(255,255,255,0.18)'};
+const W0=(w:number):React.CSSProperties=>({fontFamily:'Cairo',fontWeight:w});const WARM='#ffcf86';
+export const FILM:Pick<Kit,'Title'|'Chip'|'Svc'|'Row'>={
+  Title:({a,b,text,sub,top=SAFE.title,size=104})=>{const f=useCurrentFrame();if(f<a||f>b)return null;const o=1-clamp(f,b-14,b);const words=text.split(' ');
+    return <div style={{position:'absolute',top,width:'100%',textAlign:'center',direction:'rtl',opacity:o}}>
+      <div style={{...W0(900),fontSize:size,lineHeight:1.42,color:'#fff',textShadow:'0 2px 3px rgba(10,14,24,0.35), 0 8px 40px rgba(10,14,24,0.55)',display:'flex',justifyContent:'center',gap:size*0.24}}>
+        {words.map((w,k)=>{const t=clamp(f,a+k*4,a+k*4+24,out3);return <span key={k} style={{display:'inline-block',clipPath:'inset(-60px -90px 0 -90px)',whiteSpace:'nowrap'}}><span style={{display:'inline-block',transform:`translateY(${(1-t)*105}%)`}}>{w}</span></span>;})}</div>
+      {sub&&<div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:22,marginTop:-2,opacity:clamp(f,a+12,a+30)}}>
+        {[0,1].map(k=><React.Fragment key={k}>{k===1&&<span style={{...W0(700),fontSize:44,color:'#fff',textShadow:'0 2px 14px rgba(10,14,24,0.75)'}}>{sub}</span>}<span style={{width:Math.max(0,Math.min(110,(900-sub.length*21)/2))*clamp(f,a+12,a+38,out3),height:3,background:WARM,borderRadius:2}}/></React.Fragment>)}</div>}
+    </div>;},
+  Chip:({a,b,i,label,value,base=1220})=>{const f=useCurrentFrame();if(f<a||f>b)return null;const t=clamp(f,a,a+22,out3),o=1-clamp(f,b-12,b);
+    return <div style={{position:'absolute',top:base+i*118,left:0,right:0,display:'flex',justifyContent:'center',direction:'rtl',opacity:t*o,transform:`translateY(${(1-t)*34}px)`}}>
+      <div style={{...glass,borderRadius:26,display:'flex',alignItems:'center',gap:24,padding:'10px 40px 12px',maxWidth:980}}>
+        <span style={{...W0(700),fontSize:38,color:'rgba(255,255,255,0.78)',whiteSpace:'nowrap'}}>{label}</span><span style={{width:2,height:44,background:WARM,opacity:0.9}}/><span style={{...W0(900),fontSize:value.length>22?42:value.length>14?46:56,lineHeight:1.45,color:'#fff',whiteSpace:'nowrap'}}>{value}</span></div></div>;},
+  Svc:({i,l,dist})=>{const s=useSvc(i);if(!s.on)return null;
+    return <div style={{position:'absolute',bottom:1920-SAFE.bottom,left:64,right:64,direction:'rtl',opacity:s.inn*(1-s.out),transform:`translateY(${(1-s.inn)*60}px)`}}>
+      <div style={{...glass,borderRadius:38,display:'flex',alignItems:'center',gap:30,padding:'26px 40px'}}>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{display:'flex',alignItems:'center',gap:18}}><Emoji t={l.icon} s={58}/><span style={{...W0(900),fontSize:fit(l.name,58,16),color:'#fff',lineHeight:1.3}}>{l.name}</span></div>
+          {area(l)&&<div style={{...W0(700),fontSize:34,color:'rgba(255,255,255,0.78)',marginTop:4}}>{area(l)}</div>}
+          {l.items&&<div style={{display:'flex',flexWrap:'wrap',gap:'2px 20px',marginTop:8}}>{l.items.map((t:string,k:number)=><span key={k} style={{...W0(700),fontSize:32,color:'rgba(255,255,255,0.88)',opacity:s.item(k)}}><span style={{color:WARM}}>•</span> {t}</span>)}</div>}
+        </div>
+        <div style={{borderRight:'2px solid rgba(255,255,255,0.22)',paddingRight:32,textAlign:'center'}}>
+          <div style={{...W0(900),fontSize:88,lineHeight:1.15,color:WARM,whiteSpace:'nowrap'}}>{dist(s.cnt)}</div><div style={{...W0(700),fontSize:32,color:'rgba(255,255,255,0.78)'}}>من القطعة</div></div>
+      </div></div>;},
+  Row:({l,k,t})=><div style={{...glass,borderRadius:26,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'9px 36px 11px',borderColor:k===0?'rgba(255,207,134,0.75)':'rgba(255,255,255,0.22)',opacity:Math.min(1,t),transform:`translateY(${(1-Math.min(1,t))*36}px)`}}>
+    <span style={{display:'flex',alignItems:'center',gap:18}}><Emoji t={l.icon} s={46}/><span style={{...W0(900),fontSize:l.name.length>16?40:47,color:'#fff'}}>{l.name}</span></span><span style={{...W0(900),fontSize:52,color:WARM,whiteSpace:'nowrap'}}>{l.km}</span></div>,
 };
 export const KIT:Kit|null=LK.id==='model'?Model:LK.id==='blueprint'?Blueprint:LK.id==='flat'?Flat:null;

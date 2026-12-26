@@ -1,7 +1,8 @@
 // One light for the whole world: sun, sky, haze, exposure and colour grade. Every material of the engine is «dressed» here,
 // so a street, a facade and a tree always agree about where the sun is and what the air between them looks like.
 import * as THREE from 'three';
-import {R} from '../mapAuto';
+import {R, PLOT, FACE} from '../mapAuto';
+import {SKIN} from './skin';
 
 const rng=(seed:number)=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
 // tiling noise, four grains in four channels: r = soft clouds, g = medium, b = fine, a = single grains
@@ -17,35 +18,37 @@ const C=(r:number,g:number,b:number)=>new THREE.Color().setRGB(r,g,b);
 // shared by reference: one write per frame moves the whole world
 export const U={
   uSun:{value:new THREE.Vector3(0,1,0)}, uSunCol:{value:C(1,1,1)}, uTop:{value:C(.1,.25,.6)}, uHor:{value:C(.6,.7,.8)}, uHaze:{value:C(.6,.65,.7)}, uGlow:{value:C(.5,.3,.1)},
-  uDens:{value:0.00016}, uNight:{value:0}, uLamp:{value:0}, uF:{value:0}, uNz:{value:noiseTexture()}, uCover:{value:0.35}, uEdge:{value:R},
+  uDens:{value:0.00016}, uNight:{value:0}, uLamp:{value:0}, uF:{value:0}, uNz:{value:noiseTexture()}, uCover:{value:0.47}, uEdge:{value:R},
+  uAmb:{value:C(1,1,1)}, uRl:{value:0}, uMid:{value:new THREE.Vector2(PLOT.cx,PLOT.cz)}, uFace:{value:new THREE.Vector3(FACE[0],0,FACE[1])},
 };
 // the light plan: D = 0 clear late morning, 0.55 golden hour, 1 the sun on the horizon. N = after sunset, the blue hour (never black)
 export type Light={D:number;N:number;az:number;el?:number};
-const KEY=[ // elevation, sun colour * power, sky top, horizon, haze, glow around the sun, ambient sky, ambient ground, ambient power, haze density
-  {d:0,   el:0.86,sun:[4.1,3.75,3.2], top:[.10,.24,.55],hor:[.52,.66,.80],haze:[.56,.64,.72],glow:[.22,.18,.12],as:[.62,.76,1.0],ag:[.50,.42,.32],ai:1.55,k:.00013},
-  {d:.55, el:0.36,sun:[5.2,3.50,1.90],top:[.075,.215,.56],hor:[.76,.68,.58],haze:[.74,.61,.46],glow:[.85,.45,.14],as:[.52,.66,1.0],ag:[.52,.38,.25],ai:1.12,k:.00014},
-  {d:.8,  el:0.20,sun:[5.3,2.80,1.12],top:[.085,.19,.50],hor:[.98,.64,.37],haze:[.84,.55,.34],glow:[1.2,.52,.13],as:[.52,.60,.95],ag:[.52,.33,.20],ai:1.05,k:.00015},
-  {d:1,   el:0.075,sun:[3.4,1.30,.38],top:[.075,.13,.40],hor:[1.0,.48,.21],haze:[.72,.40,.26],glow:[1.4,.46,.09],as:[.50,.54,.92],ag:[.42,.26,.20],ai:1.0,k:.00016},
+const KEY=SKIN.key||[ // elevation, sun colour * power, sky top, horizon, haze, glow around the sun, ambient sky, ambient ground, ambient power, haze density
+  {d:0,   el:0.86,sun:[4.5,4.15,3.6], top:[.040,.175,.62],hor:[.42,.63,.92],haze:[.52,.64,.78],glow:[.20,.17,.12],as:[.56,.74,1.0],ag:[.56,.47,.35],ai:1.55,k:.00010},
+  {d:.55, el:0.44,sun:[5.9,4.55,2.95],top:[.036,.170,.63],hor:[.48,.64,.86],haze:[.62,.65,.68],glow:[.70,.46,.20],as:[.46,.66,1.0],ag:[.58,.44,.30],ai:1.30,k:.00010},
+  {d:.8,  el:0.22,sun:[6.0,3.55,1.65],top:[.050,.175,.60],hor:[.92,.70,.48],haze:[.80,.60,.42],glow:[1.25,.60,.18],as:[.46,.60,1.0],ag:[.56,.37,.23],ai:1.15,k:.00012},
+  {d:1,   el:0.075,sun:[3.6,1.45,.45],top:[.070,.140,.42],hor:[1.0,.52,.24],haze:[.72,.42,.28],glow:[1.4,.50,.11],as:[.48,.55,.95],ag:[.42,.27,.20],ai:1.05,k:.00014},
 ];
-const NIGHT={top:[.012,.040,.165],hor:[.20,.22,.38],haze:[.080,.120,.250],glow:[.55,.20,.06],as:[.30,.46,1.0],ag:[.10,.11,.18],ai:1.15,k:.00012};
+const NIGHT=SKIN.night||{top:[.016,.055,.210],hor:[.155,.235,.470],haze:[.085,.140,.290],glow:[.85,.30,.06],as:[.50,.58,.92],ag:[.26,.21,.20],ai:1.02,k:.00010};
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t, mix3=(a:number[],b:number[],t:number)=>a.map((v,i)=>mix(v,b[i],t));
 export function lightAt(L:Light){
   let i=0;while(i<KEY.length-2&&L.D>KEY[i+1].d)i++;const a=KEY[i],b=KEY[i+1],t=Math.min(1,Math.max(0,(L.D-a.d)/(b.d-a.d)));
   const n=Math.min(1,Math.max(0,L.N)),el=mix(L.el??mix(a.el,b.el,t),0.05,n);
-  const c=(k:'top'|'hor'|'haze'|'glow'|'as'|'ag')=>mix3(mix3(a[k],b[k],t),(NIGHT as any)[k],Math.min(1,n*1.4));
+  const c=(k:'top'|'hor'|'haze'|'glow'|'as'|'ag')=>mix3(mix3(a[k],b[k],t),(NIGHT as any)[k],Math.min(1,n*1.6));
   return {dir:new THREE.Vector3(Math.cos(L.az)*Math.cos(el),Math.sin(el),Math.sin(L.az)*Math.cos(el)),sun:mix3(mix3(a.sun,b.sun,t),[0,0,0],Math.min(1,n*1.6)),
     top:c('top'),hor:c('hor'),haze:c('haze'),glow:c('glow'),as:c('as'),ag:c('ag'),ai:mix(mix(a.ai,b.ai,t),NIGHT.ai,n),k:mix(mix(a.k,b.k,t),NIGHT.k,n),n};
 }
 export function setLight(L:Light,f:number){
   const l=lightAt(L);U.uSun.value.copy(l.dir);U.uSunCol.value.setRGB(l.sun[0],l.sun[1],l.sun[2]);U.uTop.value.setRGB(l.top[0],l.top[1],l.top[2]);U.uHor.value.setRGB(l.hor[0],l.hor[1],l.hor[2]);
-  U.uHaze.value.setRGB(l.haze[0],l.haze[1],l.haze[2]);U.uGlow.value.setRGB(l.glow[0],l.glow[1],l.glow[2]);U.uDens.value=l.k;U.uNight.value=l.n;U.uLamp.value=Math.min(1,Math.max(0,l.n-0.04)*2.6);U.uF.value=f;return l;
+  U.uHaze.value.setRGB(l.haze[0],l.haze[1],l.haze[2]);U.uGlow.value.setRGB(l.glow[0],l.glow[1],l.glow[2]);U.uDens.value=l.k;U.uNight.value=l.n;U.uLamp.value=Math.min(1,Math.max(0,l.n-0.04)*2.6);U.uF.value=f;U.uAmb.value.setRGB(l.as[0]*l.ai,l.as[1]*l.ai,l.as[2]*l.ai);return l;
 }
 export const GLSL=`
-uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDens; uniform float uNight; uniform float uLamp; uniform float uF; uniform float uCover; uniform float uEdge; uniform sampler2D uNz;
+uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uHaze; uniform vec3 uGlow; uniform float uDens; uniform float uNight; uniform float uLamp; uniform float uF; uniform float uCover; uniform float uEdge; uniform sampler2D uNz; uniform vec3 uAmb; uniform float uRl; uniform vec2 uMid; uniform vec3 uFace;
+vec3 rawK=vec3(0.0); float rawM=0.0; // a colour that is finished already and skips the grade
 // software rendering works out both sides of an «if» for every pixel; a loop that never starts is really skipped
 #define WHEN(c) for(int qk=0;qk<1&&(c);qk++)
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-vec3 skyCol(vec3 d){ float h=max(d.y,0.0); float s=max(dot(d,uSun),0.0); vec3 c=mix(uHor,uTop,1.0-exp(-h*3.6)); c=mix(uHaze,c,smoothstep(-0.02,0.16,d.y)); return c+uGlow*(pow(s,5.0)*0.35+pow(s,60.0)*0.5)*(1.0-smoothstep(0.35,0.9,h)*0.6); }
+${SKIN.sky||`vec3 skyCol(vec3 d){ float h=max(d.y,0.0); float s=max(dot(d,uSun),0.0); vec3 c=mix(uHor,uTop,1.0-exp(-h*3.6)); c=mix(uHaze,c,smoothstep(-0.02,0.16,d.y)); return c+uGlow*(pow(s,5.0)*0.35+pow(s,60.0)*0.5)*(1.0-smoothstep(0.35,0.9,h)*0.6); }`}
 // air: denser near the ground, warmer toward the sun
 vec3 air(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float L=length(v); vec3 d=v/max(L,0.001); float a=cameraPosition.y/230.0,b=max(w.y,0.0)/230.0; float m=abs(a-b)<0.001?exp(-a):(exp(-b)-exp(-a))/(a-b);
   float q=L/8500.0; float k=1.0-exp(-uDens*L*m-q*q*q); float s=max(dot(d,uSun),0.0);
@@ -53,6 +56,9 @@ vec3 air(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float L=length(v); vec3 d=v/ma
   c=mix(c,uHaze+uGlow*0.4*s*s*s*s,k*0.97); float e=smoothstep(0.70,0.985,max(abs(w.x),abs(w.z))/uEdge);
   WHEN(e>0.0){ c=mix(c,skyCol(normalize(vec3(d.x,max(d.y,0.0),d.z))),e); } return c; }
 `;
+const RAW='#include <tonemapping_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,rawK,rawM);';
+// the clouds pass over the city: soft shade that moves with the wind
+const CLOUDS='{ float cs=texture2D(uNz,(vW.xz+vec2(uF*0.9,uF*0.35))*0.00055).r; sunK*=1.0-0.62*smoothstep(0.54,0.70,cs)*(1.0-smoothstep(0.75,1.0,uGlow.r)); } ';
 const VARY='varying vec3 vW; varying vec3 vWn;';
 // the sun's shadow with a smooth edge from four samples instead of the seventeen and more of the library: half the time of a street picture
 const SHADOW=(()=>{const c=THREE.ShaderChunk.shadowmap_pars_fragment,a=c.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'),b=c.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');if(a<0||b<a)return c;
@@ -62,7 +68,7 @@ const SHADOW=(()=>{const c=THREE.ShaderChunk.shadowmap_pars_fragment,a=c.indexOf
   `+c.slice(b);})();
 // frag: GLSL that sets diffuseColor.rgb, and may set aoK (sky light), sunK (sun light) and add to glowK (light of its own)
 export function dress<M extends THREE.Material>(m:M,name:string,o:{vertHead?:string;vert?:string;head?:string;frag:string;uniforms?:Record<string,{value:any}>}):M{
-  (m as any).fog=false;m.customProgramCacheKey=()=>'aqo-'+name;
+  (m as any).fog=false;m.customProgramCacheKey=()=>'aqo-'+name;const pre=SKIN.wrap?'rl=realAt(vW.xz);':'';
   m.onBeforeCompile=(s)=>{
     Object.assign(s.uniforms,U,o.uniforms||{});
     s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>\nuniform float uF; ${VARY}\n${o.vertHead||''}`).replace('#include <begin_vertex>',`#include <begin_vertex>\n${o.vert||''}`)
@@ -72,10 +78,11 @@ export function dress<M extends THREE.Material>(m:M,name:string,o:{vertHead?:str
           wq=instanceMatrix*wq; wn=mat3(instanceMatrix)*wn;
         #endif
         vW=(modelMatrix*wq).xyz; vWn=normalize(mat3(modelMatrix)*wn);`);
-    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>\n${VARY}\n${GLSL}\n${o.head||''}`)
-      .replace('#include <shadowmap_pars_fragment>',SHADOW).replace('#include <color_fragment>',`#include <color_fragment>\n float aoK=1.0; float sunK=1.0; vec3 glowK=vec3(0.0); vec3 V=normalize(vW-cameraPosition);\n{${o.frag}}`)
-      .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=aoK; reflectedLight.directDiffuse*=sunK; totalEmissiveRadiance+=glowK;')
-      .replace('#include <opaque_fragment>','outgoingLight=air(outgoingLight,vW);\n#include <opaque_fragment>');
+    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>\n${VARY}\n${GLSL}\n${SKIN.decl||''}\n${o.head||''}`)
+      .replace('#include <shadowmap_pars_fragment>',SHADOW).replace('#include <color_fragment>',`#include <color_fragment>\n float aoK=1.0; float sunK=1.0; vec3 glowK=vec3(0.0); vec3 V=normalize(vW-cameraPosition);\n${pre}{${o.frag}}`)
+      .replace('#include <aomap_fragment>',SKIN.lit||CLOUDS+'reflectedLight.indirectDiffuse*=aoK; reflectedLight.directDiffuse*=sunK; totalEmissiveRadiance+=glowK;')
+      .replace('#include <opaque_fragment>',(SKIN.out||'outgoingLight=air(outgoingLight,vW);')+'\n#include <opaque_fragment>')
+      .replace('#include <tonemapping_fragment>',RAW);
   };
   return m;
 }
@@ -88,11 +95,15 @@ export function installGrade(){
 }
 export const skyMaterial=()=>new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,uniforms:{...U},
   vertexShader:'varying vec3 vP; void main(){vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:`varying vec3 vP; ${GLSL} void main(){ vec3 d=normalize(vP); vec3 c=skyCol(d); float s=max(dot(d,uSun),0.0);
-    // thin high cloud: stretched by the perspective of a flat layer, lit from the sun side
-    if(d.y>0.015){ vec2 q=d.xz/(d.y+0.12); q+=vec2(uF*0.00006,0.0); float a=texture2D(uNz,q*0.055).r*0.62+texture2D(uNz,q*0.17+0.3).r*0.28+texture2D(uNz,q*0.5).g*0.10;
-      float k=smoothstep(1.0-uCover-0.12,1.0-uCover+0.30,a)*smoothstep(0.015,0.16,d.y)*0.75; vec3 lit=mix(uHor*1.05,vec3(1.0,0.97,0.93)*(0.35+0.65*dot(uSunCol,vec3(0.25))),0.55)+uGlow*(0.25+pow(s,6.0)*0.9); lit=mix(lit,uHor*0.9+uGlow*0.25,uNight); c=mix(c,lit,k); }
-    c+=uSunCol*(smoothstep(0.99985,0.99996,s)*6.0+pow(s,1800.0)*1.2)*(1.0-uNight); gl_FragColor=vec4(c,1.0);
-    #include <tonemapping_fragment>
+  fragmentShader:`varying vec3 vP; ${GLSL} ${SKIN.decl||''} void main(){ vec3 d=normalize(vP); vec3 c=skyCol(d); float s=max(dot(d,uSun),0.0);
+    ${SKIN.dome??''}
+    ${SKIN.dome!==undefined&&!SKIN.wrap?'':`// heaps of white cloud with a lit side and a grey foot, thin veils above them; they drift slowly
+    if(d.y>0.012){ vec2 q=d.xz/(d.y+0.20)*0.95+vec2(uF*0.00022,uF*0.00008), so=normalize(uSun.xz+1e-4)*0.045;
+      float a=texture2D(uNz,q*0.085).r*0.56+texture2D(uNz,q*0.24+0.3).r*0.26+texture2D(uNz,q*0.62).g*0.13+texture2D(uNz,q*1.9).b*0.05, b=texture2D(uNz,(q+so)*0.085).r*0.56+texture2D(uNz,(q+so)*0.24+0.3).r*0.26+texture2D(uNz,(q+so)*0.62).g*0.13+texture2D(uNz,(q+so)*1.9).b*0.05;
+      float e=1.0-uCover, k=smoothstep(e-0.02,e+0.13,a)*smoothstep(0.012,0.10,d.y), th=smoothstep(e,e+0.30,a); float sl=clamp(0.62+(a-b)*7.0-th*0.42,0.0,1.0);
+      vec3 day=uSunCol*0.235+uTop*0.30, sh=mix(uHor,uTop,0.35)*0.72+uHaze*0.18; vec3 cl=mix(sh,day,sl)+uGlow*(0.10+pow(s,6.0)*0.9)*(1.0-th*0.6); cl=mix(cl,uHor*0.55+uGlow*0.30*sl+uTop*0.6,uNight);
+      float ve=smoothstep(0.50,0.85,texture2D(uNz,d.xz/(d.y+0.12)*vec2(0.035,0.11)+0.6).r)*0.28*smoothstep(0.05,0.3,d.y); c=mix(c,day*0.9+uHor*0.2,ve*(1.0-uNight*0.6)); c=mix(c,cl,k*0.94); }
+    c+=uSunCol*(smoothstep(0.99985,0.99996,s)*6.0+pow(s,1800.0)*1.2)*(1.0-uNight);`} gl_FragColor=vec4(c,1.0);
+    ${RAW}
     #include <colorspace_fragment>
   }`});

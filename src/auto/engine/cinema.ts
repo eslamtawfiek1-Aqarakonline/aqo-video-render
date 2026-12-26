@@ -3,6 +3,7 @@
 import {PLOT, PLOT_PTS, META, CORNER, LANDMARKS} from '../mapAuto';
 import {HOUSE, SITE, toWorld} from './house';
 import {CINEMA} from './switch';
+import {LK} from '../look';
 import {V, Pose, fitDist, from, clearAz, FAZ, hidden} from './fit';
 
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t, cl=(t:number)=>Math.min(1,Math.max(0,t));
@@ -62,7 +63,9 @@ let head:[number,number]=[0,-1];export const setHead=(h:[number,number])=>{head=
 // the last wide picture: every service with the evening sky over them
 export function cinemaWide(C:V,R:number,u:number):Pose{const e=glide(u);const az=Math.atan2(-head[1],-head[0])+lerp(0.10,-0.10,e);return from([C[0]+head[0]*R*0.25*e,0,C[2]+head[1]*R*0.25*e],az,lerp(36,15,e)*DEG,R*lerp(1.9,2.15,e),50);}
 
-// ---- the light plan: one afternoon, from golden hour to the blue hour ----
-const DAY:Record<string,[number,number]>={intro:[0.30,0],district:[0.42,0],plot:[0.52,0],numbers:[0.56,0],facade:[0.66,0],area:[0.66,0],service:[0.62,0],overview:[1,0.62],outro:[1,0.62]};
+// ---- the light plan: one afternoon, from bright day to the last sun, with the first lights on ----
+const DAY:Record<string,[number,number]>={intro:[0.30,0],district:[0.42,0],plot:[0.52,0],numbers:[0.56,0],facade:[0.66,0],area:[0.66,0],service:[0.62,0],overview:[0.78,0.08],outro:[0.78,0.08]};
+// the sheet turns into the real city in full golden light; lamps in the model and the painted night need the dark
+if(LK.id==='blueprint')DAY.overview=DAY.outro=[0.60,0];if(LK.id==='model'||LK.id==='flat')DAY.overview=DAY.outro=[1,0.62];
 export const cinemaLight=(id:string)=>{const [D,N]=DAY[id]||DAY[id.split('_')[0]]||DAY.service;return {D,N};};
 export const REPORT={sun:SUN_AZ,hero:HERO,street:STREET,hidden:hidden(houseAt(HERO.az,11*DEG,0.86),housePts),landmarks:LANDMARKS.length};

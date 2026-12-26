@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {PLOT, PLOT_PTS, FACE_ROT, META, CORNER} from '../mapAuto';
 import {dress} from './atmos';
+import {SKIN, surface} from './skin';
 type Box=[number,number,number,number,number,number]; // x0,y0,z0,x1,y1,z1  (x along the front, z toward the street)
 const PLASTER=0,STONE=1,WOOD=2,GLASS=3,CONC=4,METAL=5,GRASS=6,PAVE=7,HEDGE=8,RAIL=9;
 const cos=Math.cos(FACE_ROT),sin=Math.sin(FACE_ROT);
@@ -91,7 +92,7 @@ export function houseGeometry(){
 export const HU={uBuild:{value:1}};
 const VERT='float hk=clamp((uBuild-aH.y)/0.11,0.0,1.0); hk=1.0-pow(1.0-hk,2.5); transformed.y=mix(aH.z,transformed.y,hk); if(hk<=0.0) transformed=vec3(0.0,-3.0,0.0);';
 export const houseMaterial=()=>dress(new THREE.MeshLambertMaterial({color:'#fff'}),'house',{uniforms:HU,vertHead:'attribute vec4 aH; varying float vM; varying vec3 vO; uniform float uBuild;',vert:'vM=aH.x; vO=position; '+VERT,
-  head:'varying float vM; varying vec3 vO;',frag:`float m=floor(vM+0.5); vec3 an=abs(vWn); vec2 q=an.y>0.5?vO.xz:vec2(abs(normalize(vWn).y)>0.5?vO.x:(vO.x+vO.z),vO.y); float px=max(fwidth(vO.y),length(fwidth(vO.xz)));
+  head:'varying float vM; varying vec3 vO;',frag:surface(`float m=floor(vM+0.5); vec3 an=abs(vWn); vec2 q=an.y>0.5?vO.xz:vec2(abs(normalize(vWn).y)>0.5?vO.x:(vO.x+vO.z),vO.y); float px=max(fwidth(vO.y),length(fwidth(vO.xz)));
     vec4 a=texture2D(uNz,q*0.09+0.2), b=texture2D(uNz,q*0.75), c=texture2D(uNz,q*2.7); vec3 k;
     if(m<0.5) k=vec3(0.70,0.655,0.575)*(0.92+0.14*a.g)*(0.965+0.07*c.b);
     else if(m<1.5){ float r=floor(q.y/0.30); vec2 t=vec2(q.x/0.62+0.5*mod(r,2.0)+h1(vec2(r,3.0))*0.3,q.y/0.30); vec2 e=abs(fract(t)-0.5); float j=max(smoothstep(0.5-0.022-px,0.5-0.012,e.x),smoothstep(0.5-0.045-px*2.0,0.5-0.025,e.y))*(1.0-smoothstep(0.05,0.16,px)); k=vec3(0.50,0.395,0.27)*(0.80+0.36*h1(floor(t)))*(0.85+0.3*b.b); k*=1.0-0.45*j; }
@@ -104,5 +105,5 @@ export const houseMaterial=()=>dress(new THREE.MeshLambertMaterial({color:'#fff'
     else if(m<7.5){ vec2 t=vO.xz/0.6; vec2 e=abs(fract(t)-0.5); k=vec3(0.52,0.47,0.40)*(0.90+0.16*h1(floor(t)))*(1.0-0.3*smoothstep(0.485-px,0.495,max(e.x,e.y))*(1.0-smoothstep(0.08,0.25,px))); }
     else if(m>8.5){ vec3 rf=reflect(V,vWn); float fz=0.12+0.88*pow(1.0-max(-dot(V,vWn),0.0),4.0); k=vec3(0.09,0.105,0.10)*(0.8+0.5*fract(vO.y/3.35)); glowK+=skyCol(rf)*fz*0.5; aoK=0.8; sunK=0.5; }
     else k=mix(vec3(0.045,0.075,0.022),vec3(0.11,0.15,0.045),b.g)*(0.55+0.8*c.b);
-    diffuseColor.rgb=k; if(vWn.y<-0.5) aoK=0.55; else if(m<4.5) aoK=mix(0.62,1.0,smoothstep(0.0,1.8,vO.y));`});
+    diffuseColor.rgb=k; if(vWn.y<-0.5) aoK=0.55; else if(m<4.5) aoK=mix(0.62,1.0,smoothstep(0.0,1.8,vO.y));`,SKIN.house)});
 export const houseDepth=()=>{const m=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});m.customProgramCacheKey=()=>'aqo-house-depth';m.onBeforeCompile=s=>{Object.assign(s.uniforms,HU);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aH; uniform float uBuild;').replace('#include <begin_vertex>','#include <begin_vertex>\n'+VERT);};return m;};

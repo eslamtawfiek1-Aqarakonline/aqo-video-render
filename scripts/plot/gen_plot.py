@@ -1313,7 +1313,7 @@ if A.preview:
                        'named': c.get('named', [])[:3]} for c in CANDS],
           'streets': [{'n': r['num'], 'm': round(r['d']), 'src': r['src'], 'at': ep(r['at'])} for r in STREETS], 'choice': CHOICE, 'mark_notes': MARK_NOTES, 'dossier_done': DOSSIER_DONE}
     json.dump(pv, open(os.path.splitext(A.preview)[0] + '.json', 'w'), ensure_ascii=False)
-elif A.visual and LOOK == 'classic':  # the new engine draws the ground itself from the map's distances (env_maps.py)
+elif A.visual:  # the new engine draws the ground itself from the map's distances (env_maps.py)
     import env_maps
     ENV = env_maps.write({'cblocks': cblocks, 'blocks': blocks, 'parcel': L['parcel'], 'road': L['road'], 'greens': greens, 'oroads': oroads, 'buildings': bl, 'trees': trees}, cx, cy, PLOT, (fnx, fny), R, f'{A.out}/public/auto', NEAR, quick=A.tex < 1024)
 else:

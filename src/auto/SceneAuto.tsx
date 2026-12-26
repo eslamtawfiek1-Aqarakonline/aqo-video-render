@@ -17,9 +17,10 @@ import {LK, CLASSIC, LENS, lensFov} from './look';
 import {styledBuildings, styledTrees, clip} from './lookScene';
 import {V2, CINEMA} from './engine/switch';
 import {World} from './engine/World';
+import {Birds} from './engine/birds';
 import {PlotMarks} from './engine/marks';
 import {SUN_AZ, NUM_W} from './engine/cinema';
-import {houseGrow} from './engine/stages';
+import {houseGrow, realR} from './engine/stages';
 import {numberMaterial, carMaterial, carGeometry} from './engine/number';
 const V0=new THREE.Vector3();
 import type {Still} from './stills';
@@ -50,8 +51,8 @@ const duskClassic=(f:number)=>clamp(f,T.junction-90,T.routes,Easing.inOut(Easing
 const introNight=(f:number)=>INTRO==='night'&&!CINEMA?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0;
 const nightClassic=(f:number)=>Math.max(clamp(f,T.junction-10,T.routes+40,Easing.inOut(Easing.sin)),INTRO==='night'&&!CINEMA?1-clamp(f,T.plotIn-70,T.plotIn+10,Easing.inOut(Easing.sin)):0);
 // the director's light (نهار/ساعة ذهبية/غروب/ليل) replaces the classic day->night; the night intro still opens at night
-export const dusk=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
-export const night=(f:number)=>!CLASSIC?0:ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
+export const dusk=(f:number)=>!CLASSIC&&!V2?0:ACTIVE?Math.max(directedLight(f).D,introNight(f)):duskClassic(f);
+export const night=(f:number)=>!CLASSIC&&!V2?0:ACTIVE?Math.max(directedLight(f).N,introNight(f)):nightClassic(f);
 // night intro: city lights switch on in a wave that travels with the camera toward the plot
 export const revealR=(f:number)=>INTRO==='night'&&!CINEMA&&f<T.plotIn+20?lerp(1250,3600,clamp(f,0,T.plotIn-30,Easing.inOut(Easing.quad))):1e7; // the first frame already shows a lit city (it is the cover picture too)
 function nightMat(map:THREE.Texture){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false, // depth is tested: this ground layer is drawn after the buildings and used to wipe them out at night
@@ -196,7 +197,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
 
   const carM=useMemo(()=>V2?carMaterial():null,[]);
   const world=React.useRef<React.ComponentProps<typeof World>['s']|null>(null);
-  const styled=useMemo(()=>CLASSIC?null:styledBuildings([...BUILDINGS,...VILLAS]),[]);
+  const styled=useMemo(()=>CLASSIC||V2?null:styledBuildings([...BUILDINGS,...VILLAS]),[]);
   const bm=useMemo(()=>styled||buildingMaterial(),[]);
   const nmFar=useMemo(()=>texFar&&nightMat(texFar),[]), nmNear=useMemo(()=>texNear&&nightMat(texNear),[]);
   const clouds=useMemo(()=>{if(INTRO!=='clouds'||CINEMA)return null;const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d')!;const R1=rng(5);
@@ -208,7 +209,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
     const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.2);const len=curve.getLength();const geo=new THREE.TubeGeometry(curve,Math.min(600,Math.max(40,Math.round(len/6))),V2?0.8:2.2,6,false);
     const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:BL,uniforms:{p:{value:0},t:{value:0},len:{value:len}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; void main(){ float x=vUv.x*len; float flow=0.5+0.5*sin((x-t*90.0)/14.0); '+(LK.glow?`gl_FragColor=vec4(${V2?'vec3(0.62,0.40,0.16)':CLASSIC?'vec3(0.35,0.95,0.85)':vec(LK.road)}*(0.45+0.9*flow)*p,1.0);}`:`gl_FragColor=vec4(${vec(LK.road)},(0.55+0.45*flow)*p);}`)});
+      fragmentShader:'varying vec2 vUv; uniform float p; uniform float t; uniform float len; void main(){ float x=vUv.x*len; float flow=0.5+0.5*sin((x-t*90.0)/14.0); '+(LK.glow?`gl_FragColor=vec4(${V2&&CLASSIC?'vec3(0.62,0.40,0.16)':CLASSIC?'vec3(0.35,0.95,0.85)':vec(LK.road)}*(0.45+0.9*flow)*p,1.0);}`:`gl_FragColor=vec4(${vec(LK.road)},(0.55+0.45*flow)*p);}`)});
     return {geo,mat};}).filter(Boolean) as {geo:THREE.BufferGeometry;mat:THREE.ShaderMaterial}[],[]);
   const route=useMemo(()=>{const pts=ROUTE.filter((p,i)=>i===0||Math.hypot(p[0]-ROUTE[i-1][0],p[1]-ROUTE[i-1][1])>1.5).map(p=>new THREE.Vector3(p[0],V2?0.32:1.8,p[1]));if(pts.length<2)return null;
     const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal',0.3);const len=curve.getLength();
@@ -287,7 +288,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const dustTex=useMemo(()=>radialTexture('rgba(205,180,140,0.9)','rgba(205,180,140,0)'),[]);
   const routes=useMemo(()=>LANDMARKS.map(l=>{const a=new THREE.Vector3(PLOT.cx,14,PLOT.cz),b=new THREE.Vector3(l.x,18,l.z);const d=a.distanceTo(b);
     const mid=a.clone().lerp(b,0.5);mid.y=Math.min(d*0.14,260);const curve=new THREE.QuadraticBezierCurve3(a,mid,b);
-    const geo=new THREE.TubeGeometry(curve,160,Math.min(5,Math.max(2.2,d*0.0035))*(V2?0.45:1),8,false);
+    const geo=new THREE.TubeGeometry(curve,160,Math.min(5,Math.max(2.2,d*0.0035))*(CINEMA?0.28:V2?0.45:1),8,false);
     const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:BL,uniforms:{p:{value:0},len:{value:d}},
       vertexShader:'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       fragmentShader:'varying vec2 vUv; uniform float p; uniform float len; void main(){ if(vUv.x>p) discard; float dash=step(0.45,fract(vUv.x*len/38.0)); float head=smoothstep(p-0.06,p,vUv.x); '+(CLASSIC?'vec3 c=mix(vec3(1.0,0.78,0.25),vec3(1.0,1.0,0.9),head);':`vec3 c=mix(${vec(LK.line[0])},${vec(LK.line[1])},head);`)+(LK.glow?' gl_FragColor=vec4(c*(0.35+0.85*dash),1.0);}':' gl_FragColor=vec4(c,0.2+0.8*dash);}')});
@@ -309,7 +310,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   // longer lens: same framing from further back; buildings and trees are cut where the original camera stood, so nothing in between hides the plot
   const d0=Math.hypot(pos[0]-tgt[0],pos[1]-tgt[1],pos[2]-tgt[2]), extra=(LENS-1)*d0;
   camera.position.set(tgt[0]+(pos[0]-tgt[0])*LENS,tgt[1]+(pos[1]-tgt[1])*LENS,tgt[2]+(pos[2]-tgt[2])*LENS);camera.lookAt(tgt[0],tgt[1],tgt[2]);
-  cam.far=14000*LENS;cam.near=1+extra*0.5;clip.normal.set(tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]).normalize();clip.constant=-clip.normal.dot(V0.set(pos[0],pos[1],pos[2]));gl.localClippingEnabled=!CLASSIC;cam.fov=lensFov(fov||52);cam.updateProjectionMatrix();
+  cam.far=14000*LENS;cam.near=1+extra*0.5;clip.normal.set(tgt[0]-pos[0],tgt[1]-pos[1],tgt[2]-pos[2]).normalize();clip.constant=-clip.normal.dot(V0.set(pos[0],pos[1],pos[2]));gl.localClippingEnabled=!CLASSIC&&!V2;cam.fov=lensFov(fov||52);cam.updateProjectionMatrix();
   const D=still?still.D:dusk(f), N=still?still.N:night(f);
   if(V2){/* World sets the air, the sun and the exposure */}
   else if(!CLASSIC)scene.fog=new THREE.Fog(LK.fog,extra+2200,extra+9000);
@@ -352,11 +353,12 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
   const fmid:[number,number,number]=[FRONT_MID[0]+SE[0]*6,1.3,FRONT_MID[1]+SE[1]*6];
   if(V2){// the house goes up while the camera travels, and leaves the land clear again for the map part
     const grow=still?(still.villa?1:0):houseGrow(f);const plan=CINEMA&&!still?1-clamp(f,T.plotIn-6,T.plotIn+4):0; // opening: the plan becomes the city, from the plot outward
-    world.current={light:{D:CINEMA?D:D*0.86,N,az:SUN_AZ},pos:[camera.position.x,camera.position.y,camera.position.z],tgt,rise:CINEMA||still?0:1,plan,planR:210+3400*Math.pow(clamp(f,14,T.plotIn-8,(x)=>x),2.1),house:grow};}
+    world.current={light:{D:CINEMA?D:D*0.86,N,az:SUN_AZ},pos:[camera.position.x,camera.position.y,camera.position.z],tgt,rise:CINEMA||still?0:1,plan,planR:210+3400*Math.pow(clamp(f,14,T.plotIn-8,(x)=>x),2.1),house:grow,real:still?0:realR(f)};}
   const deco=V2?0.3:1; // rings, beams and pools of light stay in the background of the new picture
   return <>
     {V2&&world.current&&<World f={f} s={world.current}/>}
     {V2&&!still&&<PlotMarks f={f}/>}
+    {CINEMA&&!still&&<Birds f={f} camera={camera}/>}
     {!V2&&<>
     {CLASSIC?<mesh scale={11000} renderOrder={-10}><sphereGeometry args={[1,32,16]}/><primitive object={sky} attach="material"/></mesh>
       :<color attach="background" args={[LK.sky[0]]}/>}
@@ -439,7 +441,7 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       const mine=ph>=slotAt(i).go[1]-0.06&&ph<1.02;const lo=mine?o*(1-clamp(ph,slotAt(i).hold,slotAt(i).hold+0.06)):0; /* gone before the camera leaves: it used to slide over the logo */const pop=0.085*(0.6+0.4*clamp(ph,slotAt(i).go[1]-0.04,slotAt(i).go[1]+0.06,Easing.out(Easing.back(2.2))));
       const ring=((f%40)/40);return <group key={i}>
       <mesh geometry={r.geo} material={r.mat}/>
-      <mesh position={[l.x,60,l.z]}><cylinderGeometry args={V2?[0.6,1.6,120,12,1,true]:[6,10,120,16,1,true]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={0.35*deco*(CLASSIC?1:0.6)*o} depthWrite={false} blending={BL} side={THREE.DoubleSide} toneMapped={false}/></mesh>
+      {!CINEMA&&<mesh position={[l.x,60,l.z]}><cylinderGeometry args={V2?[0.6,1.6,120,12,1,true]:[6,10,120,16,1,true]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={0.35*deco*(CLASSIC?1:0.6)*o} depthWrite={false} blending={BL} side={THREE.DoubleSide} toneMapped={false}/></mesh>}
       <mesh rotation-x={-Math.PI/2} position={[l.x,1.5,l.z]}><planeGeometry args={[220,220]}/><meshBasicMaterial map={glow} transparent opacity={GL(0.8)*deco*o} depthWrite={false} blending={BL} toneMapped={false}/></mesh>
       {mine&&<mesh rotation-x={-Math.PI/2} position={[l.x,2,l.z]} scale={20+ring*60}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={lo*(1-ring)} depthWrite={false} toneMapped={false}/></mesh>}
       {sprite('lm'+i,[l.x,10,l.z],lmLabels[i],pop,lo,lmSpot[i])}

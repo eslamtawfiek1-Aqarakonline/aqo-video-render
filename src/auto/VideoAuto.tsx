@@ -12,8 +12,9 @@ import {SunDiagram} from '../Hybrid';
 import {V2, CINEMA} from './engine/switch';
 import {houseGrow} from './engine/stages';
 import {LK, CLASSIC} from './look';
-import {KIT} from './kits';
+import {KIT, FILM} from './kits';
 import {SAFE, fitRows, chipRows} from './safe';
+const CARDS=KIT||(CINEMA?FILM:null); // the cards of the style; its opening and frame are in KIT
 const B=((META.bearing??135)+360)%360;
 const FACE_SUB=B<45||B>=315?'واجهة بحري… هوا طول اليوم':B<135?'شمس الصبح على واجهتك':B<225?'شمس الشتا الدافية على واجهتك':'شمس العصر على واجهتك';
 // the person can hide the plot number and/or the area name in the video (the map still uses them)
@@ -38,13 +39,13 @@ const Title0:React.FC<{a:number;b:number;text:string;sub?:string;top?:number;siz
     {sub&&<div style={{fontFamily:'Cairo',fontWeight:700,fontSize:46,color:gold,marginTop:-6,textShadow:'0 3px 14px rgba(0,0,0,0.7)',transform:`translateY(${(1-i)*25}px)`}}>{sub}</div>}
     <div style={{margin:'14px auto 0',height:6,width:220*i,background:gold,borderRadius:3,boxShadow:`0 0 18px ${gold}`}}/>
   </div>;};
-const Title=KIT?.Title||Title0;
+const Title=CARDS?.Title||Title0;
 const Chip0:React.FC<{a:number;b:number;i:number;label:string;value:string;base?:number}>=({a,b,i,label,value,base=1220})=>{
   const f=useCurrentFrame();const t=clamp(f,a,a+14,Easing.out(Easing.back(1.6)));const o=1-clamp(f,b-12,b);if(f<a||f>b)return null;
   return <div style={{position:'absolute',top:base+i*118,right:70,left:70,display:'flex',justifyContent:'center',opacity:Math.min(1,t)*o,transform:`translateX(${(1-t)*-120}px) scale(${0.9+0.1*t})`}}>
     <div style={{direction:'rtl',display:'flex',gap:22,alignItems:'center',padding:'14px 40px',borderRadius:22,background:'rgba(8,14,28,0.78)',border:`3px solid ${gold}`,boxShadow:'0 10px 40px rgba(0,0,0,0.45)',fontFamily:'Cairo'}}>
       <span style={{fontWeight:700,fontSize:44,color:'#cfd8ea'}}>{label}</span><span style={{fontWeight:900,fontSize:value.length>14?44:54,color:'#fff',whiteSpace:'nowrap'}}>{value}</span></div></div>;};
-const Chip=KIT?.Chip||Chip0;
+const Chip=CARDS?.Chip||Chip0;
 const Compass:React.FC=()=>{const f=useCurrentFrame();const {pos,tgt}=camAt(f);const th=Math.atan2(tgt[0]-pos[0],-(tgt[2]-pos[2]));const o=clamp(f,T.intro-10,T.intro+15)*(1-clamp(f,T.outro-10,T.outro+5))*(1-aiCover(f));
   return <div style={{position:'absolute',top:SAFE.row,left:60,width:120,height:120,opacity:o}}><svg viewBox="-60 -60 120 120" width={120} height={120}>
     <circle r={54} fill="rgba(8,14,28,0.6)" stroke="rgba(255,255,255,0.5)" strokeWidth={3}/><g transform={`rotate(${-th*180/Math.PI})`}>
@@ -101,7 +102,7 @@ const SvcCard0:React.FC<{i:number;l:any}>=({i,l})=>{const f=useCurrentFrame();co
         {l.area&&<div style={{fontWeight:700,fontSize:34,color:'#9fe6c8'}}>مساحة حوالي {l.area>=10000?`${Math.round(l.area/1000)} ألف`:Math.round(l.area/100)*100} م²</div>}
         {l.items&&<div style={{display:'flex',flexWrap:'wrap',gap:8,maxWidth:620,marginTop:6}}>{l.items.map((t:string,k:number)=><span key={k} style={{fontWeight:700,fontSize:30,color:'#0b1222',background:gold,borderRadius:12,padding:'2px 14px',opacity:clamp(ph,slotAt(i).go[1]+0.02+k*0.04,slotAt(i).go[1]+0.08+k*0.04),transform:`scale(${0.6+0.4*clamp(ph,slotAt(i).go[1]+0.02+k*0.04,slotAt(i).go[1]+0.08+k*0.04,Easing.out(Easing.back(2)))})`}}>{t}</span>)}</div>}
       </div></div></div>;};
-const SvcCard:React.FC<{i:number;l:any}>=({i,l})=>KIT?<KIT.Svc i={i} l={l} dist={k=>kmNum(l,k)}/>:<SvcCard0 i={i} l={l}/>;
+const SvcCard:React.FC<{i:number;l:any}>=({i,l})=>CARDS?<CARDS.Svc i={i} l={l} dist={k=>kmNum(l,k)}/>:<SvcCard0 i={i} l={l}/>;
 // final screen, top to bottom: title, his photos / features, the list. The list is always complete and ends above the note at the
 // bottom: it (and the features) get smaller when there are many, whatever their number
 const TOP2=KIT?448:372; // below the title
@@ -116,7 +117,7 @@ const Overview:React.FC=()=>{const f=useCurrentFrame();if(f<T.overview-5||f>T.ou
   return <div style={{position:'absolute',inset:0,direction:'rtl',fontFamily:'Cairo',opacity:o}}>
     {!KIT&&<div style={{position:'absolute',top:SAFE.title,width:'100%',textAlign:'center',fontWeight:900,fontSize:76,color:'#fff',textShadow:'0 6px 30px rgba(0,0,0,0.6)',opacity:clamp(f,T.overview,T.overview+15)}}>كل اللي محتاجه… جنبك</div>}
     <div style={{position:'absolute',top:LIST.top,left:0,right:0,margin:'0 90px',display:'flex',flexDirection:'column',gap:14,lineHeight:1.3,transform:`scale(${LIST.scale})`,transformOrigin:'50% 0%'}}>{LISTED.map((l:any,k:number)=>{const t=clamp(f,T.overview+(18+k*9)*PO,T.overview+(18+k*9)*PO+16,Easing.out(Easing.back(1.6)));
-      if(KIT)return <KIT.Row key={k} l={l} k={k} t={t}/>;
+      if(CARDS)return <CARDS.Row key={k} l={l} k={k} t={t}/>;
       return <div key={k} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'10px 34px',borderRadius:24,background:'rgba(8,14,28,0.8)',border:`3px solid ${k===0?gold:'rgba(255,200,61,0.55)'}`,opacity:Math.min(1,t),transform:`translateX(${(1-t)*(k%2?-160:160)}px)`}}>
         <span style={{display:'flex',alignItems:'center',gap:18}}><span style={{fontFamily:'"Noto Color Emoji"',fontSize:52}}>{l.icon}</span><span style={{fontWeight:900,fontSize:l.name.length>16?40:48,color:'#fff'}}>{l.name}</span></span>
         <span style={{fontWeight:900,fontSize:52,color:gold,direction:'rtl'}}>{l.km}</span></div>;})}</div>
@@ -176,20 +177,20 @@ const AiBadge:React.FC=()=>{const o=aiCover(useCurrentFrame());return o>0?<div s
 // the new engine: written for as long as any part of the illustrative house is in the picture
 const HouseBadge:React.FC=()=>{const f=useCurrentFrame(),g=houseGrow(f);const over=f>=T.junction-6&&ROADS.length>1; // two road cards reach down to its place: it stands above them
   return g>0.002?<div style={{position:'absolute',...(over?{top:1240}:{bottom:SAFE.note+44}),width:'100%',textAlign:'center'}}>
-  <span style={{direction:'rtl',fontFamily:'Cairo',fontWeight:700,fontSize:32,color:'#fff',background:'rgba(12,16,28,0.62)',border:'2px solid rgba(255,214,140,0.55)',borderRadius:14,padding:'4px 24px'}}>تصور معماري توضيحي</span></div>:null;};
+  <span style={{direction:'rtl',fontFamily:FONT,fontWeight:LK.soft,fontSize:32,color:LK.ink,background:CLASSIC?'rgba(12,16,28,0.62)':LK.paper,border:CLASSIC?'2px solid rgba(255,214,140,0.55)':`${LK.id==='flat'?5:2}px solid ${LK.id==='model'?LK.accent:LK.ink}`,borderRadius:LK.id==='flat'?40:LK.id==='blueprint'?0:LK.id==='model'?4:14,padding:'4px 24px'}}>تصور معماري توضيحي</span></div>:null;};
 
 export const VideoAuto:React.FC<{muted?:boolean}>=({muted})=>{
   const f=useCurrentFrame();
   const [ready,setReady]=useState(false);const [h]=useState(()=>delayRender('fonts'));
   useEffect(()=>{Promise.all([document.fonts.load('900 80px Cairo','قطعة'),document.fonts.load('700 80px Cairo','قطعة'),document.fonts.load('500 40px Cairo','قطعة'),document.fonts.load('110px "Noto Color Emoji"','🏫'),...[LK.bold,LK.soft].map(w=>document.fonts.load(`${w} 80px "${LK.font}"`,'قطعة 123'))]).then(()=>{setReady(true);continueRender(h);});},[]);
-  const vign=`radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) ${V2?62:55}%, rgba(0,0,0,${V2?0.26:0.45}) 100%)`;
+  const vign=`radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) ${V2?62:55}%, rgba(0,0,0,${V2?0.15:0.45}) 100%)`;
   return <AbsoluteFill style={{background:'#000'}}>
     {ready&&<ThreeCanvas width={1080} height={1920} camera={{fov:52,position:[0,500,500]}} gl={{antialias:true,preserveDrawingBuffer:true}} shadows>
       <SceneAuto/></ThreeCanvas>}
     {AI_CLIPS.length>0&&<AiClips/>}
     {KIT?<KIT.Under/>:<>
       <AbsoluteFill style={{background:vign,pointerEvents:'none'}}/>
-      <AbsoluteFill style={{background:V2?'linear-gradient(180deg, rgba(10,14,24,0.30) 0%, rgba(10,14,24,0) 24%, rgba(10,14,24,0) 76%, rgba(10,14,24,0.30) 100%)':'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
+      <AbsoluteFill style={{background:V2?'linear-gradient(180deg, rgba(10,14,24,0.24) 0%, rgba(10,14,24,0) 26%, rgba(10,14,24,0) 80%, rgba(10,14,24,0.18) 100%)':'linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.45) 100%)'}}/>
       <Cinema/></>}
     {!KIT&&INTRO!=='globe'&&<Title a={-20} b={135} text="مدينة السادات" sub={HOOK}/>}
     <Title a={T.intro} b={T.boxUp+20} text={DIST||'مدينة السادات'} sub="تصور توضيحي لمستقبل المنطقة"/>
