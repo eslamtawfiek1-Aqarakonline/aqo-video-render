@@ -58,7 +58,7 @@ vec3 air(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float L=length(v); vec3 d=v/ma
 `;
 const RAW='#include <tonemapping_fragment>\n gl_FragColor.rgb=mix(gl_FragColor.rgb,rawK,rawM);';
 // the clouds pass over the city: soft shade that moves with the wind
-const CLOUDS='{ float cs=texture2D(uNz,(vW.xz+vec2(uF*0.9,uF*0.35))*0.00055).r; sunK*=1.0-0.62*smoothstep(0.54,0.70,cs)*(1.0-smoothstep(0.75,1.0,uGlow.r)); } ';
+const CLOUDS='{ float cs=texture2D(uNz,(vW.xz+vec2(uF*0.9,uF*0.35))*0.00030).r; sunK*=1.0-0.50*smoothstep(0.50,0.78,cs)*(1.0-smoothstep(0.75,1.0,uGlow.r)); } ';
 const VARY='varying vec3 vW; varying vec3 vWn;';
 // the sun's shadow with a smooth edge from four samples instead of the seventeen and more of the library: half the time of a street picture
 const SHADOW=(()=>{const c=THREE.ShaderChunk.shadowmap_pars_fragment,a=c.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'),b=c.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');if(a<0||b<a)return c;

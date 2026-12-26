@@ -64,7 +64,7 @@ let head:[number,number]=[0,-1];export const setHead=(h:[number,number])=>{head=
 export function cinemaWide(C:V,R:number,u:number):Pose{const e=glide(u);const az=Math.atan2(-head[1],-head[0])+lerp(0.10,-0.10,e);return from([C[0]+head[0]*R*0.25*e,0,C[2]+head[1]*R*0.25*e],az,lerp(36,15,e)*DEG,R*lerp(1.9,2.15,e),50);}
 
 // ---- the light plan: one afternoon, from bright day to the last sun, with the first lights on ----
-const DAY:Record<string,[number,number]>={intro:[0.30,0],district:[0.42,0],plot:[0.52,0],numbers:[0.56,0],facade:[0.66,0],area:[0.66,0],service:[0.62,0],overview:[0.78,0.08],outro:[0.78,0.08]};
+const DAY:Record<string,[number,number]>={intro:[0.22,0],district:[0.32,0],plot:[0.46,0],numbers:[0.54,0],facade:[0.62,0],area:[0.50,0],service:[0.36,0],overview:[0.72,0.07],outro:[0.72,0.07]};
 // the sheet turns into the real city in full golden light; lamps in the model and the painted night need the dark
 if(LK.id==='blueprint')DAY.overview=DAY.outro=[0.60,0];if(LK.id==='model'||LK.id==='flat')DAY.overview=DAY.outro=[1,0.62];
 export const cinemaLight=(id:string)=>{const [D,N]=DAY[id]||DAY[id.split('_')[0]]||DAY.service;return {D,N};};

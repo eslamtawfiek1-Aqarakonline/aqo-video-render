@@ -446,6 +446,6 @@ export const SceneAuto:React.FC<{still?:Still}>=({still})=>{
       {mine&&<mesh rotation-x={-Math.PI/2} position={[l.x,2,l.z]} scale={20+ring*60}><ringGeometry args={[0.9,1,64]}/><meshBasicMaterial color={CLASSIC?'#ffd36b':LK.accent} transparent opacity={lo*(1-ring)} depthWrite={false} toneMapped={false}/></mesh>}
       {sprite('lm'+i,[l.x,10,l.z],lmLabels[i],pop,lo,lmSpot[i])}
     </group>;})}
-    {f>=T.junction+(V2?34:-10)&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.05/LENS*pin.aspect,0.05/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false}/></sprite>}
+    {f>=T.junction+(V2?34:-10)&&!(CINEMA&&f>T.overview+50)&&<sprite renderOrder={21} position={[PLOT.cx,boxH+4,PLOT.cz]} center={new THREE.Vector2(0.5,0)} scale={[0.05/LENS*pin.aspect,0.05/LENS,1]}><spriteMaterial fog={false} map={pin.tex} sizeAttenuation={false} depthTest={false} toneMapped={false} transparent opacity={CINEMA?1-clamp(f,T.overview+25,T.overview+50):1}/></sprite>}
   </>;
 };
