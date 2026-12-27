@@ -42,10 +42,10 @@ def to_map(s):
         import urllib.request
         try: s = urllib.request.urlopen(urllib.request.Request(s, method='HEAD'), timeout=15).geturl()
         except Exception as e: s = getattr(e, 'url', '') or s
-    m = re.findall(r'(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})', s)
+    m = ZN.coords(s)
     if not m: return None
     from pyproj import Transformer
-    x, y = Transformer.from_crs(4326, 22992, always_xy=True).transform(*map(float, reversed(m[0] if '@' in s else m[-1])))
+    x, y = Transformer.from_crs(4326, 22992, always_xy=True).transform(*map(float, reversed(m)))
     return x - OX, y - OY
 
 # ---------- the outline ----------
@@ -243,7 +243,10 @@ def on_asphalt():
     if far > 2300: return None
     half = min(2500, max(700, far * 1.15 + 350)); sh = EM.Sheet(half, 0, 0, int(half)); r = EM.streets(sh, cblocks, blocks, L['parcel'], L['road'], greens, oroads)
     goal = np.zeros_like(r)
-    if START: gx, gy = sh.at(*START); yy, xx = np.ogrid[:sh.n, :sh.n]; goal = (xx - gx) ** 2 + (yy - gy) ** 2 < (30 * sh.k) ** 2
+    if START:
+        gx, gy = sh.at(*START); yy, xx = np.ogrid[:sh.n, :sh.n]; away = np.hypot(xx - gx, yy - gy) / sh.k; goal = away < 30
+        if not (goal & r).any() and r.any():  # a mark put beside the road: the nearest street to it, up to 120 m
+            near_ = np.where(r, away, np.inf).min(); goal = away <= near_ + 12 if near_ < 120 else goal
     else: goal = sh.draw(lines=wide, width=6)
     own = sh.draw(polys=[PLOT]); join = EM.closed(r, 9 * sh.k) & ~sh.draw(polys=blocks)  # a drawn median or stop line is crossed, a block of land never
     s2 = 2; cut2 = lambda a: a[:a.shape[0] // s2 * s2, :a.shape[1] // s2 * s2].reshape(a.shape[0] // s2, s2, a.shape[1] // s2, s2).any((1, 3))
@@ -278,6 +281,8 @@ def way():
     if a and (a['on'] or not START and a['m'] < 2.2 * min((math.dist(FM, q) for w, P in oroads if w >= MAIN_W for q in P), default=1e9) + 250): return a
     b = on_asphalt(); return min((q for q in (a, b) if q), key=lambda q: q['m'], default=None)
 W = way()
+if START and not W:  # say why, and try as if no start had been given
+    START, START_NOTE = None, 'بداية المسار مش على شارع متوصل بالعقار على الخريطة: حط العلامة على أسفلت شارع من شوارع المنطقة، أقل من 2 كيلو من العقار'; W = way()
 if W: W['line'] = [[round(x, 1), round(y, 1)] for x, y in W['line']]
 big = [b for b in buildings if area(b['p']) > 600 and math.hypot(b['p'][0][0], b['p'][0][1]) < 500]
 

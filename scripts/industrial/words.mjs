@@ -23,7 +23,7 @@ export function words(film) {
   const said = new Set(), fresh = (s) => (s.metrics || []).filter((m) => !said.has(m.k));
   return film.scenes.map((s, i) => {
     const M = fresh(s), P = M.map(phrase), get = (k) => (s.metrics || []).find((m) => m.k === k), use = (n) => join(P.slice(0, n)); let L = [];
-    if (s.id === 'site') { const where = film.zone ? ` في ${film.zone}` : ''; const id = film.unitName ? `${film.unitName}… ` : ''; L = [film.note ? `${film.name}${where}… ${film.note}` : '', film.note ? `${film.name}… ${film.note}` : '', `${id}${film.name}${where}`, `${film.name}${where}`, film.name]; }
+    if (s.id === 'site') { const where = film.zone ? ` في ${film.zone}` : ''; const id = film.unitName ? `${film.unitName}… ` : ''; L = [film.note ? `${film.name}${where}… ${film.note}` : '', film.note ? `${film.name}… ${film.note}` : '', `${id}${film.name}${where}`, `${film.name}${where}`, film.name]; if (film.activity) { const act = `النشاط ${film.activity}`; L = [film.note ? `${film.name}${where}، ${act}… ${film.note}` : '', `${id}${film.name}${where}، ${act}`, `${film.name}${where}، ${act}`, `${film.name}، ${act}`]; } } // the activity is never left out
     else if (s.id === 'street') L = [`${s.title}، ${use(2)}`, s.title];
     else if (s.id === 'around') L = [`وحواليها ${s.metrics[0].v} مبنى كبير في محيط 500 متر`, 'وسط منطقة صناعية'];
     else if (s.id === 'boundary') { const f = get('land_front'), d = get('land_depth'), a = M.find((m) => m.k === 'land_area'), size = f && d ? `، ${Math.round(f.v)} في ${Math.round(d.v)}` : ''; L = [a ? `الأرض ${sayNumber(a)}${size}${/مفتوحة/.test(s.title) ? '، و' + s.title : ''}` : s.title, a ? `الأرض ${sayNumber(a)}` : '', s.title]; }

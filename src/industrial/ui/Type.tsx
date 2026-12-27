@@ -10,6 +10,8 @@ const out=Easing.out(Easing.cubic);
 const endOf=(s:Scene)=>{const n=SC[SC.indexOf(s)+1];return s.at+s.len-(n&&n.id==='interior'&&s.id!=='interior'?42:n&&is3D(n)&&is3D(s)?8:0);};
 export const life=(f:number,s:Scene,d=0,tail=10)=>seg(f,s.at+8+d,s.at+26+d,out)*(1-seg(f,endOf(s)-tail,endOf(s)));
 const sizeOf=(t:string,big:number,room:number)=>Math.min(big,Math.floor(room/(t.length*0.545)));
+// what is made there, on an amber plate that reads on any picture
+export const Activity:React.FC<{text:string;size:number}>=({text,size})=>{const z=Math.min(size,Math.floor(860/((text.length+8)*0.52)));return <span style={{display:'inline-block',direction:'rtl',background:C.amber,color:C.ink,borderRadius:14,padding:'6px 24px 8px',fontFamily:`${FONT.title}, ${FONT.text}`,fontWeight:700,fontSize:z,lineHeight:1.4,whiteSpace:'nowrap'}}>النشاط: {text}</span>;};
 export const Title:React.FC<{f:number;s:Scene;first?:boolean}>=({f,s,first})=>{const a=life(f,s,first?2:0),r=seg(f,s.at+4,s.at+26,out)*(1-seg(f,endOf(s)-10,endOf(s))),b=life(f,s,first?4:6),c=life(f,s,first?14:12);if(!s.title)return null;
   const size=sizeOf(s.title,first?112:92,930);
   return <div style={{position:'absolute',top:SAFE.title,right:66,left:66,direction:'rtl',textAlign:'right',fontFamily:`${FONT.text}, sans-serif`}}>
@@ -19,6 +21,7 @@ export const Title:React.FC<{f:number;s:Scene;first?:boolean}>=({f,s,first})=>{c
     </div>
     <div style={{overflow:'hidden',paddingBottom:8}}><div style={{fontFamily:`${FONT.title}, ${FONT.text}`,fontWeight:700,fontSize:size,lineHeight:1.28,color:C.white,textShadow:LIGHT_TEXT_SHADOW,transform:`translateY(${(1-b)*56}%)`,opacity:b,whiteSpace:'nowrap'}}>{s.title}</div></div>
     {s.sub&&<div style={{fontFamily:`${FONT.title}, ${FONT.text}`,fontWeight:700,fontSize:first?82:sizeOf(s.sub,52,930),whiteSpace:'nowrap',lineHeight:1.25,color:first?C.amber:C.sand,opacity:c,transform:`translateY(${(1-c)*18}px)`,textShadow:LIGHT_TEXT_SHADOW}}>{s.sub}</div>}
+    {s.activity&&<div style={{marginTop:14,opacity:c,transform:`translateY(${(1-c)*18}px)`}}><Activity text={s.activity} size={44}/></div>}
   </div>;};
 export const Num:React.FC<{m:Metric;p:number;size:number}>=({m,p,size})=>typeof m.v==='number'
   ?<div style={{display:'flex',alignItems:'baseline',justifyContent:'center',gap:10,direction:'rtl',whiteSpace:'nowrap'}}>{m.approx&&<span style={{fontFamily:FONT.text,fontWeight:700,fontSize:size*0.40,color:C.sand}}>حوالي</span>}<span style={{fontFamily:FONT.title,fontWeight:700,fontSize:size,lineHeight:1.12,color:C.white,direction:'ltr',display:'inline-block',fontVariantNumeric:'tabular-nums'}}>{num(m.v*Math.min(1,p),p<1&&!m.d?0:m.d||0)}</span>{m.unit&&<span style={{fontFamily:FONT.text,fontWeight:700,fontSize:size*0.44,color:C.amber}}>{m.unit}</span>}</div>

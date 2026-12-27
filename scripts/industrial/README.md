@@ -60,3 +60,5 @@ Voice (`voice` in the property file):
 A plot number belongs to one plot inside one industrial zone and repeats between zones, so `site.py` looks it up in the zone the request names (`zones.py`), never in another.
 The numbers and outlines of zones 1 to 8 and the warehouses strip are in `city/industrial.json.gz`, read from the master drawing by `scripts/plot/build_pack/industrial_zones.py <master.dxf>`.
 `python3 scripts/industrial/check_zones.py` tries every zone and every number (about 25 s). A number the drawing writes on several shapes is settled by the written land area, or asked about.
+
+**Activity and links.** `use` («نوع النشاط الصناعي») is asked first and must be filled in the form; it stands on the first scene, the last one and the closing screen, and is said once at the start (hidden with «إخفاء نوع النشاط»). A request without it still renders, with a note. `zones.py: coords()` reads every form of a Google Maps place; a start of the way in that is off the street moves to the nearest street within 120 m, else the person is told why there is no way.

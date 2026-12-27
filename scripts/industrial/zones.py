@@ -1,6 +1,7 @@
 """Which plot of the map a number means. Inside one industrial zone a number belongs to one plot; between zones it repeats, so the zone the person
 writes («السادسة», «المنطقة الصناعية السادسة», «6») decides, and a number is never taken from another zone. Data: city/industrial.json.gz, made by
 scripts/plot/build_pack/industrial_zones.py.  scripts/industrial/check_zones.py tries every zone and every number."""
+from urllib.parse import unquote
 import gzip, json, math, re
 
 ORD = {'1': 'اولي|اول|واحد', '2': 'ثانيه|تانيه|ثاني|اتنين', '3': 'ثالثه|تالته|ثالث|تلاته', '4': 'رابعه|رابع|اربعه', '5': 'خامسه|خامس|خمسه', '6': 'سادسه|سادس|سته',
@@ -38,3 +39,10 @@ def find(Z, text, number, written=None, near=None):
     if not r[5]: raise LookupError(f'قطعة رقم {number} موجودة في {Z[k]["name"]}، بس حدودها مش مقفولة على الخريطة فمش هقدر أرسمها صح: ابعت كروكي بالأبعاد')
     if r[4]: notes.append(f'قطعة {number} مرسومة على الخريطة جوه حدود واحدة مع {"، ".join(map(str, r[4][:5]))}{" وغيرهم" if len(r[4]) > 5 else ""}، فالحدود اللي في الفيديو ليهم كلهم')
     return r, notes
+
+def coords(s):
+    # every way Google Maps writes a place: «30.37, 30.55», «search/30.37,+30.55», «!3d30.37!4d30.55» (the place itself; «@» is only the middle of the screen), 30°22'35.1"N 30°33'21.4"E
+    s = unquote(unquote(str(s))); s = s.translate(str.maketrans('٠١٢٣٤٥٦٧٨٩٫', '0123456789.')); exact = re.findall(r'!3d(-?\d{1,2}\.\d{3,})!4d(-?\d{1,3}\.\d{3,})', s); pair = re.findall(r'(-?\d{1,2}\.\d{3,})[\s+]*[,،][\s+]*(-?\d{1,3}\.\d{3,})', s); at = re.findall(r'@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)', s)
+    dms = re.findall(r"""(\d{1,2})°(\d{1,2})['′’](\d{1,2}(?:\.\d+)?)(?:["″”]|'')?\s*N[\s+,]*(\d{1,3})°(\d{1,2})['′’](\d{1,2}(?:\.\d+)?)(?:["″”]|'')?\s*E""", s)
+    named = [p for p in pair if p not in at]; m = exact[-1:] or named[-1:] or [(int(d[0]) + int(d[1]) / 60 + float(d[2]) / 3600, int(d[3]) + int(d[4]) / 60 + float(d[5]) / 3600) for d in dms[:1]] or at[:1]
+    return tuple(map(float, m[0])) if m else None

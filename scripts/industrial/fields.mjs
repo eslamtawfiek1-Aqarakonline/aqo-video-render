@@ -15,8 +15,10 @@ export const TYPES = {
 const BUILT = ['factory', 'hangar', 'warehouse', 'unit', 'workshop', 'office', 'mixed'], ALL = ['land', ...BUILT], HALL = ['factory', 'hangar', 'warehouse', 'mixed'];
 const n = (k, ar, unit, types, group, o = {}) => ({k, ar, unit, types, group, kind: 'number', ...o}), t = (k, ar, types, group, o = {}) => ({k, ar, types, group, kind: 'text', ...o});
 const c = (k, ar, options, types, group, o = {}) => ({k, ar, options, types, group, kind: 'choice', ...o});
-export const GROUPS = {place: 'المكان', land: 'الأرض', building: 'المبنى', inside: 'من الداخل', services: 'المرافق', move: 'الدخول والتحميل', legal: 'النشاط والأوراق والعرض', media: 'الصور والمخططات', film: 'الفيديو', voice: 'الصوت'};
+export const GROUPS = {place: 'المكان', land: 'الأرض', building: 'المبنى', inside: 'من الداخل', services: 'المرافق', move: 'الدخول والتحميل', legal: 'الأوراق والعرض', media: 'الصور والمخططات', film: 'الفيديو', voice: 'الصوت'};
 export const FIELDS = [
+  // what is made or kept there: written on the first and the last scene and on the closing screen, and said at the start. `list` = suggestions, any other words are fine too
+  t('use', 'نوع النشاط الصناعي', ALL, 'place', {must: true, show: 7, was: 'النشاط المسموح', hint: 'بيظهر في الفيديو. اختار من القايمة أو اكتب غيره. للأرض: النشاط المسموح بيه', list: ['صناعات غذائية', 'غزل ونسيج', 'ملابس جاهزة', 'بلاستيك وتعبئة', 'صناعات معدنية', 'صناعات هندسية', 'كيماويات', 'أدوية ومستلزمات طبية', 'أخشاب وأثاث', 'مواد بناء', 'رخام وجرانيت', 'ورق وطباعة', 'أجهزة كهربائية', 'صناعات زجاجية', 'أعلاف', 'تبريد وتجميد', 'تخزين وتوزيع', 'صيانة سيارات']}),
   t('place', 'اسم المنطقة الصناعية', ALL, 'place', {must: true, hint: 'مثال: المنطقة الصناعية السادسة، مدينة السادات'}),
   t('plot', 'رقم الوحدة / القطعة', ALL, 'place', {hint: 'زي ما هو في العقد. لو مرسوم على خريطة المدينة هنجيب حدوده بيه'}),
   t('block', 'البلوك / المرحلة', ALL, 'place'),
@@ -49,7 +51,7 @@ export const FIELDS = [
   n('gates', 'عدد البوابات', '', HALL, 'move', {show: 12}), n('docks', 'أرصفة التحميل', '', ['factory', 'warehouse', 'mixed'], 'move', {show: 8}), c('truck', 'دخول تريلات', ['نعم', 'لا'], ['land', ...HALL], 'move', {show: 9}), c('yard', 'ساحة مناورة وتحميل', ['موجودة', 'لا'], HALL, 'move', {show: 11}), c('ramp', 'رامب تحميل', ['موجود', 'لا'], [...HALL, 'unit', 'workshop'], 'move', {show: 13}), n('parking', 'أماكن انتظار', 'سيارة', BUILT, 'move', {show: 15}),
  
   n('door_w', 'عرض الباب الرئيسي', 'م', BUILT, 'move', {d: 1}), n('door_h', 'ارتفاع الباب الرئيسي', 'م', BUILT, 'move', {d: 1}),
-  t('use', 'النشاط المسموح', ALL, 'legal', {show: 7}), t('license', 'الرخصة / السجل الصناعي', ALL, 'legal', {show: 6}), t('papers', 'الملكية والأوراق', ALL, 'legal', {show: 8, hint: 'مثال: عقد مسجل، تخصيص من الجهاز'}),
+  t('license', 'الرخصة / السجل الصناعي', ALL, 'legal', {show: 6}), t('papers', 'الملكية والأوراق', ALL, 'legal', {show: 8, hint: 'مثال: عقد مسجل، تخصيص من الجهاز'}),
   c('deal', 'نوع العرض', ['للبيع', 'للإيجار', 'للبيع أو الإيجار'], ALL, 'legal', {show: 2}), c('ready', 'التسليم', ['فوري', 'بعد الاتفاق'], ALL, 'legal', {show: 8}),
   t('price', 'السعر', ALL, 'legal', {show: 3, off: true, hint: 'مخفي لحد ما تختار تظهره'}), t('pay', 'نظام الدفع', ALL, 'legal', {show: 4, off: true}),
   {k: 'photos_out', ar: 'صور من بره', types: BUILT, group: 'media', kind: 'photos'}, {k: 'photos_in', ar: 'صور من جوه', types: BUILT, group: 'media', kind: 'photos'}, {k: 'photos_detail', ar: 'صور تفاصيل (أبواب، أرضيات، سقف، معدات)', types: BUILT, group: 'media', kind: 'photos'},
@@ -106,7 +108,7 @@ const SCRIPT_MODES = [[/تلقاي|تلقائي|جوجل|auto/, 'auto'], [/نص/
 export function readRequest(text) {
   const rows = String(text || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(':').slice(1).join(':') || rows[0]);
   const type = Object.entries(TYPES).find(([, t]) => fold(t.ar) === head)?.[0] || askedIndustrial(rows[0] || '')?.type || Object.entries(TYPES).flatMap(([k, t]) => t.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || 'factory';
-  let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).flatMap((f) => { const n = fold(f.ar), h = n.split(' / '); return h.length < 2 ? [[n, f]] : [[n, f], [h[0], f], [h[1], f], [`${h[0].split(' ')[0]} ${h[1]}`, f]]; }).sort((a, b) => b[0].length - a[0].length);
+  let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).flatMap((f) => { const n = fold(f.ar), h = n.split(' / '); return h.length < 2 ? [[n, f], ...(f.was ? [[fold(f.was), f]] : [])] : [[n, f], [h[0], f], [h[1], f], [`${h[0].split(' ')[0]} ${h[1]}`, f]]; }).sort((a, b) => b[0].length - a[0].length);
   // a later line about the same box replaces the earlier one, so an edit is simply added under the request. «السعر», «رقم الوحدة» are enough as names; a short name that fits two boxes is not guessed
   const bare = (s) => s.replace(/(^|\s)ال/g, '$1'), named = (x) => { const s = fold(x).replace(/^خانه\s+/, ''), b = bare(s); const only = (a) => (new Set(a.map((q) => q[1].k)).size === 1 ? a[0] : null); return (names.find(([n]) => n === s || bare(n) === b) || (b.length > 2 && (only(names.filter(([n]) => bare(n).startsWith(b))) || only(names.filter(([n]) => bare(n).includes(b))))) || [])[1]; };
   for (const row of rows.slice(1)) {
