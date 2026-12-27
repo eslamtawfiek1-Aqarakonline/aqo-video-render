@@ -22,6 +22,11 @@ const LONG = 19, TOO_LONG = 44; // letters: longer than the first takes a whole 
 export function direct(P, SITE, photos = []) {
   const type = TYPES[P.type] ? P.type : 'factory', hide = P.hide || [], {facts: F, left} = readFacts(type, P.facts, hide, P.show); const val = (k) => F[k]?.v || 0, seen = (k) => (F[k]?.hidden ? 0 : val(k)), notes = [...left];
   const map = SITE.meta.industrial, kinds = (k) => photos.filter((p) => p.kind === k && p.ok !== false);
+  // the real map is the default for every property (Islam, Dec 28 2026): written sizes of the land that are not the map's give way to it, and so does a building the land cannot hold
+  const own = ['plot', 'pin'].includes(map.found_by) && !map.shared, off = (v, ...real) => v && real.every((r) => Math.abs(v - r) / r > .05), gone = (...K) => K.forEach((k) => delete F[k]);
+  if (own) { const bad = off(val('land_area'), map.area_map) ? ['land_area', 'land_front', 'land_depth'] : ['land_front', 'land_depth'].filter((k) => off(val(k), map.front, map.depth)), said = bad.filter((k) => val(k)); if (said.length) notes.push(`${said.map((k) => F[k].ar).join(' و')} من الخريطة مش من المكتوب: القطعة على الخريطة ${map.area_map} م² (${map.front} × ${map.depth} م)`); gone(...bad); }
+  if (own && (val('built_area') > map.area_map * 1.02 && !val('floors') || val('width') * val('depth') > map.area_map * 1.02)) { gone('built_area', 'open_area', 'width', 'depth'); notes.push('المبنى المكتوب أكبر من الأرض نفسها، فالفيديو طالع بالأرض من غير مبنى: ابعت عرض وعمق المبنى الصح لو عايزه يظهر'); }
+  if (F.mezz && typeof F.mezz.v === 'number' && F.mezz.v < 10) F.mezz.unit = ''; // «ميزانين: 2» is how many, not 2 square metres
   // ---------- the building: shown as architecture only from a drawing; from sizes alone it is a plain volume; otherwise it is absent ----------
   let volumes = [], detail = null;
   if (type !== 'land' && P.building?.volumes?.length && P.building.source) { volumes = P.building.volumes; detail = 'documented'; }

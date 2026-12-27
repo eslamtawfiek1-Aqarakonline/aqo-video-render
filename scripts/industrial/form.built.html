@@ -301,6 +301,17 @@ aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16
     const type = TYPES[P.type] ? P.type : "factory", hide = P.hide || [], { facts: F, left } = readFacts(type, P.facts, hide, P.show);
     const val = (k) => F[k]?.v || 0, seen = (k) => F[k]?.hidden ? 0 : val(k), notes = [...left];
     const map = SITE.meta.industrial, kinds = (k) => photos.filter((p) => p.kind === k && p.ok !== false);
+    const own = ["plot", "pin"].includes(map.found_by) && !map.shared, off = (v, ...real2) => v && real2.every((r) => Math.abs(v - r) / r > 0.05), gone = (...K) => K.forEach((k) => delete F[k]);
+    if (own) {
+      const bad = off(val("land_area"), map.area_map) ? ["land_area", "land_front", "land_depth"] : ["land_front", "land_depth"].filter((k) => off(val(k), map.front, map.depth)), said2 = bad.filter((k) => val(k));
+      if (said2.length) notes.push(`${said2.map((k) => F[k].ar).join(" و")} من الخريطة مش من المكتوب: القطعة على الخريطة ${map.area_map} م² (${map.front} × ${map.depth} م)`);
+      gone(...bad);
+    }
+    if (own && (val("built_area") > map.area_map * 1.02 && !val("floors") || val("width") * val("depth") > map.area_map * 1.02)) {
+      gone("built_area", "open_area", "width", "depth");
+      notes.push("المبنى المكتوب أكبر من الأرض نفسها، فالفيديو طالع بالأرض من غير مبنى: ابعت عرض وعمق المبنى الصح لو عايزه يظهر");
+    }
+    if (F.mezz && typeof F.mezz.v === "number" && F.mezz.v < 10) F.mezz.unit = "";
     let volumes = [], detail = null;
     if (type !== "land" && P.building?.volumes?.length && P.building.source) {
       volumes = P.building.volumes;

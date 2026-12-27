@@ -123,7 +123,47 @@ for z, rows in sorted(out.items()):
     closed = {r[0] for r in keep if r[5]}; keep = [r for r in keep if r[5] or r[0] not in closed]  # a number of a legend stands on no land
     keep.sort(key=lambda r: (r[0], -r[3]))
     zones[z] = {'name': NAMES[z], 'plots': keep}
+
+# ---------- the streets: OpenStreetMap has none in these zones, the drawing has only curbs. A street is the gap between two pieces of land ----------
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from skimage.morphology import skeletonize  # pip install scikit-image: only this script needs it, never the factory
+with gzip.open(f'{CITY}/oroads.json.gz', 'rt') as f: OSM = [LineString([(a / 10, b / 10) for a, b in zip(r['p'][::2], r['p'][1::2])]) for r in json.load(f) if len(r['p']) > 3]
+OT = STRtree(OSM)
+def streets(rows):
+    """[[gap in metres, x10, y10, ...]]: the middle lines of the gaps of 7 to 64 m between plots and closed blocks, one metre a pixel"""
+    O = [[(a / 10, b / 10) for a, b in zip(r[5][::2], r[5][1::2])] for r in rows if r[5]]
+    x0, x1 = min(p[0] for P in O for p in P) - 80, max(p[0] for P in O for p in P) + 80; y0, y1 = min(p[1] for P in O for p in P) - 80, max(p[1] for P in O for p in P) + 80
+    W, H = int(x1 - x0), int(y1 - y0); f = lambda q: (q[0] - x0, y1 - q[1]); im = Image.new('1', (W, H)); d = ImageDraw.Draw(im)
+    for P in O: d.polygon([f(q) for q in P], fill=1)
+    E, L, tree = SETS[0]
+    for g in polygonize(unary_union([L[i] for i in tree.query(box(x0, y0, x1, y1)) if L[i].length > 6])):  # blocks the drawing closes but does not number: services, greens
+        if 900 < g.area < 150000 and 4 * math.pi * g.area / g.length ** 2 > .5 and g.minimum_rotated_rectangle.area < g.area * 1.25: d.polygon([f(q) for q in g.exterior.coords], fill=1)
+    own = Image.new('1', (W, H)); o = ImageDraw.Draw(own); [o.polygon([f(q) for q in P], fill=1) for P in O]; mine = nd.distance_transform_edt(~np.asarray(own)) < 34
+    land = nd.binary_closing(np.pad(np.asarray(im), 4), iterations=2)[4:-4, 4:-4]; dt = nd.distance_transform_edt(~land)
+    N = {(int(b), int(a)) for a, b in np.argwhere(skeletonize(~land) & (dt >= 3.5) & (dt <= 32) & mine)}
+    nb = lambda p: [q for q in ((p[0] + i, p[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if i or j) if q in N]
+    node = {p for p in N if len(nb(p)) != 2}; done, paths = set(), []
+    for p in node:
+        for q in nb(p):
+            if (p, q) in done: continue
+            path = [p, q]; done.add((p, q))
+            while path[-1] not in node:
+                n = [r for r in nb(path[-1]) if r != path[-2] and r not in path[-4:]]
+                if not n: break
+                path.append(n[0])
+            done.add((path[-1], path[-2])); paths.append(path)
+    ends = collections.Counter(e for P in paths for e in {P[0], P[-1]}); out, seen = [], set()
+    for P in paths:
+        k = frozenset((P[0], P[-1], P[len(P) // 2]))
+        if k in seen or (len(P) < 45 and 1 in (len(nb(P[0])), len(nb(P[-1])))): continue  # a short dead end is the corner of a block, not a street
+        seen.add(k); m = Point(x0 + P[len(P) // 2][1] + .5, y1 - P[len(P) // 2][0] - .5)
+        if any(OSM[i].distance(m) < 14 for i in OT.query(m.buffer(14))): continue
+        g = LineString([(x0 + a + .5, y1 - b - .5) for a, b in P]).simplify(2); out.append([round(float(np.percentile([2 * dt[b, a] for a, b in P], 40)), 1)] + [round(v * 10) for q in g.coords for v in q])
+    return out
+for v in zones.values(): v['streets'] = streets(v['plots'])
 with gzip.GzipFile(f'{CITY}/industrial.json.gz', 'wb', mtime=0) as f: f.write(json.dumps(zones, ensure_ascii=False, separators=(',', ':')).encode())
 for z, v in zones.items():
     c = collections.Counter(r[0] for r in v['plots'])
-    print(z, len(v['plots']), 'plots,', sum(1 for r in v['plots'] if r[4]), 'share an outline,', 'repeated:', sorted(k for k, n in c.items() if n > 1), 'no outline:', sorted(lost[z]))
+    print(z, len(v['plots']), 'plots,', len(v['streets']), 'streets,', sum(1 for r in v['plots'] if r[4]), 'share an outline,', 'repeated:', sorted(k for k, n in c.items() if n > 1), 'no outline:', sorted(lost[z]))

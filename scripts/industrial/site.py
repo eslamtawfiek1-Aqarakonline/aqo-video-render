@@ -71,7 +71,7 @@ def parcel_at(x, y):
             if len(P) > 1 and any(q != P[0] for q in P): L.append(LineString(P))
     G = [g for g in polygonize(unary_union(L)) if g.contains(Point(x, y)) and 60 < g.area < 400000]
     return list(min(G, key=lambda g: g.area).exterior.coords) if G else None
-number = None
+number, row = None, None
 if loc.get('outline'): SHAPE, how = [tuple(map(float, p)) for p in loc['outline']], 'outline'
 elif loc.get('plot'):
     number = int((re.findall(r'\d+', ZN.fold(loc['plot'])) or [0])[0]); written = (re.findall(r'\d+(?:\.\d+)?', ZN.fold((S.get('facts') or {}).get('land_area', '')).replace(',', '').replace('٬', '')) or [0])[0]
@@ -112,7 +112,9 @@ def cut(arr, r):
     return out
 L = {k: cut(v, R) for k, v in lines.items()}
 cblocks = [(a, n, [(x - LX, y - LY) for x, y in dq(f)]) for a, n, f in load('blocks') if abs(f[0] / 10 - LX) < R + 900 and abs(f[1] / 10 - LY) < R + 900]
-ROADS = [(r['w'], [(x - LX, y - LY) for x, y in dq(r['p'])]) for r in load('oroads')]; ROADS = [(w, P) for w, P in ROADS if len(P) > 1 and any(abs(x) < R + 200 and abs(y) < R + 200 for x, y in P)]
+OWN = [(min(15, max(6, r[0] - 8)), r[1:]) for v in ZONES.values() for r in v['streets']]  # streets of the zones, where OpenStreetMap has none; never called a main road
+ROADS = [(r['w'], [(x - LX, y - LY) for x, y in dq(r['p'])]) for r in load('oroads')]
+ROADS += [(w, [(x - LX, y - LY) for x, y in dq(a)]) for w, a in OWN]; ROADS = [(w, P) for w, P in ROADS if len(P) > 1 and any(abs(x) < R + 200 and abs(y) < R + 200 for x, y in P)]
 HOUSES = [(b, [(x - LX, y - LY) for x, y in dq(b['p'])]) for b in load('obld')]; HOUSES = [(b, P) for b, P in HOUSES if abs(P[0][0]) < 2600 and abs(P[0][1]) < 2600]
 # Factory land is drawn as closed shapes without a number, and the lanes inside a factory are on OpenStreetMap like streets: a compact
 # closed shape of the map that no through road crosses is somebody's land, never asphalt
@@ -183,9 +185,12 @@ want = [v for k, v in WAY.items() if say and k in say]
 def rank(e): return (sum(e['n'][0] * w[0] + e['n'][1] * w[1] for w in want) if want else 0) * 100 + (e['street'] or 0) * (.5 if opened else 0) + min(e['len'], 120) / 6
 long = lambda L: [e for e in L if e['len'] >= .35 * math.sqrt(area(PLOT))]  # a cut corner is not a front
 F = max(long(opened) or long(edges) or edges, key=rank); k = next(i for i, p in enumerate(PLOT) if list(p) == F['a']); PLOT = PLOT[k:] + PLOT[:k]; face = F['n']
+SAY = bool(want and opened) and not any(face[0] * w[0] + face[1] * w[1] > .5 for w in want)
 NAMES = ['شرقية', 'شمالية شرقية', 'شمالية', 'شمالية غربية', 'غربية', 'جنوبية غربية', 'جنوبية', 'جنوبية شرقية']
 side = lambda n: NAMES[round(math.degrees(math.atan2(n[1], n[0])) / 45) % 8]
+if SAY: NOTES.append(f'الواجهة المكتوبة «{say}» مفيش عليها شارع على الخريطة، فالواجهة في الفيديو {side(face)} زي الخريطة')
 A0 = area(PLOT); depth = max((F['a'][0] - p[0]) * face[0] + (F['a'][1] - p[1]) * face[1] for p in PLOT)  # as far back as the land goes, square to its front
+if len(PLOT) == 4 and .95 < A0 / max(1, F['len'] * depth) < 1.05: depth = (math.dist(PLOT[1], PLOT[2]) + math.dist(PLOT[3], PLOT[0])) / 2  # the length that is drawn along the side
 
 # ---------- the way in: the real streets of the map between the property and the nearest main road, or the point the person names ----------
 # location.route_from = "lat,lng" or a Google Maps link of the place the way should start at (a gate of the zone, the regional road)
@@ -283,7 +288,7 @@ OPEN = []
 for e in sorted((e for e in edges if e['open'] and e['len'] >= max(8, .3 * min(F['len'], depth))), key=lambda e: -e['len']):
     if all(e['n'][0] * o['n'][0] + e['n'][1] * o['n'][1] < .5 for o in OPEN): OPEN.append({'side': side(e['n']), 'len': e['len'], 'street': e['street'], 'n': e['n']})
 facts = {'area_map': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'side': side(face), 'street': ENV['report']['front_width'], 'open_sides': OPEN,
-         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'place_notes': NOTES, 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
+         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'place_notes': NOTES, 'shared': bool(row and row[4]), 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
 data = {'meta': {'plot': number or 0, 'area': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'look': 'classic', 'visual': 'cinema', 'intro': 'clouds', 'near_center': [0, 0], 'near_half': NEAR, 'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'main_roads': [], 'industrial': facts},
         'plot': [list(p) for p in PLOT], 'face': face, 'district_poly': [], 'landmarks': [], 'road_lines': [], 'route': W['line'] if W else [], 'buildings': buildings, 'trees': trees, 'R': R, 'env': ENV}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
