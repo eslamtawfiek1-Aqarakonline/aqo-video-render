@@ -106,9 +106,9 @@ const SCRIPT_MODES = [[/تلقاي|تلقائي|جوجل|auto/, 'auto'], [/نص/
 export function readRequest(text) {
   const rows = String(text || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(':').slice(1).join(':') || rows[0]);
   const type = Object.entries(TYPES).find(([, t]) => fold(t.ar) === head)?.[0] || askedIndustrial(rows[0] || '')?.type || Object.entries(TYPES).flatMap(([k, t]) => t.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || 'factory';
-  let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
+  let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).flatMap((f) => { const n = fold(f.ar), h = n.split(' / '); return h.length < 2 ? [[n, f]] : [[n, f], [h[0], f], [h[1], f], [`${h[0].split(' ')[0]} ${h[1]}`, f]]; }).sort((a, b) => b[0].length - a[0].length);
   // a later line about the same box replaces the earlier one, so an edit is simply added under the request. «السعر», «رقم الوحدة» are enough as names; a short name that fits two boxes is not guessed
-  const bare = (s) => s.replace(/(^|\s)ال/g, '$1'), named = (x) => { const s = fold(x).replace(/^خانه\s+/, ''), b = bare(s); const only = (a) => (a.length === 1 ? a[0] : null); return (names.find(([n]) => n === s) || (b.length > 2 && (only(names.filter(([n]) => bare(n).startsWith(b))) || only(names.filter(([n]) => bare(n).includes(b))))) || [])[1]; };
+  const bare = (s) => s.replace(/(^|\s)ال/g, '$1'), named = (x) => { const s = fold(x).replace(/^خانه\s+/, ''), b = bare(s); const only = (a) => (new Set(a.map((q) => q[1].k)).size === 1 ? a[0] : null); return (names.find(([n]) => n === s || bare(n) === b) || (b.length > 2 && (only(names.filter(([n]) => bare(n).startsWith(b))) || only(names.filter(([n]) => bare(n).includes(b))))) || [])[1]; };
   for (const row of rows.slice(1)) {
     if (/^المرفقات:/.test(row)) continue; if (/^مثال تجريبي/.test(row)) { demo = true; continue; }
     const drop = (a, k) => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); }, put = (f, hidden) => { drop(hide, f.k); drop(show, f.k); if (hidden) hide.push(f.k); else if (f.off) show.push(f.k); };

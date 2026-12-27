@@ -219,11 +219,14 @@ aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16
     const rows = String(text || "").replace(/\r/g, "").split("\n").map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(":").slice(1).join(":") || rows[0]);
     const type = Object.entries(TYPES).find(([, t2]) => fold(t2.ar) === head)?.[0] || askedIndustrial(rows[0] || "")?.type || Object.entries(TYPES).flatMap(([k, t2]) => t2.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || "factory";
     let demo;
-    const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
+    const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).flatMap((f) => {
+      const n2 = fold(f.ar), h = n2.split(" / ");
+      return h.length < 2 ? [[n2, f]] : [[n2, f], [h[0], f], [h[1], f], [`${h[0].split(" ")[0]} ${h[1]}`, f]];
+    }).sort((a, b) => b[0].length - a[0].length);
     const bare = (s) => s.replace(/(^|\s)ال/g, "$1"), named = (x) => {
       const s = fold(x).replace(/^خانه\s+/, ""), b = bare(s);
-      const only = (a) => a.length === 1 ? a[0] : null;
-      return (names.find(([n2]) => n2 === s) || b.length > 2 && (only(names.filter(([n2]) => bare(n2).startsWith(b))) || only(names.filter(([n2]) => bare(n2).includes(b)))) || [])[1];
+      const only = (a) => new Set(a.map((q) => q[1].k)).size === 1 ? a[0] : null;
+      return (names.find(([n2]) => n2 === s || bare(n2) === b) || b.length > 2 && (only(names.filter(([n2]) => bare(n2).startsWith(b))) || only(names.filter(([n2]) => bare(n2).includes(b)))) || [])[1];
     };
     for (const row of rows.slice(1)) {
       if (/^المرفقات:/.test(row)) continue;
@@ -324,7 +327,7 @@ aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16
     const photoOut = kinds("exterior"), photoIn = kinds("interior"), photoDet = kinds("detail"), photoLand = kinds("land"), nPhotos = photoOut.length + photoIn.length;
     const level = doc && photoOut.length && photoIn.length && val("eave") ? 4 : nPhotos ? 3 : detail && detail !== "concept" ? 2 : 1;
     const area = hide.includes("land_area") ? null : val("land_area") ? M(F.land_area, "land_area") : { k: "land_area", label: "مساحة الأرض", v: map.area_map, unit: "م²", approx: false };
-    if (val("land_area") && Math.abs(val("land_area") - map.area_map) / map.area_map > 0.15) notes.push(`المساحة المكتوبة ${val("land_area")} م² والمرسومة على الخريطة ${map.area_map} م²: راجع اللوكيشن`);
+    if (val("land_area") && Math.abs(val("land_area") - map.area_map) / map.area_map > 0.15) notes.push(`المساحة المكتوبة ${val("land_area")} م² والمرسومة على الخريطة ${map.area_map} م²: راجع رقم القطعة والمنطقة أو المساحة`);
     const front = hide.includes("land_front") ? null : M(F.land_front, "land_front") || { k: "land_front", label: "الواجهة", v: map.front, unit: "م", d: 1 }, depth = hide.includes("land_depth") ? null : M(F.land_depth, "land_depth") || (map.rect > 0.93 && map.rect < 1.03 ? { k: "land_depth", label: "العمق", v: map.depth, unit: "م", d: 1 } : null);
     const street = hide.includes("street") ? null : M(F.street, "street") || (map.street && map.street >= 5 && map.street <= 45 ? { k: "street", label: "عرض الشارع", v: Math.round(map.street), unit: "م", approx: true } : null);
     const wide = [M(F.built_area, "built_area"), M(F.open_area, "open_area"), M(F.ridge, "ridge"), M(F.eave, "eave")].filter(Boolean);
@@ -341,6 +344,7 @@ aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16
     const place = hide.includes("place") ? "" : P.place || "", number = hide.includes("plot") ? "" : String(P.number || val("plot") || "").trim(), block = seen("block") ? /^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v : "";
     const base0 = P.name || TYPES[type].ar, tag = number ? /[\u0621-\u064A]{3}/.test(number) ? number : `رقم ${number}` : "", name = base0, id2 = [tag && `${type === "land" ? "قطعة" : "وحدة"} ${tag}`.replace(/(قطعة|وحدة) (?=.*(قطعة|وحدة))/, ""), block].filter(Boolean).join("، ");
     const road = seen("main_road") ? String(F.main_road.v) : "", deal = seen("deal") ? F.deal.v : "", price = seen("price") ? { k: "price", label: "السعر", v: String(F.price.v), wide: String(F.price.v).length > LONG || void 0 } : null, note = seen("note") ? String(F.note.v) : "";
+    notes.push(...map.place_notes || []);
     if (map.route_note) notes.push(map.route_note);
     if (!map.way) notes.push("الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر");
     const open = (map.open_sides || []).filter((o) => o === +o || o.street >= 5), facing = open.length ? `واجهة ${map.side}` : "";
@@ -419,7 +423,8 @@ aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16
       hero: () => ({ kicker: [deal, place].filter(Boolean).join(" • "), title: name, sub: note.length <= 46 ? note : "", metrics: [price, area, M(F.built_area, "built_area"), M(F.ridge, "ridge") || M(F.eave, "eave"), M(F.power, "power")].filter(Boolean).slice(0, 3) })
     };
     TXT.specs = /* @__PURE__ */ ((old) => () => ({ ...old(), title: type === "land" ? "بيانات الأرض" : "بيانات المنشأة" }))(TXT.specs);
-    const dims = Object.fromEntries([["land_front", front], ["land_depth", depth], ...["width", "depth", "eave", "ridge"].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
+    const same = (m, real2) => m && Math.abs(m.v - real2) <= 0.15 * real2 ? m : null;
+    const dims = Object.fromEntries([["land_front", same(front, map.front)], ["land_depth", same(depth, map.depth)], ...["width", "depth", "eave", "ridge"].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
     const said = new Set(list.filter((s) => ["access", "street", "route"].includes(s.k)).flatMap((s) => (TXT[s.k]().metrics || []).map((m) => m.k)));
     const all = specs.filter((m) => !said.has(m.k)), PAGE = 6;
     let more = [];
