@@ -36,7 +36,7 @@ export function direct(P, SITE, photos = []) {
   const level = doc && photoOut.length && photoIn.length && val('eave') ? 4 : nPhotos ? 3 : detail && detail !== 'concept' ? 2 : 1;
   // ---------- facts ----------
   const area = hide.includes('land_area') ? null : val('land_area') ? M(F.land_area, 'land_area') : {k: 'land_area', label: 'مساحة الأرض', v: map.area_map, unit: 'م²', approx: false};
-  if (val('land_area') && Math.abs(val('land_area') - map.area_map) / map.area_map > .15) notes.push(`المساحة المكتوبة ${val('land_area')} م² والمرسومة على الخريطة ${map.area_map} م²: راجع اللوكيشن`);
+  if (val('land_area') && Math.abs(val('land_area') - map.area_map) / map.area_map > .15) notes.push(`المساحة المكتوبة ${val('land_area')} م² والمرسومة على الخريطة ${map.area_map} م²: راجع رقم القطعة والمنطقة أو المساحة`);
   const front = hide.includes('land_front') ? null : M(F.land_front, 'land_front') || {k: 'land_front', label: 'الواجهة', v: map.front, unit: 'م', d: 1}, depth = hide.includes('land_depth') ? null : M(F.land_depth, 'land_depth') || (map.rect > .93 && map.rect < 1.03 ? {k: 'land_depth', label: 'العمق', v: map.depth, unit: 'م', d: 1} : null);
   const street = hide.includes('street') ? null : M(F.street, 'street') || (map.street && map.street >= 5 && map.street <= 45 ? {k: 'street', label: 'عرض الشارع', v: Math.round(map.street), unit: 'م', approx: true} : null);
   const wide = [M(F.built_area, 'built_area'), M(F.open_area, 'open_area'), M(F.ridge, 'ridge'), M(F.eave, 'eave')].filter(Boolean);
@@ -51,7 +51,7 @@ export function direct(P, SITE, photos = []) {
   const place = hide.includes('place') ? '' : P.place || '', number = hide.includes('plot') ? '' : String(P.number || val('plot') || '').trim(), block = seen('block') ? (/^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v) : '';
   const base0 = P.name || TYPES[type].ar, tag = number ? (/[\u0621-\u064A]{3}/.test(number) ? number : `رقم ${number}`) : '', name = base0, id2 = [tag && `${type === 'land' ? 'قطعة' : 'وحدة'} ${tag}`.replace(/(قطعة|وحدة) (?=.*(قطعة|وحدة))/, ''), block].filter(Boolean).join('، ');
   const road = seen('main_road') ? String(F.main_road.v) : '', deal = seen('deal') ? F.deal.v : '', price = seen('price') ? {k: 'price', label: 'السعر', v: String(F.price.v), wide: String(F.price.v).length > LONG || undefined} : null, note = seen('note') ? String(F.note.v) : '';
-  if (map.route_note) notes.push(map.route_note); if (!map.way) notes.push('الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر');
+  notes.push(...(map.place_notes || [])); if (map.route_note) notes.push(map.route_note); if (!map.way) notes.push('الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر');
   // a side is called open, and the front gets its direction, only when the map has a real street there
   const open = (map.open_sides || []).filter((o) => o === +o || o.street >= 5), facing = open.length ? `واجهة ${map.side}` : '';
   // ---------- which scenes the data allows ----------
@@ -96,7 +96,8 @@ export function direct(P, SITE, photos = []) {
     hero: () => ({kicker: [deal, place].filter(Boolean).join(' • '), title: name, sub: note.length <= 46 ? note : '', metrics: [price, area, M(F.built_area, 'built_area'), M(F.ridge, 'ridge') || M(F.eave, 'eave'), M(F.power, 'power')].filter(Boolean).slice(0, 3)}),
   };
   TXT.specs = ((old) => () => ({...old(), title: type === 'land' ? 'بيانات الأرض' : 'بيانات المنشأة'}))(TXT.specs);
-  const dims = Object.fromEntries([['land_front', front], ['land_depth', depth], ...['width', 'depth', 'eave', 'ridge'].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
+  const same = (m, real) => (m && Math.abs(m.v - real) <= .15 * real ? m : null); // a written length is never drawn on an edge of another length
+  const dims = Object.fromEntries([['land_front', same(front, map.front)], ['land_depth', same(depth, map.depth)], ...['width', 'depth', 'eave', 'ridge'].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
   // a fact is said once: what the access scene shows is not repeated in the list
   const said = new Set(list.filter((s) => ['access', 'street', 'route'].includes(s.k)).flatMap((s) => (TXT[s.k]().metrics || []).map((m) => m.k))); const all = specs.filter((m) => !said.has(m.k)), PAGE = 6; let more = [];
   { const take = (L) => { const out = []; let cells = 0; while (L.length && cells + (L[0].wide ? 2 : 1) <= PAGE + (cells % 2 && L[0].wide ? -1 : 0)) { const m = L.shift(); cells += m.wide ? 2 : 1; out.push(m); } return out.sort((a, b) => (a.wide ? 1 : 0) - (b.wide ? 1 : 0)); }; specs.splice(0, 99, ...take(all)); if (all.length >= 2) more = take(all); if (all.length) notes.push(`بيانات كتير على مدة الفيديو، ومش هتتكتب: ${all.map((m) => m.label).join('، ')}`); }

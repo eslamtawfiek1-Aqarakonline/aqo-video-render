@@ -54,3 +54,9 @@ Voice (`voice` in the property file):
 ## From Telegram (trial wiring, on this branch only)
 
 `form.built.html` (made by `node scripts/industrial/form.mjs scripts/industrial/form.built.html <n8n address>`; rebuild it after any change of `form.html` or `fields.mjs`) is served by the n8n workflow «AQO · فيديو · 4 · الخط الصناعي». The request text is kept in the bot's table with its number; the files stay on Telegram. The bot starts CircleCI on this branch with `industrial: <number>` only, and `job.mjs` fetches the request, makes the film and sends it back. An edit («تعديل صناعي 3: السعر: …», «إخفاء السعر») is a line added under the request: the last line about a box wins. `industrial` is 0 for the land line, which runs exactly as before.
+
+## Plot numbers and zones
+
+A plot number belongs to one plot inside one industrial zone and repeats between zones, so `site.py` looks it up in the zone the request names (`zones.py`), never in another.
+The numbers and outlines of zones 1 to 8 and the warehouses strip are in `city/industrial.json.gz`, read from the master drawing by `scripts/plot/build_pack/industrial_zones.py <master.dxf>`.
+`python3 scripts/industrial/check_zones.py` tries every zone and every number (about 25 s). A number the drawing writes on several shapes is settled by the written land area, or asked about.

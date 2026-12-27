@@ -6,7 +6,7 @@ the same scene file the picture engine reads (src/auto/plot.json + public/auto/e
 
 Where the property is, in this order:
   location.outline   its own corners, map metres (from a survey drawing)
-  location.plot      plot number of the map (+ location.near = "lat,lng" when the number repeats)
+  location.plot      plot number of the map, inside the industrial zone the file names in `place` (zones.py); + location.near = "lat,lng"
   location.pin       "lat,lng" or a Google Maps link: the parcel of the map that holds the point
 location.route_from  where the way in starts ("lat,lng" or a link); without it: the nearest main road of the map
 Everything drawn around it (streets, curbs, buildings, green) is the city map. Nothing is invented here: what the map does not say is missing.
@@ -15,6 +15,7 @@ import argparse, gzip, heapq, json, math, os, random, re, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'plot'))
 import env_maps as EM
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import zones as ZN
 
 ap = argparse.ArgumentParser()
 ap.add_argument('file'); ap.add_argument('--out', default='.'); ap.add_argument('--city', default='city'); ap.add_argument('--quick', action='store_true')
@@ -48,7 +49,8 @@ def to_map(s):
     return x - OX, y - OY
 
 # ---------- the outline ----------
-plots, lines = load('plots'), load('lines')
+plots, lines, ZONES = load('plots'), load('lines'), ZN.load(A.city); seen = {(p[0], round(p[1] / 25), round(p[2] / 25)) for p in plots}; NOTES = []
+zoned = [r for v in ZONES.values() for r in v['plots'] if r[5]]  # rows of zones.py: [number, x, y, area, other numbers inside, outline]
 pin = to_map(loc['pin']) if loc.get('pin') else None; near = to_map(loc['near']) if loc.get('near') else pin
 def simplify(P, tol=0.25):
     P = P[:-1] if P[0] == P[-1] else P; out = list(P); go = True
@@ -72,17 +74,26 @@ def parcel_at(x, y):
 number = None
 if loc.get('outline'): SHAPE, how = [tuple(map(float, p)) for p in loc['outline']], 'outline'
 elif loc.get('plot'):
-    number = int(re.sub(r'\D', '', str(loc['plot'])) or 0); c = [p for p in plots if p[0] == number and len(p[6]) >= 6]
-    if not c: fail(f'قطعة رقم {number} مش موجودة على خريطة المدينة')
+    number = int((re.findall(r'\d+', ZN.fold(loc['plot'])) or [0])[0]); written = (re.findall(r'\d+(?:\.\d+)?', ZN.fold((S.get('facts') or {}).get('land_area', '')).replace(',', '').replace('٬', '')) or [0])[0]
+    try: row, NOTES = ZN.find(ZONES, S.get('place'), number, float(written), near)
+    except LookupError as e: fail(str(e))
+    c = {(p[0], p[1], p[2]): p for p in plots if p[0] == number and len(p[6]) >= 6}; c = list(c.values())  # some plots stand twice in the city pack
     if near: c.sort(key=lambda p: math.hypot(p[1] - near[0], p[2] - near[1]))
-    elif len(c) > 1:  # an industrial plot is a big one; still more than one = the person has to say which
-        big = [p for p in c if p[3] >= 900]; c = big or c
-        if len(c) > 1 and not loc.get('choice'): fail(f'رقم {number} متكرر {len(c)} مرات على الخريطة: ابعت لوكيشن قريب من القطعة')
-    p = c[max(0, int(loc.get('choice') or 1) - 1)]; SHAPE, how = dq(p[6]), 'plot'
+    if row and near and c and not ZN.zone_of(S.get('place')) and math.hypot(c[0][1] - near[0], c[0][2] - near[1]) + 60 < math.hypot(row[1] - near[0], row[2] - near[1]): row = None
+    if row: SHAPE = dq(row[5])
+    else:
+        if not c: fail(f'قطعة رقم {number} مش موجودة على خريطة المدينة')
+        if not near and len(c) > 1:  # an industrial plot is a big one; still more than one = the person has to say which
+            big = [p for p in c if p[3] >= 900]; c = big or c
+            if len(c) > 1: fail(f'رقم {number} متكرر {len(c)} مرات على الخريطة: اكتب اسم المنطقة الصناعية أو ابعت لوكيشن من جوه القطعة')
+        SHAPE = dq(c[0][6])
+        if not near: NOTES.append(f'القطعة اتاخدت بالرقم بس، لأن المنطقة المكتوبة «{S.get("place") or "-"}» مش من المناطق الصناعية اللي على الخريطة: راجع المكان')
+    how = 'plot'
 elif pin:
     hit = [p for p in plots if abs(p[1] - pin[0]) < 300 and abs(p[2] - pin[1]) < 300 and len(p[6]) >= 6 and inside(*pin, dq(p[6]))]
-    SHAPE = dq(min(hit, key=lambda p: p[3])[6]) if hit else parcel_at(*pin); how = 'pin'
-    if hit: number = min(hit, key=lambda p: p[3])[0]
+    zhit = [r for r in zoned if not r[4] and abs(r[1] - pin[0]) < 300 and abs(r[2] - pin[1]) < 300 and inside(*pin, dq(r[5]))]
+    SHAPE = dq(min(hit, key=lambda p: p[3])[6]) if hit else dq(min(zhit, key=lambda r: r[3])[5]) if zhit else parcel_at(*pin); how = 'pin'
+    if hit or zhit: number = min(hit or zhit, key=lambda p: p[3])[0]
     if not SHAPE: fail('اللوكيشن مش جوه قطعة مرسومة على الخريطة: ابعت رقم القطعة أو كروكي بالأبعاد')
 elif loc.get('pin'): fail('اللوكيشن مش مقروء: ابعت لينك خرائط جوجل من زرار المشاركة، أو الرقمين كده: 30.376432, 30.555957')
 else: fail('محتاج رقم القطعة أو اللوكيشن عشان أحدد مكان العقار على الخريطة')
@@ -153,6 +164,7 @@ for g in greens:  # only on land the map marks as green
         x, y = rnd.uniform(min(xs), max(xs)), rnd.uniform(min(ys), max(ys))
         if inside(x, y, g) and not inside(x, y, PLOT): trees.append([round(x, 1), round(y, 1), 0, round(.8 + rnd.random() * .7, 2)]); k -= 1
 blocks = [rel(dq(p[6])) for p in plots if abs(p[1] - LX) < R + 100 and abs(p[2] - LY) < R + 100 and p[3] < 40000 and len(p[6]) >= 6]
+blocks += [rel(dq(r[5])) for r in zoned if not r[4] and r[3] < 60000 and abs(r[1] - LX) < R + 100 and abs(r[2] - LY) < R + 100 and (r[0], round(r[1] / 25), round(r[2] / 25)) not in seen]
 blocks += [PLOT] + [[(round(x, 2), round(y, 2)) for x, y in g.exterior.coords[:-1]] for g in LAND]
 G = {'cblocks': cblocks, 'blocks': blocks, 'parcel': L['parcel'], 'road': L['road'], 'greens': greens, 'oroads': oroads, 'buildings': buildings, 'trees': trees[:14000]}
 
@@ -271,7 +283,7 @@ OPEN = []
 for e in sorted((e for e in edges if e['open'] and e['len'] >= max(8, .3 * min(F['len'], depth))), key=lambda e: -e['len']):
     if all(e['n'][0] * o['n'][0] + e['n'][1] * o['n'][1] < .5 for o in OPEN): OPEN.append({'side': side(e['n']), 'len': e['len'], 'street': e['street'], 'n': e['n']})
 facts = {'area_map': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'side': side(face), 'street': ENV['report']['front_width'], 'open_sides': OPEN,
-         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
+         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'place_notes': NOTES, 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
 data = {'meta': {'plot': number or 0, 'area': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'look': 'classic', 'visual': 'cinema', 'intro': 'clouds', 'near_center': [0, 0], 'near_half': NEAR, 'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'main_roads': [], 'industrial': facts},
         'plot': [list(p) for p in PLOT], 'face': face, 'district_poly': [], 'landmarks': [], 'road_lines': [], 'route': W['line'] if W else [], 'buildings': buildings, 'trees': trees, 'R': R, 'env': ENV}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
