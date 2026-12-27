@@ -38,6 +38,9 @@ WORDS = [([*P627, '--edits', 'الفاصل بين الزيتون واحد وال
          # the new picture engine: the land beside the asphalt, not on it, and a street of a believable width in front; without the switch nothing is added
          ([*P627, '--visual', 'cinema'], lambda m, L: m['visual'] == 'cinema' and m['env']['plot_on_street'] <= .01 and 3 <= m['env']['front_width'] <= 60),
          *[([*P627, '--visual', 'cinema', '--look', k], lambda m, L, k=k: m['look'] == k and m['env'] is not None) for k in ('model', 'blueprint', 'flat')],  # every style has the true streets
+         # the real map is the default: a typed area that is not the map's is a note, not the area of the video
+         ([*P627[:-1], '400'], lambda m, L: m['area'] == 209 and any('400' in t for t in m['mark_notes'])),
+         ([*P627], lambda m, L: not m['mark_notes']),
          ([*P627], lambda m, L: 'visual' not in m and m['env'] is None)]
 if len(sys.argv) > 1:  # only the plots whose arguments contain this text, e.g. check_plots.py 397
     REF, PICK, FAIL, SCENES, WORDS = [[t for t in L if sys.argv[1] in ' '.join(t[0])] for L in (REF, PICK, FAIL, SCENES, WORDS)]
