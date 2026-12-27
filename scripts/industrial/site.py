@@ -84,6 +84,7 @@ elif pin:
     SHAPE = dq(min(hit, key=lambda p: p[3])[6]) if hit else parcel_at(*pin); how = 'pin'
     if hit: number = min(hit, key=lambda p: p[3])[0]
     if not SHAPE: fail('اللوكيشن مش جوه قطعة مرسومة على الخريطة: ابعت رقم القطعة أو كروكي بالأبعاد')
+elif loc.get('pin'): fail('اللوكيشن مش مقروء: ابعت لينك خرائط جوجل من زرار المشاركة، أو الرقمين كده: 30.376432, 30.555957')
 else: fail('محتاج رقم القطعة أو اللوكيشن عشان أحدد مكان العقار على الخريطة')
 SHAPE = simplify(SHAPE); LX = sum(p[0] for p in SHAPE) / len(SHAPE); LY = sum(p[1] for p in SHAPE) / len(SHAPE)
 rel = lambda P: [(round(x - LX, 2), round(y - LY, 2)) for x, y in P]
