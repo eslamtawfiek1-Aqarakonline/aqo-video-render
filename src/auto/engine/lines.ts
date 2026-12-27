@@ -1,5 +1,4 @@
-// Thin, exact lines (plot edge, dimensions, volume frame): a set width on screen at any distance, never thinner than asked in metres
-// close by, drawn on from start to end. No glow, no neon.
+// Thin, exact lines (plot edge, dimensions, volume frame): a set width on screen at any distance, a little wider close by, drawn on from start to end. No glow, no neon.
 import * as THREE from 'three';
 export type Seg=[number,number,number,number,number,number];
 const all=new Set<THREE.ShaderMaterial>();
@@ -12,7 +11,7 @@ export function fatLines(segs:Seg[],o:{color?:string;px?:number;m?:number;loop?:
     vertexShader:`attribute vec3 bP; attribute vec3 kP; uniform float px; uniform float mt; uniform vec2 vp; uniform float y; varying float s; varying float e;
       void main(){ vec3 A=position,B=bP; A.y*=y; B.y*=y; vec4 a=projectionMatrix*modelViewMatrix*vec4(A,1.0), b=projectionMatrix*modelViewMatrix*vec4(B,1.0);
         float n=0.5; if(a.w<n&&b.w>n) a=mix(a,b,(n-a.w)/(b.w-a.w)); if(b.w<n&&a.w>n) b=mix(b,a,(n-b.w)/(a.w-b.w)); // a line that passes behind the camera
-        vec2 d=(b.xy/b.w-a.xy/a.w)*vp; d=length(d)<1e-4?vec2(1.0,0.0):normalize(d); vec4 q=kP.x<0.5?a:b; float w=max(px,mt*projectionMatrix[1][1]*vp.y*0.5/q.w)*0.5+0.7;
+        vec2 d=(b.xy/b.w-a.xy/a.w)*vp; d=length(d)<1e-4?vec2(1.0,0.0):normalize(d); vec4 q=kP.x<0.5?a:b; float w=clamp(mt*projectionMatrix[1][1]*vp.y*0.5/q.w,px,px*2.6)*0.5+0.7;
         q.xy+=(vec2(-d.y,d.x)*kP.y*w+d*(kP.x*2.0-1.0)*w*0.6)*2.0/vp*q.w; gl_Position=q; s=kP.z; e=kP.y*w; }`,
     fragmentShader:'uniform vec3 c; uniform float p; uniform float o; varying float s; varying float e; void main(){ if(s>p||p<=0.0) discard; gl_FragColor=vec4(c,o);\n#include <colorspace_fragment>\n}'});
   all.add(m);return {g,m};

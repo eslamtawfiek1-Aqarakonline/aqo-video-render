@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {mergeGeometries, mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {dress} from './atmos';
+import {SKIN, surface} from './skin';
 const R0=(seed:number)=>()=>{seed=Math.imul(seed^seed>>>15,1|seed)+0x6D2B79F5|0;return ((seed^seed>>>14)>>>0)/4294967296;};
 // aK: x = 0 bark, 1 leaf; y = how deep in the crown (0 dark, 1 outside)
 const tag=(g0:THREE.BufferGeometry,leaf:number,depth:(x:number,y:number,z:number)=>number)=>{const g=g0.index?g0.toNonIndexed():g0;const p=g.attributes.position,a=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){a[i*2]=leaf;a[i*2+1]=depth(p.getX(i),p.getY(i),p.getZ(i));}g.setAttribute('aK',new THREE.BufferAttribute(a,2));g.deleteAttribute('uv');return g;};
@@ -26,12 +27,12 @@ export function forest(trees:number[][],px:number,pz:number,uniforms:Record<stri
     vertHead:'attribute vec2 aK; varying vec2 vK; varying float vI; uniform float uPlan; uniform float uPlanR; uniform vec2 uP;',
     vert:`vK=aK; vec3 ip=vec3(instanceMatrix[3][0],0.0,instanceMatrix[3][2]); vI=fract(sin(dot(ip.xz,vec2(12.9898,78.233)))*43758.5453); transformed.x+=sin(uF*0.045+vI*6.3+position.y*0.4)*0.012*position.y; if(uPlan>0.001) transformed*=mix(1.0,max(0.001,1.0-smoothstep(uPlanR-50.0,uPlanR,length(ip.xz-uP))),uPlan);`,
     head:'varying vec2 vK; varying float vI;',
-    frag:`vec4 a=texture2D(uNz,vW.xz*0.34+vW.y*vec2(0.21,0.17)+vI), b=texture2D(uNz,vec2(vW.x+vW.z*0.6,vW.y+0.45*(vW.x-vW.z))*0.8+vI*3.0); float dist=length(vW-cameraPosition);
+    frag:surface(`vec4 a=texture2D(uNz,vW.xz*0.34+vW.y*vec2(0.21,0.17)+vI), b=texture2D(uNz,vec2(vW.x+vW.z*0.6,vW.y+0.45*(vW.x-vW.z))*0.8+vI*3.0); float dist=length(vW-cameraPosition);
       if(vK.x>0.5&&vK.x<1.5){ float rim=abs(dot(normalize(vWn),V)); float cut=(b.g*0.65+a.b*0.35); if(dist<420.0&&rim<0.52*cut) discard;
-        vec3 g=mix(vec3(0.026,0.044,0.018),vec3(0.085,0.112,0.042),vK.y*0.75+0.25*a.g); g=mix(g,vec3(0.095,0.098,0.050),step(0.72,vI)*0.45); g*=0.62+0.75*b.g; diffuseColor.rgb=g*(0.8+0.4*vI); aoK=0.35+0.65*vK.y; sunK=0.35+0.75*vK.y*(0.55+0.7*b.b);
+        vec3 g=mix(vec3(0.026,0.050,0.017),vec3(0.090,0.135,0.040),vK.y*0.75+0.25*a.g); g=mix(g,vec3(0.095,0.098,0.050),step(0.72,vI)*0.45); g*=0.62+0.75*b.g; diffuseColor.rgb=g*(0.8+0.4*vI); aoK=0.35+0.65*vK.y; sunK=0.35+0.75*vK.y*(0.55+0.7*b.b);
         glowK+=uSunCol*vec3(0.026,0.032,0.007)*pow(max(dot(V,uSun),0.0),3.0)*vK.y*b.g; }
       else if(vK.x>1.5){ float leaf=b.b; if(dist<260.0&&leaf<0.30) discard; diffuseColor.rgb=mix(vec3(0.035,0.052,0.020),vec3(0.100,0.118,0.048),vK.y)*(0.7+0.5*b.g); aoK=0.45+0.5*vK.y; glowK+=uSunCol*vec3(0.03,0.035,0.008)*pow(max(dot(V,uSun),0.0),3.0); }
-      else diffuseColor.rgb=vec3(0.20,0.145,0.095)*(0.6+0.7*b.g);`});
+      else diffuseColor.rgb=vec3(0.20,0.145,0.095)*(0.6+0.7*b.g);`,leafy?SKIN.leaf:SKIN.palm)});
   const leaf=mat('tree',true),pal=mat('palm',false);const o=new THREE.Object3D();const out:THREE.InstancedMesh[]=[];
   // in squares of the map, so what is behind the camera costs nothing
   const CELL=450;

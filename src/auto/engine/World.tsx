@@ -5,14 +5,15 @@ import * as THREE from 'three';
 import {useThree} from '@react-three/fiber';
 import {BUILDINGS, TREES, PLOT, FACE_ROT} from '../mapAuto';
 import {Ground, GU} from './ground';
-import {cityGeometry, cityMaterial} from './buildings';
+import {cityGeometry, cityMaterial, RISE as GROWS} from './buildings';
 import {forest} from './trees';
 import {houseGeometry, houseMaterial, houseDepth, HU} from './house';
 import {Light, setLight, skyMaterial, installGrade, U} from './atmos';
 import {setLineView} from './lines';
+import {SKIN} from './skin';
 installGrade();
 
-export type WorldState={light:Light;pos:number[];tgt:number[];rise:number;plan:number;planR:number;house:number;exposure?:number};
+export type WorldState={light:Light;pos:number[];tgt:number[];rise:number;plan:number;planR:number;house:number;exposure?:number;real?:number};
 const RISE={uRise:{value:1}};
 const lx=new THREE.Vector3(),ly=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
 let shadowKey='';
@@ -23,13 +24,13 @@ export const World:React.FC<{f:number;s:WorldState}>=({f,s})=>{
     const cm=cityMaterial(un),cells=new Map<string,any[]>();for(const b of BUILDINGS){const k=Math.floor(b.p[0][0]/400)+','+Math.floor(b.p[0][1]/400);(cells.get(k)||cells.set(k,[]).get(k)!).push(b);} // squares: only what is in the picture is worked on
     const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});dm.customProgramCacheKey=()=>'aqo-city-depth';dm.onBeforeCompile=q=>{Object.assign(q.uniforms,un,{uF:U.uF});
       q.vertexShader=q.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aS; uniform float uF; uniform float uRise; uniform float uPlan; uniform float uPlanR; uniform vec2 uP;').replace('#include <begin_vertex>',`#include <begin_vertex>
-        float gk=clamp((uF-aS.y)/34.0,0.0,1.0); gk=1.0-pow(1.0-gk,3.0); transformed.y*=mix(1.0,max(gk,0.001),uRise); if(uPlan>0.001) transformed.y*=mix(1.0,max(0.02,1.0-smoothstep(uPlanR-60.0,uPlanR+4.0,length(position.xz-uP))),uPlan);`);};
+        ${GROWS}`);};
     const city=[...cells.values()].map(L=>{const m=new THREE.Mesh(cityGeometry(L,PLOT.cx,PLOT.cz),cm);m.castShadow=m.receiveShadow=true;m.customDepthMaterial=dm;m.renderOrder=-28;return m;});
     const house=new THREE.Mesh(houseGeometry(),houseMaterial());house.customDepthMaterial=houseDepth();house.castShadow=house.receiveShadow=true;house.position.set(PLOT.cx,0.14,PLOT.cz);house.rotation.y=FACE_ROT;house.frustumCulled=false;house.renderOrder=-30;
     return {sun,hemi,city,house,trees:forest(TREES,PLOT.cx,PLOT.cz,un),sky:skyMaterial()};},[]);
-  const l=setLight(s.light,f);RISE.uRise.value=s.rise;GU.uPlan.value=s.plan;GU.uPlanR.value=s.planR;HU.uBuild.value=s.house;o.house.visible=s.house>0.001;
+  const l=setLight(s.light,f);U.uRl.value=s.real??0;RISE.uRise.value=s.rise;GU.uPlan.value=s.plan;GU.uPlanR.value=s.planR;HU.uBuild.value=s.house;o.house.visible=s.house>0.001;
   setLineView(size.width,size.height);
-  gl.toneMapping=THREE.CustomToneMapping;gl.toneMappingExposure=(s.exposure??1.22)*(1+0.55*l.n);gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;
+  gl.toneMapping=THREE.CustomToneMapping;gl.toneMappingExposure=(s.exposure??SKIN.exposure??1.22)*(1+0.55*l.n);gl.shadowMap.enabled=true;gl.shadowMap.type=THREE.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;
   scene.fog=new THREE.Fog(new THREE.Color(l.haze[0],l.haze[1],l.haze[2]),2500,14000); // for the marks and lines that are not dressed
   // the shadow follows what the camera looks at, moved in whole shadow pixels so edges never crawl
   o.sun.color.setRGB(l.sun[0],l.sun[1],l.sun[2]);const day=l.sun[0]>0.02;o.sun.castShadow=day;o.sun.intensity=1;

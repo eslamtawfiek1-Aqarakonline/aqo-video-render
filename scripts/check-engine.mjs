@@ -24,7 +24,7 @@ let wrong = 0, seen = 0, high = 0; const hid = [];
 const dir = process.argv[2], only = process.argv[3];
 for (const x of fs.readdirSync(dir).filter((f) => f.endsWith('.json') && (!only || f.includes(only)))) {
   const D = JSON.parse(fs.readFileSync(`${dir}/${x}`, 'utf8')), bad = []; if (!D.env) { console.log('FAIL', x, 'no street data'); wrong++; continue; }
-  D.meta.visual = 'cinema'; seen++;
+  D.meta.visual = 'cinema'; D.meta.look = ['classic', 'model', 'blueprint', 'flat'][(seen >> 2) % 4]; seen++; // every style on plots of every area
   const real = {...D.meta, landmarks: D.landmarks}, r = planDuration({plot: real, want: Number(process.argv[4]) || [30, 45, 60, 90][seen % 4]});
   const plot = {...D, landmarks: r.plot.landmarks}; const {plan, timing} = direct({seed: 'check', plot, TM: r.timing});
   const ctx = vm.createContext({DATA: {plot, timing, shots: plan}, console, Float32Array, Uint8Array, performance}); let E;
@@ -57,6 +57,10 @@ for (const x of fs.readdirSync(dir).filter((f) => f.endsWith('.json') && (!only 
   const F = Math.round(T.orbit + (T.junction - T.orbit) * 0.62); for (const f of [F, T.junction - 4]) { const q = hs.map((c) => project(camAt(f), c)); if (E.stages.houseGrow(f) < 0.99) bad.push('the house is not finished in time'); if (q.some((c) => c.z < 0 || Math.abs(c.x) > 1 || Math.abs(c.y) > 0.82)) bad.push(`frame ${f}: the house is cut`); }
   { const q = P.map((c) => project(camAt(T.numbers - 20), [c[0], 0, c[1]])); if (q.some((c) => c.z < 0 || Math.abs(c.x) > 1 || Math.abs(c.y) > 0.9)) bad.push('the land is cut while its edge is drawn'); }
   { const f = T.numbers + 60 < T.orbit ? T.numbers + 60 : T.orbit - 5, p = camAt(f), F0 = E.map.FACE; const v = [p.pos[0] - E.map.PLOT.cx, p.pos[2] - E.map.PLOT.cz], a = Math.acos((v[0] * F0[0] + v[1] * F0[1]) / Math.hypot(...v)) * 180 / Math.PI; if (a > 25) bad.push(`area number seen from ${Math.round(a)}° aside`); }
+  if (D.meta.look === 'blueprint') { // the drawing is real wherever the house stands, and everywhere in the last picture
+    const far = Math.max(...hs.map((c) => Math.hypot(c[0] - E.map.PLOT.cx, c[2] - E.map.PLOT.cz))); for (let f = T.orbit; f < T.routes; f += 3) if (E.stages.houseGrow(f) > 0.001 && E.stages.realR(f) < far + 1) { bad.push(`frame ${f}: the house stands outside the real part`); break; }
+    if (E.stages.realR(T.orbit - 8) || E.stages.realR(T.outro) < 3300) bad.push('the sheet does not open at the right time'); }
+  else if (E.stages.realR(T.outro)) bad.push('only the sheet turns real');
   const h = E.cinema.REPORT; hid.push(h.hidden); if (h.street.pitch > 0.06) high++;
   if (bad.length) { wrong++; console.log('FAIL', x, [...new Set(bad)].slice(0, 6).join(' | ')); }
 }

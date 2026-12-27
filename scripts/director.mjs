@@ -217,13 +217,14 @@ export function direct({script = '', direction = '', seed = 1, plot, TM}) {
     if (p.light) { carry = p.light; return; }
     p.light = carry || (areaIdx >= 0 && i >= areaIdx ? pattern[1] : pattern[0]);
   });
-  // drawn styles (look.mjs) have one steady light; say so if he asked for a sunset or a night
-  const steady = FIXED_LIGHT.includes(meta.look);
+  // the drawn styles of the earlier engine have one steady light; say so if he asked for a sunset or a night. In the new engine
+  // (meta.visual) every style has its own day, sunset and night, so what he asks for is done
+  const steady = FIXED_LIGHT.includes(meta.look) && !meta.visual;
   if (steady) {
     if (dirLights.length || Object.values(cams).some((c) => c.light)) notes.push(`شكل ${LOOK_AR[meta.look]} إضاءته ثابتة، فالإضاءة المطلوبة ماتطبقتش (لو عايزها اكتب «شكل واقعي»)`);
     parts.forEach((p) => { p.light = 'day'; });
   }
-  if (!steady && INTRO_NIGHT(meta) && parts[0].light !== 'night') notes.push('المقدمة ليلية (المدينة بتنور) والإضاءة اللي طلبتها بتبدأ بعدها');
+  if (!steady && !meta.visual && INTRO_NIGHT(meta) && parts[0].light !== 'night') notes.push('المقدمة ليلية (المدينة بتنور) والإضاءة اللي طلبتها بتبدأ بعدها');
 
   // lengths: asked seconds win (within limits), the rest stretch/shrink; total stays the same, intro is fixed
   const fps = TM.fps || 30;

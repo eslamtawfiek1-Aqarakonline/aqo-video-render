@@ -3,6 +3,7 @@
 // and openings of each style are in kits.tsx. `classic` = the realistic cinematic video.
 import {META} from './mapAuto';
 import type {LabelTheme} from '../textures';
+import {V2} from './engine/switch';
 export type LookId='classic'|'model'|'blueprint'|'flat';
 export type Look={
   id:LookId;
@@ -43,5 +44,6 @@ export const LK:Look=LOOKS[(META.look as LookId)]||LOOKS.classic;
 export const CLASSIC=LK.id==='classic';
 // the longer lens stands further back so the framing stays exactly what the camera move asked for
 const tan=(deg:number)=>Math.tan(deg*Math.PI/360);
-export const LENS=tan(52)/tan(LK.fov);
+// (the new engine works out its own distances and uses the same lens for every style)
+export const LENS=V2?1:tan(52)/tan(LK.fov);
 export const lensFov=(fov:number)=>Math.atan(tan(fov)/LENS)*360/Math.PI;

@@ -7,11 +7,11 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 // classic = the realistic video of the new picture engine. golden = the earlier realistic one (sunset glow), kept so that two
-// realistic videos need not look the same (Islam, Dec 26). To gen_plot.py both are the look «classic»; engineOf says which engine.
+// realistic videos need not look the same (Islam, Dec 26). To gen_plot.py both are the look «classic». engineOf: only golden is drawn by the earlier engine.
 export const MAIN = ['classic', 'model', 'blueprint', 'flat'];
 export const LOOKS = [...MAIN, 'golden'];
 export const LOOK_AR = {classic: 'الواقعي السينمائي', model: 'الماكيت', blueprint: 'المخطط الهندسي', flat: 'الكرتوني الملون', golden: 'الذهبي الكلاسيكي'};
-export const engineOf = (look) => (look === 'golden' ? {look: 'classic', visual: ''} : {look, visual: look === 'classic' ? 'cinema' : ''});
+export const engineOf = (look) => (look === 'golden' ? {look: 'classic', visual: ''} : {look, visual: 'cinema'});
 export const FIXED_LIGHT = ['model', 'blueprint', 'flat']; // studio light / drawings: no sunset or night
 
 // Words are compared the way people type them, not letter by letter: ى=ي, ة=ه, أإآ=ا, no harakat, no tatweel, no hidden marks.

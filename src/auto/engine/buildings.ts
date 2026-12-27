@@ -3,6 +3,7 @@
 // per pixel, no extra geometry); parapets, stair rooms and water tanks on the roofs; real balconies on the buildings around the plot.
 import * as THREE from 'three';
 import {dress} from './atmos';
+import {SKIN, GROW, surface} from './skin';
 
 export const FLOOR=3.2, BAY=3.5;
 export const NEAR_R=360; // m from the plot: balconies and roof tanks are real geometry
@@ -56,13 +57,13 @@ export function cityGeometry(list:any[],px:number,pz:number){
   return m.geo();
 }
 const HEAD=`varying vec4 vA; varying vec2 vS; uniform float uPlan; uniform float uPlanR; uniform vec2 uP;
-vec3 wallCol(float k){ return k<0.20?vec3(0.585,0.475,0.335):k<0.36?vec3(0.50,0.375,0.25):k<0.50?vec3(0.655,0.575,0.46):k<0.62?vec3(0.445,0.33,0.225):k<0.74?vec3(0.70,0.64,0.54):k<0.86?vec3(0.56,0.42,0.29):k<0.94?vec3(0.60,0.52,0.42):vec3(0.42,0.245,0.165); }
+vec3 wallCol(float k){ return k<0.20?vec3(0.64,0.555,0.425):k<0.36?vec3(0.56,0.43,0.30):k<0.50?vec3(0.73,0.675,0.575):k<0.62?vec3(0.50,0.385,0.275):k<0.74?vec3(0.79,0.755,0.68):k<0.86?vec3(0.62,0.50,0.365):k<0.94?vec3(0.60,0.52,0.42):vec3(0.42,0.245,0.165); }
 float box2(vec2 p,vec2 c,vec2 h,float a){vec2 q=abs(p-c)-h;return (1.0-smoothstep(-a,a,q.x))*(1.0-smoothstep(-a,a,q.y));}`;
 const FRAG=`
   float seed=vS.x, kind=floor(vA.w+0.5); vec3 col=wallCol(seed); vec3 col2=wallCol(fract(seed*7.31+0.17)); float px=max(fwidth(vW.y),length(fwidth(vW.xz)));
   vec3 T=vec3(-vWn.z,0.0,vWn.x); float u=vA.x, y=vW.y, H=vA.z, len=vA.y;
   vec4 nz=texture2D(uNz,vec2(dot(vW,T)*0.13+seed*9.0,vW.y*0.11)); vec4 nf4=texture2D(uNz,vec2(dot(vW,T),vW.y)*0.9);
-  vec3 wall=col*(0.86+0.28*nz.r)*(0.95+0.10*nf4.b);
+  vec3 wall=col*(0.92+0.16*nz.r)*(0.95+0.10*nf4.b);
   if(kind<0.5){
     float nf=max(1.0,floor(H/3.2+0.5)), fh=H/nf, nb=max(1.0,floor(len/3.5+0.5)), bw=len/nb; float bi=floor(clamp(u/bw,0.0,nb-0.01)), fi=floor(y/fh); vec2 p=vec2(u-(bi+0.5)*bw,y-fi*fh);
     float st=fract(seed*13.7); float mid=floor(nb*0.5);
@@ -94,7 +95,7 @@ const FRAG=`
     vec3 far=mix(wall,vec3(0.10,0.105,0.115),0.80);
     diffuseColor.rgb=mix(wall,mix(far,op,det),hole); sunK=mix(1.0,mix(0.45,lit*mix(0.55,1.0,pane),det),hole); aoK=mix(1.0,mix(0.55,0.72,pane),hole);
     glowK+=skyCol(rf)*fz*0.85*mix(hole*0.35,gl,det)+uSunCol*pow(max(dot(rf,uSun),0.0),420.0)*1.6*gl;
-    float on=step(0.56,fract(hw*7.7)); vec3 wc=mix(vec3(1.0,0.60,0.26),vec3(1.0,0.80,0.55),step(0.6,fract(hw*3.7))); glowK+=uLamp*on*wc*mix(hole*0.95,pane*(1.0-fr)*hole*(0.42+0.55*fract(hw*11.0))*(1.0-0.45*cur),det);
+    float on=step(0.56,fract(hw*7.7)); vec3 wc=mix(vec3(1.0,0.60,0.26),vec3(1.0,0.80,0.55),step(0.6,fract(hw*3.7))); glowK+=uLamp*on*wc*mix(hole*1.7,pane*(1.0-fr)*hole*(0.42+0.55*fract(hw*11.0))*(1.0-0.45*cur),det);
     aoK*=mix(0.52,1.0,smoothstep(0.0,2.6,y)); aoK*=1.0-0.30*(1.0-smoothstep(0.0,0.5,abs(y-H-0.02)))*step(y,H);
     if(bal) aoK*=0.80;
   } else if(kind<1.5){ vec4 r=texture2D(uNz,vW.xz*0.12+seed); bool flat_=vWn.y>0.5; diffuseColor.rgb=flat_?mix(vec3(0.42,0.375,0.315),vec3(0.52,0.44,0.34),step(0.5,fract(seed*4.4)))*(0.72+0.5*r.g):wall; aoK=flat_?0.88:0.8; }
@@ -104,8 +105,10 @@ const FRAG=`
   else { diffuseColor.rgb=vec3(0.72,0.72,0.70); }
   if(uPlan>0.001){ float ed=uPlanR; float on=uPlan*smoothstep(ed,ed+8.0,length(vW.xz-uP)); diffuseColor.rgb*=1.0-on; glowK=mix(glowK,vec3(0.95,0.88,0.78)*(vWn.y>0.5?1.05:0.72+0.22*max(dot(vWn,uSun),0.0)),on); }
 `;
+// how a building arrives: a wave from the plot outward (opening of the cinema version), or one after the other
+export const RISE=`float gk=clamp((uF-aS.y)/34.0,0.0,1.0); gk=1.0-pow(1.0-gk,3.0); transformed.y*=mix(1.0,max(gk,0.001),uRise);
+      if(uPlan>0.001){ float k=1.0-smoothstep(uPlanR-60.0,uPlanR+4.0,length(position.xz-uP)); if(uPlan<1.0) k=mix(1.0,k,uPlan); ${GROW} }`;
 export function cityMaterial(uniforms:Record<string,{value:any}>){
   return dress(new THREE.MeshLambertMaterial({color:'#fff'}),'city',{uniforms,vertHead:'attribute vec4 aW; attribute vec2 aS; varying vec4 vA; varying vec2 vS; uniform float uRise; uniform float uPlan; uniform float uPlanR; uniform vec2 uP;',
-    vert:`vA=aW; vS=aS; float gk=clamp((uF-aS.y)/34.0,0.0,1.0); gk=1.0-pow(1.0-gk,3.0); transformed.y*=mix(1.0,max(gk,0.001),uRise);
-      if(uPlan>0.001) transformed.y*=mix(1.0,max(0.02,1.0-smoothstep(uPlanR-60.0,uPlanR+4.0,length(position.xz-uP))),uPlan);`,head:HEAD,frag:FRAG});
+    vert:`vA=aW; vS=aS; ${RISE}`,head:HEAD,frag:surface(FRAG,SKIN.city)});
 }
