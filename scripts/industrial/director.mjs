@@ -14,12 +14,13 @@ const PLAN = {
   office:    [['site', 8], ['photo:exterior', 9], ['facade', 9], ['photo:interior', 10], ['dimensions', 7], ['details', 6], ['specs', 7], ['access', 5], ['hero', 9]],
 };
 PLAN.workshop = PLAN.unit; PLAN.mixed = PLAN.factory;
-const LEN = {site: 150, street: 150, around: 125, boundary: 150, structure: 110, facade: 135, dimensions: 150, interior: 190, photo: 105, details: 120, access: 135, specs: 135, hero: 120};
+const LEN = {site: 150, street: 150, around: 125, boundary: 150, structure: 110, facade: 135, dimensions: 150, interior: 190, photo: 105, details: 120, access: 135, route: 180, specs: 135, hero: 120};
 const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(0), 16777619)) >>> 0, 2166136261);
-const M = (f, k, label) => f && f.v ? {k, label: label || f.ar, v: f.v, unit: f.unit, approx: f.approx || undefined, d: f.d || undefined} : null;
+const M = (f, k, label) => f && f.v && !f.hidden ? {k, label: label || f.ar, v: f.plain ? String(f.v) : f.v, unit: f.unit, approx: f.approx || undefined, d: f.d || undefined} : null;
+const LONG = 19, TOO_LONG = 44; // letters: longer than the first takes a whole row of the panel, longer than the second is not written
 
 export function direct(P, SITE, photos = []) {
-  const type = TYPES[P.type] ? P.type : 'factory', {facts: F, left} = readFacts(type, P.facts); const val = (k) => F[k]?.v || 0, notes = [...left];
+  const type = TYPES[P.type] ? P.type : 'factory', hide = P.hide || [], {facts: F, left} = readFacts(type, P.facts, hide, P.show); const val = (k) => F[k]?.v || 0, seen = (k) => (F[k]?.hidden ? 0 : val(k)), notes = [...left];
   const map = SITE.meta.industrial, kinds = (k) => photos.filter((p) => p.kind === k && p.ok !== false);
   // ---------- the building: shown as architecture only from a drawing; from sizes alone it is a plain volume; otherwise it is absent ----------
   let volumes = [], detail = null;
@@ -34,41 +35,50 @@ export function direct(P, SITE, photos = []) {
   // 1 map only, 2 + building from a drawing or sizes, 3 real photos, 4 drawing + photos outside and inside + heights
   const level = doc && photoOut.length && photoIn.length && val('eave') ? 4 : nPhotos ? 3 : detail && detail !== 'concept' ? 2 : 1;
   // ---------- facts ----------
-  const area = val('land_area') ? M(F.land_area, 'land_area') : {k: 'land_area', label: 'مساحة الأرض', v: map.area_map, unit: 'م²', approx: false};
+  const area = hide.includes('land_area') ? null : val('land_area') ? M(F.land_area, 'land_area') : {k: 'land_area', label: 'مساحة الأرض', v: map.area_map, unit: 'م²', approx: false};
   if (val('land_area') && Math.abs(val('land_area') - map.area_map) / map.area_map > .15) notes.push(`المساحة المكتوبة ${val('land_area')} م² والمرسومة على الخريطة ${map.area_map} م²: راجع اللوكيشن`);
-  const front = M(F.land_front, 'land_front') || {k: 'land_front', label: 'الواجهة', v: map.front, unit: 'م', d: 1}, depth = M(F.land_depth, 'land_depth') || (map.rect > .93 && map.rect < 1.03 ? {k: 'land_depth', label: 'العمق', v: map.depth, unit: 'م', d: 1} : null);
-  const street = M(F.street, 'street') || (map.street && map.street >= 5 && map.street <= 45 ? {k: 'street', label: 'عرض الشارع', v: Math.round(map.street), unit: 'م', approx: true} : null);
+  const front = hide.includes('land_front') ? null : M(F.land_front, 'land_front') || {k: 'land_front', label: 'الواجهة', v: map.front, unit: 'م', d: 1}, depth = hide.includes('land_depth') ? null : M(F.land_depth, 'land_depth') || (map.rect > .93 && map.rect < 1.03 ? {k: 'land_depth', label: 'العمق', v: map.depth, unit: 'م', d: 1} : null);
+  const street = hide.includes('street') ? null : M(F.street, 'street') || (map.street && map.street >= 5 && map.street <= 45 ? {k: 'street', label: 'عرض الشارع', v: Math.round(map.street), unit: 'م', approx: true} : null);
   const wide = [M(F.built_area, 'built_area'), M(F.open_area, 'open_area'), M(F.ridge, 'ridge'), M(F.eave, 'eave')].filter(Boolean);
-  const SHOWN = new Set(['land_area', 'built_area', 'open_area', 'ridge', 'eave', 'street']);
-  const YES = {water: 'مياه', gas: 'غاز طبيعي', sewage: 'صرف', truck: 'دخول تريلات', skylight: 'إضاءة طبيعية'};
-  const specs = FIELDS.filter((f) => F[f.k]?.v && F[f.k].show && !SHOWN.has(f.k) && !(f.k === 'columns' && /فيه/.test(F[f.k].v))).sort((a, b) => F[a.k].show - F[b.k].show)
-    .map((f) => typeof F[f.k].v === 'number' ? M(F[f.k], f.k) : {k: f.k, label: YES[f.k] || f.ar, v: YES[f.k] ? 'متاح' : F[f.k].v});
-  const onMain = !!map.way?.on, way = map.way && !onMain && map.way.m > 60 ? map.way : null, name = P.name || TYPES[type].ar;
+  const SHOWN = new Set(['land_area', 'built_area', 'open_area', 'ridge', 'eave', 'street', 'deal', 'price']);
+  const YES = {water: 'مياه', gas: 'غاز طبيعي', sewage: 'صرف', truck: 'دخول تريلات', skylight: 'إضاءة طبيعية', corner: 'ناصية'};
+  for (const [k, f] of Object.entries(F)) if (typeof f.v === 'string' && f.show && !f.hidden && f.v.length > TOO_LONG) { notes.push(`${f.ar}: الكلام طويل فمش هيتكتب، خليه أقل من ${TOO_LONG} حرف`); f.hidden = true; }
+  const specs = FIELDS.filter((f) => F[f.k]?.v && !F[f.k].hidden && F[f.k].show && !SHOWN.has(f.k) && !(f.k === 'columns' && /فيه/.test(F[f.k].v))).sort((a, b) => F[a.k].show - F[b.k].show)
+    .map((f) => typeof F[f.k].v === 'number' ? M(F[f.k], f.k) : {k: f.k, label: YES[f.k] || f.ar, v: f.k === 'corner' ? 'أيوه' : YES[f.k] ? 'متاح' : F[f.k].v, wide: !YES[f.k] && F[f.k].v.length > LONG || undefined});
+  const door = M(F.door_w, 'door_w') && M(F.door_h, 'door_h') ? {k: 'door', label: 'الباب الرئيسي', v: `${val('door_w')} × ${val('door_h')} م`} : null; if (door) specs.splice(Math.min(4, specs.length), 0, door);
+  const onMain = !!map.way?.on, way = map.way && !onMain && map.way.m > 60 ? map.way : null;
+  // the number and the zone are written only when the person leaves them on
+  const place = hide.includes('place') ? '' : P.place || '', number = hide.includes('plot') ? '' : String(P.number || val('plot') || '').trim(), block = seen('block') ? (/^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v) : '';
+  const base0 = P.name || TYPES[type].ar, tag = number ? (/[\u0621-\u064A]{3}/.test(number) ? number : `رقم ${number}`) : '', name = base0, id2 = [tag && `${type === 'land' ? 'قطعة' : 'وحدة'} ${tag}`.replace(/(قطعة|وحدة) (?=.*(قطعة|وحدة))/, ''), block].filter(Boolean).join('، ');
+  const road = seen('main_road') ? String(F.main_road.v) : '', deal = seen('deal') ? F.deal.v : '', price = seen('price') ? {k: 'price', label: 'السعر', v: String(F.price.v), wide: String(F.price.v).length > LONG || undefined} : null, note = seen('note') ? String(F.note.v) : '';
+  if (map.route_note) notes.push(map.route_note); if (!map.way) notes.push('الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر');
   // a side is called open, and the front gets its direction, only when the map has a real street there
   const open = (map.open_sides || []).filter((o) => o === +o || o.street >= 5), facing = open.length ? `واجهة ${map.side}` : '';
   // ---------- which scenes the data allows ----------
   const can = {
     site: true, street: type === 'land' && !!map.street && open.length > 0, around: map.big_near >= 8, boundary: true, structure: steel, facade: detail === 'documented' || detail === 'mass', dimensions: !!V && detail !== 'concept' && !!val('width') && !!val('eave'),
-    interior: indoors, 'photo:exterior': photoOut.length > 0, 'photo:interior': photoIn.length > 0, 'photo:land': photoLand.length > 0, details: photoDet.length > 1, access: !!way || onMain || (doc && !!P.building.gates?.length && !!street), specs: specs.length > 1, hero: true};
+    interior: indoors, 'photo:exterior': photoOut.length > 0, 'photo:interior': photoIn.length > 0, 'photo:land': photoLand.length > 0, details: photoDet.length > 1, route: !!way && way.m >= 150 && (SITE.route || []).length > 2, access: !!way || onMain || (doc && !!P.building.gates?.length && !!street), specs: specs.length > 1, hero: true};
   const T = TIERS[P.tier] || TIERS.premium, seed = hash(`${name}|${map.area_map}|${P.id || ''}`);
-  let list = PLAN[type].filter(([k]) => can[k]).map(([k, w], i) => ({k, w, i}));
+  // a real way along the streets is worth a scene of its own: the camera follows it from the main road to the property
+  const len = {...LEN, route: Math.round(Math.min(225, Math.max(165, 145 + (way?.m || 0) * .06)))};
+  let list = PLAN[type].map(([k, w]) => (k === 'access' && can.route ? ['route', w + 2.5] : [k, w])).filter(([k]) => can[k]).map(([k, w], i) => ({k, w, i}));
   if (level >= 3) for (const s of list) if (s.k.startsWith('photo')) s.w += 2;        // real pictures go before models
   if (level >= 3 && can['photo:interior'] && can.interior) for (const s of list) if (s.k === 'structure') s.w -= 1;
-  while (list.length > T.max || list.reduce((s, x) => s + LEN[x.k.split(':')[0]], 0) + OUTRO > T.cap * FPS) { const m = list.filter((s) => s.k !== 'hero' && s.k !== 'site').sort((a, b) => a.w - b.w || b.i - a.i)[0]; if (!m || list.length < 4) break; list = list.filter((s) => s !== m); }
+  while (list.length > T.max || list.reduce((s, x) => s + len[x.k.split(':')[0]], 0) + OUTRO > T.cap * FPS) { const m = list.filter((s) => s.k !== 'hero' && s.k !== 'site').sort((a, b) => a.w - b.w || b.i - a.i)[0]; if (!m || list.length < 4) break; list = list.filter((s) => s !== m); }
   // ---------- order: never the same film twice, never a jump that makes no sense ----------
   const at = (k) => list.findIndex((s) => s.k === k), move = (k, to) => { const i = at(k); if (i < 0) return; const [s] = list.splice(i, 1); list.splice(Math.max(1, Math.min(list.length - 1, to)), 0, s); };
   if (seed % 3 === 1 && at('dimensions') > 0 && at('facade') > 0) move('dimensions', at('facade') + 1);
-  if (seed % 3 === 2 && at('access') > 0) move('access', 1);
+  if (seed % 3 !== 0 && at('route') > 0) move('route', 1); else if (seed % 3 === 2 && at('access') > 0) move('access', 1);
   if (at('structure') > 0 && at('facade') > 0) { move('structure', at('facade')); if (at('structure') > at('facade')) move('structure', at('facade')); }  // the frame first, then what covers it
   if (at('interior') > 0 && at('photo:interior') > 0) move('photo:interior', at('interior') + (at('photo:interior') > at('interior') ? 1 : 0)); // the door opens on the model, then the real place
   if (at('photo:exterior') > 0 && at('facade') > 0) move('photo:exterior', at('facade') + (at('photo:exterior') > at('facade') ? 1 : 0));
   if (at('photo:interior') > 0 && at('photo:exterior') > at('photo:interior')) move('photo:exterior', at('photo:interior'));                              // outside before inside
   // ---------- time ----------
-  const room = T.sec * FPS - OUTRO, base = list.reduce((s, x) => s + LEN[x.k.split(':')[0]], 0), sc = Math.min(1.18, Math.max(.80, room / base));
+  const room = T.sec * FPS - OUTRO, base = list.reduce((s, x) => s + len[x.k.split(':')[0]], 0), sc = Math.min(1.18, Math.max(.80, room / base));
   const real = P.demo ? 'مكان صور العميل' : 'صور حقيقية'; // a stand-in is never called a real photo
   const TXT = {
-    site: () => ({kicker: P.place, title: name, sub: `${area.approx ? 'حوالي ' : ''}${area.v.toLocaleString('en')} م²`}),
-    street: () => ({kicker: 'من الشارع', title: facing || 'الأرض من الشارع', metrics: [street, val('truck') && {k: 'truck', label: 'دخول تريلات', v: 'متاح'}].filter(Boolean)}),
+    site: () => ({kicker: [id2, place].filter(Boolean).join(' • '), title: name, sub: area ? `${area.approx ? 'حوالي ' : ''}${area.v.toLocaleString('en')} م²` : ''}),
+    street: () => ({kicker: 'من الشارع', title: facing || 'الأرض من الشارع', metrics: [street, seen('truck') && {k: 'truck', label: 'دخول تريلات', v: 'متاح'}].filter(Boolean)}),
     around: () => ({kicker: 'المحيط', title: 'وسط منطقة صناعية', metrics: [{k: 'near', label: 'مبنى كبير في محيط 500 م', v: map.big_near, unit: ''}], note: 'من بيانات الخريطة'}),
     boundary: () => ({kicker: 'حدود الأرض', title: open.length > 1 ? (open.length > 2 ? 'مفتوحة على 3 شوارع' : 'مفتوحة على شارعين') : facing || 'الحدود على الخريطة', metrics: [area, front, depth].filter(Boolean)}),
     structure: () => ({kicker: 'الهيكل', title: 'جمالون حديد', metrics: [V.w && !(V.w > 34) && val('columns') && /غير/.test(fold(F.columns.v)) ? {k: 'span', label: 'بحر من غير أعمدة', v: V.w, unit: 'م', d: 1} : null].filter(Boolean)}),
@@ -79,17 +89,23 @@ export function direct(P, SITE, photos = []) {
     'photo:interior': () => ({kicker: real, title: 'المبنى من جوه', photos: photoIn.slice(0, 2)}),
     'photo:land': () => ({kicker: real, title: 'الأرض على الطبيعة', photos: photoLand.slice(0, 2)}),
     details: () => ({kicker: 'التفاصيل', title: 'عن قرب', photos: photoDet.slice(0, 3)}),
-    access: () => ({kicker: 'الوصول', title: onMain ? 'على طريق رئيسي مباشرة' : way ? 'الطريق للشارع الرئيسي' : 'الدخول والخروج', metrics: [onMain && M(F.gates, 'gates'), onMain && val('truck') && {k: 'truck', label: 'دخول تريلات', v: 'متاح'}, way && {k: 'way', label: 'لأقرب طريق رئيسي', v: Math.round(way.m / 10) * 10, unit: 'م', approx: true}, list.some((s) => s.k === 'street') ? null : street].filter(Boolean)}),
+    route: () => ({kicker: 'الوصول', title: road ? `من ${road} لحد الموقع` : way.named ? 'الطريق لحد الموقع' : 'من الطريق الرئيسي لحد الموقع', from: road || (way.named ? 'بداية المسار' : 'الطريق الرئيسي'), note: 'المسار على شوارع الخريطة الفعلية',
+      metrics: [{k: 'way', label: 'طول الطريق', v: Math.round(way.m / 10) * 10, unit: 'م', approx: true}, list.some((s) => s.k === 'street') ? null : street, seen('truck') && !list.some((s) => s.k === 'street') && {k: 'truck', label: 'دخول تريلات', v: 'متاح'}].filter(Boolean)}),
+    access: () => ({kicker: 'الوصول', from: road || 'الطريق الرئيسي', title: onMain ? (road ? `على ${road} مباشرة` : 'على طريق رئيسي مباشرة') : way ? 'الطريق للشارع الرئيسي' : 'الدخول والخروج', metrics: [onMain && M(F.gates, 'gates'), onMain && seen('truck') && {k: 'truck', label: 'دخول تريلات', v: 'متاح'}, way && {k: 'way', label: 'لأقرب طريق رئيسي', v: Math.round(way.m / 10) * 10, unit: 'م', approx: true}, list.some((s) => s.k === 'street') ? null : street].filter(Boolean)}),
     specs: () => ({kicker: 'المرافق والتجهيز', title: 'جاهزة للتشغيل', metrics: specs}),
-    hero: () => ({kicker: P.place, title: name, metrics: [area, M(F.built_area, 'built_area'), M(F.ridge, 'ridge') || M(F.eave, 'eave'), M(F.power, 'power')].filter(Boolean).slice(0, 3)}),
+    hero: () => ({kicker: [deal, place].filter(Boolean).join(' • '), title: name, sub: note.length <= 46 ? note : '', metrics: [price, area, M(F.built_area, 'built_area'), M(F.ridge, 'ridge') || M(F.eave, 'eave'), M(F.power, 'power')].filter(Boolean).slice(0, 3)}),
   };
   TXT.specs = ((old) => () => ({...old(), title: type === 'land' ? 'بيانات الأرض' : 'بيانات المنشأة'}))(TXT.specs);
   const dims = Object.fromEntries([['land_front', front], ['land_depth', depth], ...['width', 'depth', 'eave', 'ridge'].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
   // a fact is said once: what the access scene shows is not repeated in the list
-  const said = new Set(list.filter((s) => s.k === 'access' || s.k === 'street').flatMap((s) => (TXT[s.k]().metrics || []).map((m) => m.k))); specs.splice(0, 99, ...specs.filter((m) => !said.has(m.k)).slice(0, 6)); if (specs.length < 2) list = list.filter((s) => s.k !== 'specs');
+  const said = new Set(list.filter((s) => ['access', 'street', 'route'].includes(s.k)).flatMap((s) => (TXT[s.k]().metrics || []).map((m) => m.k))); const all = specs.filter((m) => !said.has(m.k)), PAGE = 6; let more = [];
+  { const take = (L) => { const out = []; let cells = 0; while (L.length && cells + (L[0].wide ? 2 : 1) <= PAGE + (cells % 2 && L[0].wide ? -1 : 0)) { const m = L.shift(); cells += m.wide ? 2 : 1; out.push(m); } return out.sort((a, b) => (a.wide ? 1 : 0) - (b.wide ? 1 : 0)); }; specs.splice(0, 99, ...take(all)); if (all.length >= 2) more = take(all); if (all.length) notes.push(`بيانات كتير على مدة الفيديو، ومش هتتكتب: ${all.map((m) => m.label).join('، ')}`); }
+  if (specs.length < 2) list = list.filter((s) => s.k !== 'specs'); if (more.length < 2) more = [];
   const golden = ['hero']; let f = 0; const scenes = list.map((s, i) => {
-    const [id, kind] = s.k.split(':'), len = Math.round(LEN[id] * sc * (id === 'photo' && (TXT[s.k]().photos.length > 1) ? 1.35 : 1)); const o = {id, at: f, len, light: id === 'interior' ? 'interior' : golden.includes(id) ? 'golden' : 'daylight', ...TXT[s.k](), side: 1, seed: (seed >> i) & 7}; void kind; f += len; return o; });
+    const [id, kind] = s.k.split(':'), n = Math.round(len[id] * sc * (id === 'photo' && (TXT[s.k]().photos.length > 1) ? 1.35 : 1)); const o = {id, at: f, len: n, light: id === 'interior' ? 'interior' : golden.includes(id) ? 'golden' : 'daylight', ...TXT[s.k](), side: 1, seed: (seed >> i) & 7}; void kind; f += n; return o; });
+  // more facts than one panel holds: a second panel, on the same camera move going on
+  const si = scenes.findIndex((s) => s.id === 'specs'); if (si > 0 && more.length) { const a = scenes[si], add = Math.round(len.specs * sc * .9); if (f + add + OUTRO <= T.cap * FPS) { scenes.splice(si + 1, 0, {...a, at: a.at + a.len, len: add, title: 'وكمان', metrics: more, page: 2}); for (const s of scenes.slice(si + 2)) s.at += add; f += add; } else notes.push(`بيانات كتير على مدة الفيديو، ومش هتتكتب: ${more.map((m) => m.label).join('، ')}`); }
   const sg = seed & 1 ? 1 : -1; for (const s of scenes) s.side = sg; // one side of the property for the whole film: the eye never loses its place
-  return {film: {end: f + OUTRO, outro: f, demo: !!P.demo, type, typeName: TYPES[type].ar, level, tier: P.tier || 'premium', name, place: P.place || '', detail, volumes, main, fence: doc ? P.building.fence || null : null, gates: doc ? P.building.gates || [] : [], yard: doc && !!P.building.yard,
-    scenes, key: [area, M(F.built_area, 'built_area'), M(F.ridge, 'ridge') || M(F.eave, 'eave'), M(F.power, 'power')].filter(Boolean).slice(0, 3), dims, phones: P.phones || ['01095092519', '01042447989'], opening: 'plan'}, notes, level};
+  return {film: {end: f + OUTRO, outro: f, demo: !!P.demo, type, typeName: TYPES[type].ar, level, tier: P.tier || 'premium', name, place: [id2, place].filter(Boolean).join(' • '), zone: place, unitName: id2, deal, note: note.length <= 90 ? note : '', detail, volumes, main, fence: doc ? P.building.fence || null : null, gates: doc ? P.building.gates || [] : [], yard: doc && !!P.building.yard,
+    scenes, key: [price && !price.wide ? price : null, area, M(F.built_area, 'built_area'), M(F.ridge, 'ridge') || M(F.eave, 'eave'), M(F.power, 'power')].filter(Boolean).slice(0, 3), dims, phones: P.phones || ['01095092519', '01042447989'], opening: 'plan'}, notes, level};
 }

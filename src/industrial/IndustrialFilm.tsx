@@ -19,7 +19,7 @@ export const IndustrialFilm:React.FC=()=>{
   useEffect(()=>{Promise.all(['700 40px Changa','500 40px Cairo','700 40px Cairo','900 40px Cairo'].map(x=>(document as any).fonts.load(x,'أبج 123'))).finally(()=>{setReady(true);continueRender(h);});},[h]);
   const i=sceneAt(f),s=SC[i],next=SC[i+1],prev=SC[i-1],f3=frame3D(f),show=f<FILM.outro;const three=is3D(s);
   const wipe=wiped(i)&&f>=next.at-WIPE?ease((f-(next.at-WIPE))/WIPE)*0.5:prev&&wiped(i-1)&&f<s.at+WIPE?0.5+0.5*ease((f-s.at)/WIPE):0;
-  const topShade=show&&three?1:0;const mock=FILM.volumes.length>0&&three&&s.id!=='access'&&s.id!=='around';
+  const topShade=show&&three?1:0;const mock=FILM.volumes.length>0&&three&&s.id!=='access'&&s.id!=='route'&&s.id!=='around';
   return <AbsoluteFill style={{background:C.graphite}}>
     {f3!==null&&ready&&<AbsoluteFill style={{filter:'contrast(1.10) saturate(1.10) brightness(1.03)'}}><ThreeCanvas width={1080} height={1920} camera={{fov:38,position:[0,500,500]}} gl={{antialias:true,preserveDrawingBuffer:true}} shadows><Three f={f3}/></ThreeCanvas></AbsoluteFill>}
     {show&&topShade>0&&<div style={{position:'absolute',left:0,top:0,width:'100%',height:660,background:'linear-gradient(180deg,rgba(16,23,29,0.50),rgba(16,23,29,0.30) 52%,rgba(16,23,29,0))'}}/>}

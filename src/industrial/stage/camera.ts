@@ -2,7 +2,7 @@
 // 60 m2 workshop and a 20,000 m2 factory are both framed whole with a margin. The moves between two views are one continuous travel.
 import {Easing} from 'remotion';
 import {fitDist, from, travel, pace, hidden, lift, V, Pose, FAZ, dirOf} from '../../auto/engine/fit';
-import {ROUTE, META} from '../../auto/mapAuto';
+import {ROUTE as WAY, META} from '../../auto/mapAuto';
 import {FILM, SC, Scene, sceneAt, is3D} from '../film';
 import {LAND, CORNERS, world, local, V3} from '../frame';
 import {roofY, Volume} from '../assets/hall';
@@ -19,6 +19,20 @@ const view=(pts:V[],tgt:V,az:number,pitch:number,fov:number,w:number,h:number)=>
 const FOV=38; // a calm lens (about 50 mm): straight walls stay straight
 // a clear side to look from: of the azimuths around the wished one, the one where no neighbour stands in the way
 // and as low as the street allows: across a narrow street the camera climbs until the roofs in front of it no longer hide the property
+// the way in, from the main road to the property: the camera flies over the real streets behind a point of light. The line it follows is the
+// street line with its corners taken wide, so it turns slowly; it ends on the view of the land in front of it
+const LINE:V[]=(()=>{const P=[...WAY].reverse() as number[][],out:V[]=[];for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/4));for(let k=i>1?1:0;k<=n;k++)out.push([lerp(a[0],b[0],k/n),0,lerp(a[1],b[1],k/n)]);}return out;})();
+export const WAY_LEN=LINE.length*4;
+export const onWay=(t:number):V=>{const x=clamp01(t)*(LINE.length-1),i=Math.min(LINE.length-2,Math.floor(x));return LINE[i].map((v,k)=>lerp(v,LINE[i+1][k],x-i)) as V;};
+export const rideAt=(k:number)=>ease(clamp01((k-0.05)/0.80)); // how much of the way is behind the light at k = 0..1 of the scene
+const RIDE=LINE.length>3?(()=>{const T=LINE.length-1,H=Math.min(150,Math.max(74,WAY_LEN*0.18)),sig=H*0.9/4,at=(x:number):V=>{if(x<0){const d=Math.min(T,6);return [LINE[0][0]+(LINE[0][0]-LINE[d][0])*-x/d,0,LINE[0][2]+(LINE[0][2]-LINE[d][2])*-x/d];}if(x>T){const k=Math.min(1,(x-T)*4/Math.max(20,Math.hypot(HOME[0]-LINE[T][0],HOME[2]-LINE[T][2])));return LINE[T].map((v,i)=>lerp(v,HOME[i],k)) as V;}const i=Math.min(T-1,Math.floor(x));return LINE[i].map((v,k)=>lerp(v,LINE[i+1][k],x-i)) as V;};
+  const smooth=(x:number,s:number):V=>{let w=0;const r:V=[0,0,0];for(let i=-12;i<=12;i++){const g=Math.exp(-i*i/32),q=at(x+i*s/4);w+=g;for(let k=0;k<3;k++)r[k]+=q[k]*g;}return r.map(v=>v/w) as V;};
+  const yawAt=(x:number)=>{const a=smooth(x-H*0.55/4,sig),b=smooth(x+H*0.55/4,sig);return Math.atan2(a[2]-b[2],a[0]-b[0]);}; // from ahead back to the camera
+  const N=60,yaw:number[]=[];for(let i=0;i<=N;i++){let y=yawAt(T*i/N);if(i)while(y-yaw[i-1]>Math.PI)y-=2*Math.PI;if(i)while(y-yaw[i-1]<-Math.PI)y+=2*Math.PI;yaw.push(y);}
+  for(let r=0;r<3;r++)for(let i=1;i<N;i++)yaw[i]=(yaw[i-1]+2*yaw[i]+yaw[i+1])/4;
+  const end=(az:number)=>{let d=az-FAZ;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return FAZ+Math.max(-0.75,Math.min(0.75,d));};
+  const Z=view(ground,HOME,end(yaw[N]),0.62,FOV,0.62,0.34);
+  return (p:number):Pose=>{const u=rideAt(p),x=u*T,j=Math.min(N-1,Math.floor(u*N)),az=lerp(yaw[j],yaw[j+1],u*N-j),l=onWay(u),t0=smooth(x+H*0.10/4,sig*0.45),off=Math.hypot(t0[0]-l[0],t0[2]-l[2]),most=H*0.12,hold=off>0.01?most*Math.tanh(off/most)/off:1,t=l.map((v,i)=>v+(t0[i]-v)*hold) as V;const q=from(t,az,0.66+0.10*(1-u),H/Math.sin(0.70),FOV);const k=ease((p-0.70)/0.30);return k>0?travel(q,Z,k,1.3):q;};})():null;
 const cache=new Map<string,[number,number]>();const SEE=[...ground,world(CORNERS[0][0]*0.4,1,CORNERS[0][1]),world(CORNERS[1][0]*0.4,1,CORNERS[1][1])] as V[];
 const clear=(key:string,wish:number,span:number,lo:number,make:(az:number,pt:number)=>Pose):[number,number]=>{if(!cache.has(key)){let best:[number,number]=[wish,lo],cost=1e9;for(let j=0;j<=10;j++){const pt=lo+j*0.045;if(1.5*(pt-lo)>=cost)break;for(let i=0;i<=8;i++){const az=wish+((i%2?1:-1)*Math.ceil(i/2)/4)*span;const c=hidden(make(az,pt),SEE)*1.6+0.30*Math.abs(az-wish)/span+1.5*(pt-lo);if(c<cost-1e-6){cost=c;best=[az,pt];}}}cache.set(key,best);}return cache.get(key)!;};
 const raw=(s:Scene,k:number):Pose=>{const sg=s.side||1,p=pace(k,0.25);
@@ -34,12 +48,13 @@ const raw=(s:Scene,k:number):Pose=>{const sg=s.side||1,p=pace(k,0.25);
       const P=low?near:all,t=mid(P),tg:V=[t[0],TOP*0.42,t[2]];const lo=s.id==='facade'?0.115:0.20;const [az0,pt]=clear(s.id+sg,FAZ+sg*0.52,0.40,lo,(a,q)=>view(P,tg,a,q,FOV,0.86,0.5));return view(P,tg,az0+sg*lerp(0.20,-0.14,p),lerp(pt+0.09,pt,p),FOV,0.88,0.5);}
     case 'interior':{const v=MAIN!,H=roofY(v,v.x*0,0);const L=v.d,z1=v.z+L/2-Math.min(3,L*0.08),z0=v.z+L/2-Math.min(L*0.34,24);const x=v.x+sg*v.w*lerp(v.w>34?0.20:0.04,v.w>34?0.25:0.12,p),y=lerp(2.0,Math.min(3.4,H*0.42),p);const z=lerp(z1,z0,p);
       const a=world(x,y,z),b=world(v.x+sg*v.w*(v.w>34?0.13:0.02)-sg*v.w*0.07*p,lerp(H*0.36,H*0.44,p),z-Math.min(L*0.5,24));return {pos:a,tgt:b,fov:lerp(62,66,p)};}
-    case 'access':{const R=(ROUTE.length>1?ROUTE:[]).map(q=>[q[0],0,q[1]] as V);const far=R.length?Math.max(...R.map(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2]))):0;const P=[...ground,...R.filter(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2])<=Math.max(160,far))],t=mid(P);return view(P,t,FAZ+sg*lerp(0.30,0.02,p),lerp(0.80,0.72,p),FOV,0.74,0.44);}
-    case 'specs':{const P=built.length?built:ground,t=mid(P),tg:V=[t[0],TOP*0.4,t[2]];const [az0,pt]=clear('specs'+sg,FAZ-sg*0.7,0.35,0.24,(a,q)=>view(P,tg,a,q,FOV,0.7,0.3));const q=view(P,tg,az0+sg*lerp(-0.12,0.14,p),pt+0.02,FOV,0.84,0.30);return {...q,tgt:[tg[0],tg[1],tg[2]]};}
+    case 'access':{const R=(WAY.length>1?WAY:[]).map(q=>[q[0],0,q[1]] as V);const far=R.length?Math.max(...R.map(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2]))):0;const P=[...ground,...R.filter(q=>Math.hypot(q[0]-HOME[0],q[2]-HOME[2])<=Math.max(160,far))],t=mid(P);return view(P,t,FAZ+sg*lerp(0.30,0.02,p),lerp(0.80,0.72,p),FOV,0.74,0.44);}
+    case 'route':return RIDE!(p);
+    case 'specs':{const P=built.length?built:ground,t=mid(P),tg:V=[t[0],TOP*0.4,t[2]];const [az0,pt]=clear('specs'+sg,FAZ-sg*0.7,0.35,0.24,(a,q)=>view(P,tg,a,q,FOV,0.7,0.3));const q=view(P,tg,az0+sg*(s.page===2?lerp(0.14,0.34,p):lerp(-0.12,0.14,p)),pt+0.02,FOV,0.84,0.30);return {...q,tgt:[tg[0],tg[1],tg[2]]};}
     default:{const P=built.length?built:ground,t=mid(P),tg:V=[t[0],TOP*0.40,t[2]];const [az0,pt]=clear('hero'+sg,FAZ+sg*0.42,0.45,built.length?0.115:0.34,(a,q)=>view(P,tg,a,q,FOV,0.74,0.4));const q=view(P,tg,az0+sg*lerp(-0.16,0.12,p),lerp(pt,pt+0.055,p),FOV,lerp(0.90,0.72,p),0.42);return q;}
   }};
 // height of the picture's middle: titles stand at the top and cards at the bottom, so the subject sits a little above the centre
-const frameUp=(q:Pose,s:Scene):Pose=>{if(s.id==='interior'||s.id==='site'||s.id==='around'||s.id==='street')return q;const L=Math.hypot(q.pos[0]-q.tgt[0],q.pos[1]-q.tgt[1],q.pos[2]-q.tgt[2]);const d=L*Math.tan((q.fov||FOV)*Math.PI/360)*(s.id==='specs'?0.40:0.10);return {...q,pos:[q.pos[0],q.pos[1]-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7)),q.pos[2]],tgt:[q.tgt[0],q.tgt[1]-d*0.5-Math.max(0,d*0.5-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7))),q.tgt[2]]};};
+const frameUp=(q:Pose,s:Scene):Pose=>{if(s.id==='interior'||s.id==='site'||s.id==='around'||s.id==='street'||s.id==='route')return q;const L=Math.hypot(q.pos[0]-q.tgt[0],q.pos[1]-q.tgt[1],q.pos[2]-q.tgt[2]);const d=L*Math.tan((q.fov||FOV)*Math.PI/360)*(s.id==='specs'?0.40:0.10);return {...q,pos:[q.pos[0],q.pos[1]-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7)),q.pos[2]],tgt:[q.tgt[0],q.tgt[1]-d*0.5-Math.max(0,d*0.5-Math.min(d*0.5,Math.max(0,q.pos[1]-1.7))),q.tgt[2]]};};
 const poseOf=(i:number,f:number):Pose=>{const s=SC[i];return frameUp(raw(s,(f-s.at)/s.len),s);};
 // the way into the hall: in front of the open door, on its axis, then through it. The boundary wall never stands between the camera and
 // the door: the stop is inside the wall where the yard is deep enough, and the wall is always crossed well above its top

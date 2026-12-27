@@ -8,6 +8,7 @@ Where the property is, in this order:
   location.outline   its own corners, map metres (from a survey drawing)
   location.plot      plot number of the map (+ location.near = "lat,lng" when the number repeats)
   location.pin       "lat,lng" or a Google Maps link: the parcel of the map that holds the point
+location.route_from  where the way in starts ("lat,lng" or a link); without it: the nearest main road of the map
 Everything drawn around it (streets, curbs, buildings, green) is the city map. Nothing is invented here: what the map does not say is missing.
 """
 import argparse, gzip, heapq, json, math, os, random, re, sys
@@ -173,16 +174,23 @@ NAMES = ['شرقية', 'شمالية شرقية', 'شمالية', 'شمالية 
 side = lambda n: NAMES[round(math.degrees(math.atan2(n[1], n[0])) / 45) % 8]
 A0 = area(PLOT); depth = max((F['a'][0] - p[0]) * face[0] + (F['a'][1] - p[1]) * face[1] for p in PLOT)  # as far back as the land goes, square to its front
 
-# ---------- the way out: along the street centrelines to the nearest wide road ----------
-def way():
+# ---------- the way in: the real streets of the map between the property and the nearest main road, or the point the person names ----------
+# location.route_from = "lat,lng" or a Google Maps link of the place the way should start at (a gate of the zone, the regional road)
+START, START_NOTE = None, ''
+if loc.get('route_from'):
+    q = to_map(loc['route_from']); START = q and (q[0] - LX, q[1] - LY)
+    if not START: START_NOTE = 'لوكيشن بداية المسار مش واضح، فالمسار اتحسب من أقرب طريق رئيسي'
+    elif math.hypot(*START) > 2300: START, START_NOTE = None, 'بداية المسار أبعد من 2.3 كم، فالمسار اتحسب من أقرب طريق رئيسي'
+MAIN_W, FM = 16, [(F['a'][0] + F['b'][0]) / 2, (F['a'][1] + F['b'][1]) / 2]
+length = lambda P: sum(math.dist(a, b) for a, b in zip(P, P[1:]))
+def on_lines():
+    """along the street centrelines of OpenStreetMap"""
     N, E = {}, {}; key = lambda p: (round(p[0] / 2), round(p[1] / 2))
     for w, P in oroads:
         for a, b in zip(P, P[1:]):
             ka, kb = key(a), key(b); N.setdefault(ka, a); N.setdefault(kb, b); d = math.dist(a, b)
             E.setdefault(ka, []).append((d, kb, w)); E.setdefault(kb, []).append((d, ka, w))
-    m = [(F['a'][0] + F['b'][0]) / 2, (F['a'][1] + F['b'][1]) / 2]; best = None; fn = F['n']; fw = max(F['street'] or 0, 0)
-    # a front street of 25 m and more between its curbs is a main road itself: the property stands on it
-    if fw >= 25: return {'line': [m, [m[0] + fn[0] * min(fw / 2, 22), m[1] + fn[1] * min(fw / 2, 22)]], 'm': 0, 'w': round(fw), 'on': True}
+    m, fn = FM, F['n']; best = None
     for w, P in oroads:
         for a, b in zip(P, P[1:]):
             d = seg_d(*m, a, b); L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 or 1; t = max(0, min(1, ((m[0] - a[0]) * (b[0] - a[0]) + (m[1] - a[1]) * (b[1] - a[1])) / L2))
@@ -190,21 +198,69 @@ def way():
             if best is None or d < best[0]: best = (d, a, b, w)
     if best is None or best[0] > 45: return None
     dx, dy = best[2][0] - best[1][0], best[2][1] - best[1][1]; t = max(0, min(1, ((m[0] - best[1][0]) * dx + (m[1] - best[1][1]) * dy) / (dx * dx + dy * dy or 1)))
-    foot = (best[1][0] + dx * t, best[1][1] + dy * t); top = max(w for w, _ in oroads); need = min(16, top); Q = []; D = {}; back = {}
-    if best[3] >= need: return {'line': [m, foot], 'm': round(best[0]), 'w': best[3], 'on': True}
+    foot = (best[1][0] + dx * t, best[1][1] + dy * t); Q = []; D = {}; back = {}; goal = None
+    if START:
+        goal = min(N, key=lambda u: math.dist(N[u], START))
+        if math.dist(N[goal], START) > 60: return None
+    elif best[3] >= MAIN_W: return {'line': [m, foot], 'm': round(best[0]), 'w': best[3], 'on': True}
     for e in (best[1], best[2]): D[key(e)] = math.dist(foot, e); back[key(e)] = None; heapq.heappush(Q, (D[key(e)], key(e)))
     while Q:
         d, u = heapq.heappop(Q)
         if d > D[u]: continue
-        if d > 3500: return None
-        if any(w >= need for _, _, w in E[u]):
+        if d > 4500: return None
+        if u == goal or (goal is None and any(w >= MAIN_W for _, _, w in E[u])):
             P = [N[u]]; v = u
             while back[v] is not None: v = back[v]; P.append(N[v])
-            P += [foot, m]; P.reverse(); return {'line': [[round(x, 1), round(y, 1)] for x, y in P], 'm': round(d + best[0]), 'w': need, 'on': False}
+            P += [foot, m]; P.reverse(); return {'line': P, 'm': round(d + best[0]), 'w': MAIN_W, 'on': False}
         for l, v, _ in E[u]:
             if d + l < D.get(v, 1e9): D[v] = d + l; back[v] = u; heapq.heappush(Q, (d + l, v))
     return None
+def on_asphalt():
+    """where OpenStreetMap has no line yet (the new industrial zone): over the street surface the engineering map itself draws"""
+    from scipy import ndimage as nd
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import dijkstra
+    wide = [P for w, P in oroads if w >= MAIN_W]; near_w = min((seg_d(0, 0, a, b) for P in wide for a, b in zip(P, P[1:])), default=1e9)
+    far = math.hypot(*START) if START else near_w
+    if far > 2300: return None
+    half = min(2500, max(700, far * 1.15 + 350)); sh = EM.Sheet(half, 0, 0, int(half)); r = EM.streets(sh, cblocks, blocks, L['parcel'], L['road'], greens, oroads)
+    goal = np.zeros_like(r)
+    if START: gx, gy = sh.at(*START); yy, xx = np.ogrid[:sh.n, :sh.n]; goal = (xx - gx) ** 2 + (yy - gy) ** 2 < (30 * sh.k) ** 2
+    else: goal = sh.draw(lines=wide, width=6)
+    own = sh.draw(polys=[PLOT]); join = EM.closed(r, 9 * sh.k) & ~sh.draw(polys=blocks)  # a drawn median or stop line is crossed, a block of land never
+    s2 = 2; cut2 = lambda a: a[:a.shape[0] // s2 * s2, :a.shape[1] // s2 * s2].reshape(a.shape[0] // s2, s2, a.shape[1] // s2, s2).any((1, 3))
+    dt = nd.distance_transform_edt(r | join) / sh.k; dt = dt[::s2, ::s2][:sh.n // s2, :sh.n // s2]; R1, J1, G1 = cut2(r), cut2(join | r), cut2(goal) & cut2(join | r)
+    cost = np.where(R1, 1 + 5 / (1 + dt), np.where(J1, 5.0, np.inf)); n = cost.shape[0]; px = s2 / sh.k
+    c = F['curb'] if F['curb'] is not None else 0; S0 = [FM[0] + F['n'][0] * (c + 5), FM[1] + F['n'][1] * (c + 5)]; x, y = sh.at(*S0); rr, cc = np.nonzero(R1); 
+    if not len(rr) or not G1.any(): return None
+    i = np.argmin((rr - y / s2) ** 2 + (cc - x / s2) ** 2); a0 = (int(rr[i]), int(cc[i])); xy = lambda q: ((q[1] + .5) * px - half, half - (q[0] + .5) * px)
+    if math.dist(xy(a0), S0) > 40: return None
+    idx = np.arange(n * n).reshape(n, n); I, J, V = [], [], []
+    for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        a = idx[:n - dr, max(0, -dc):n - max(0, dc)].ravel(); b = idx[dr:, max(0, -dc) + dc:n - max(0, dc) + dc].ravel(); v = (cost.ravel()[a] + cost.ravel()[b]) / 2 * math.hypot(dr, dc) * px; k_ = np.isfinite(v); I.append(a[k_]); J.append(b[k_]); V.append(v[k_])
+    g = csr_matrix((np.concatenate(V), (np.concatenate(I), np.concatenate(J))), shape=(n * n, n * n)); dist, pred = dijkstra(g, directed=False, indices=int(idx[a0]), return_predecessors=True)
+    hit = np.nonzero(G1.ravel())[0]; t = int(hit[np.argmin(dist[hit])])
+    if not np.isfinite(dist[t]): return None
+    P = []
+    while t >= 0: P.append(xy(divmod(t, n))); t = int(pred[t])
+    P.reverse(); a = np.array(P)
+    for _ in range(3): a[1:-1] = (a[:-2] + 2 * a[1:-1] + a[2:]) / 4  # the steps of the grid go, the bends of the street stay
+    P = [tuple(FM)] + [tuple(p) for p in a[1:]]
+    def rdp(P, e):
+        if len(P) < 3: return P
+        d = [seg_d(*p, P[0], P[-1]) for p in P[1:-1]]; i = max(range(len(d)), key=d.__getitem__)
+        return rdp(P[:i + 2], e)[:-1] + rdp(P[i + 1:], e) if d[i] > e else [P[0], P[-1]]
+    sys.setrecursionlimit(5000); P = rdp(P, 1.8)
+    return {'line': P, 'm': round(length(P)), 'w': MAIN_W, 'on': False}
+def way():
+    fw, fn = max(F['street'] or 0, 0), F['n']
+    # a front street of 25 m and more between its curbs is a main road itself: the property stands on it
+    if fw >= 25 and not START: return {'line': [FM, [FM[0] + fn[0] * min(fw / 2, 22), FM[1] + fn[1] * min(fw / 2, 22)]], 'm': 0, 'w': round(fw), 'on': True}
+    a = on_lines()
+    if a and (a['on'] or not START and a['m'] < 2.2 * min((math.dist(FM, q) for w, P in oroads if w >= MAIN_W for q in P), default=1e9) + 250): return a
+    b = on_asphalt(); return min((q for q in (a, b) if q), key=lambda q: q['m'], default=None)
 W = way()
+if W: W['line'] = [[round(x, 1), round(y, 1)] for x, y in W['line']]
 big = [b for b in buildings if area(b['p']) > 600 and math.hypot(b['p'][0][0], b['p'][0][1]) < 500]
 
 os.makedirs(f'{A.out}/public/auto', exist_ok=True); os.makedirs(f'{A.out}/src/auto', exist_ok=True)
@@ -214,7 +270,7 @@ OPEN = []
 for e in sorted((e for e in edges if e['open'] and e['len'] >= max(8, .3 * min(F['len'], depth))), key=lambda e: -e['len']):
     if all(e['n'][0] * o['n'][0] + e['n'][1] * o['n'][1] < .5 for o in OPEN): OPEN.append({'side': side(e['n']), 'len': e['len'], 'street': e['street'], 'n': e['n']})
 facts = {'area_map': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'side': side(face), 'street': ENV['report']['front_width'], 'open_sides': OPEN,
-         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {k: W[k] for k in ('m', 'w', 'on')}, 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
+         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
 data = {'meta': {'plot': number or 0, 'area': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'look': 'classic', 'visual': 'cinema', 'intro': 'clouds', 'near_center': [0, 0], 'near_half': NEAR, 'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'main_roads': [], 'industrial': facts},
         'plot': [list(p) for p in PLOT], 'face': face, 'district_poly': [], 'landmarks': [], 'road_lines': [], 'route': W['line'] if W else [], 'buildings': buildings, 'trees': trees, 'R': R, 'env': ENV}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))

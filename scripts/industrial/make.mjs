@@ -1,23 +1,29 @@
-// One industrial film from one property file:  node scripts/industrial/make.mjs property.json [--out out/industrial] [--procs 4] [--stills 60,300] [--keep]
-// map -> photos -> director -> one bundle -> picture in parts -> sound once -> master -> storyboard + report. Uses the factory's own
-// master.mjs. It reads nothing from the network and calls no service. src/auto/plot.json and film.json are put back as they were once the bundle is made.
+// One industrial film from one property file, or from a filled form as text (.txt):  node scripts/industrial/make.mjs property.json [--out out/industrial] [--procs 4] [--stills 60,300] [--keep]
+// map -> photos -> director -> voice (the scenes take its time) -> one bundle -> picture in parts -> sound once -> master -> storyboard + report. Uses the factory's own
+// master.mjs and voice.mjs. The only thing it asks from the network is the voice (Google AI Studio, as in the land line); --no-voice leaves it out. src/auto/plot.json and film.json are put back as they were once the bundle is made.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync, spawn} from 'node:child_process';
 import {direct} from './director.mjs';
+import {addVoice} from './voice.mjs';
+import {readRequest} from './fields.mjs';
 import {master, inspect} from '../master.mjs';
 const arg = (k, d = '') => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const file = process.argv[2], P = JSON.parse(fs.readFileSync(file, 'utf8')), id = P.id || path.basename(file, '.json'), out = path.resolve(arg('out', 'out/industrial'), id), procs = Number(arg('procs', 4)), py = process.env.PYTHON || 'python3';
+let file = process.argv[2]; const given = fs.readFileSync(file, 'utf8'), P = /^\s*\{/.test(given) ? JSON.parse(given) : readRequest(given), id = P.id || path.basename(file).replace(/\.\w+$/, ''), root = path.dirname(file), out = path.resolve(arg('out', 'out/industrial'), id), procs = Number(arg('procs', 4)), py = process.env.PYTHON || 'python3';
 const chrome = ['--gl=' + (process.env.REMOTION_GL || 'swangle'), ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : [])];
-fs.mkdirSync(out, {recursive: true}); const T0 = Date.now(), T = {}, lap = (k, t) => { T[k] = +((Date.now() - t) / 1000).toFixed(1); };
+fs.mkdirSync(out, {recursive: true}); if (!/^\s*\{/.test(given)) { file = path.join(out, 'property.json'); fs.writeFileSync(file, JSON.stringify(P, null, 1)); }
+const T0 = Date.now(), T = {}, lap = (k, t) => { T[k] = +((Date.now() - t) / 1000).toFixed(1); };
 const run = (args) => new Promise((ok, no) => { const c = spawn('npx', args); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (k) => (k ? no(new Error(o.slice(-1800))) : ok(o))); });
 const memory = () => { const ps = execFileSync('ps', ['-eo', 'pid,ppid,rss'], {encoding: 'utf8'}).trim().split('\n').slice(1).map((l) => l.trim().split(/\s+/).map(Number)); const kids = new Set([process.pid]); for (let g = 0; g < 8; g++) for (const [p, q] of ps) if (kids.has(q)) kids.add(p); return ps.filter(([p]) => kids.has(p) && p !== process.pid).reduce((a, [, , r]) => a + r / 1024, 0); };
-const plot = 'src/auto/plot.json', saved = [plot, 'src/industrial/film.json'].map((f) => [f, fs.readFileSync(f)]), bundle = path.join(out, 'bundle'); let r;
+const plot = 'src/auto/plot.json', saved = [plot, 'src/industrial/film.json'].map((f) => [f, fs.readFileSync(f)]), bundle = path.join(out, 'bundle'); let r, voice;
 try {
   let t = Date.now(); execFileSync(py, ['scripts/industrial/site.py', file], {encoding: 'utf8', maxBuffer: 64 << 20}); lap('map_s', t);
-  t = Date.now(); const photos = JSON.parse(execFileSync(py, ['scripts/industrial/photos.py', file, '--root', path.dirname(file)], {encoding: 'utf8'})); lap('photos_s', t);
+  t = Date.now(); const photos = JSON.parse(execFileSync(py, ['scripts/industrial/photos.py', file, '--root', root], {encoding: 'utf8'})); lap('photos_s', t);
   r = direct(P, JSON.parse(fs.readFileSync(plot, 'utf8')), photos); for (const p of photos) if (!p.ok) r.notes.push(`صورة «${p.label || p.src}» مش مستخدمة: ${p.why}`);
+  t = Date.now(); const V = {...(P.voice || {}), ...(process.argv.includes('--no-voice') || arg('stills') ? {mode: 'music'} : {}), ...(P.music?.file ? {music: P.music.file} : {})};
+  voice = await addVoice(r.film, V, {getFile: async (name, to) => fs.copyFileSync(path.resolve(root, name), to)}); r.notes.push(...voice.notes); lap('voice_s', t);
+  if (voice.text.some(Boolean)) fs.writeFileSync(path.join(out, 'commentary.txt'), voice.text.map((x, i) => x && `${((r.film.scenes[i]?.at ?? r.film.outro) / 30).toFixed(1)} ث: ${x}`).filter(Boolean).join('\n'));
   fs.writeFileSync('src/industrial/film.json', JSON.stringify(r.film)); fs.writeFileSync(path.join(out, 'film.json'), JSON.stringify(r.film, null, 1));
   t = Date.now(); await run(['remotion', 'bundle', 'src/industrial/index.ts', '--out-dir', bundle]); lap('bundle_s', t);
 } finally { for (const [f, b] of saved) fs.writeFileSync(f, b); }
@@ -33,5 +39,5 @@ fs.writeFileSync(path.join(out, 'parts.txt'), Array.from({length: procs}, (_, i)
 t = Date.now(); ff('-f', 'concat', '-i', path.join(out, 'parts.txt'), '-i', path.join(out, 'sound.wav'), '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', rawV); master(rawV, fin, {}); lap('master_s', t);
 // storyboard: the middle of every scene, taken from the finished film itself
 const shots = [...F.scenes.map((s) => ({name: s.id, f: Math.round(s.at + s.len * .62)})), {name: 'outro', f: F.outro + 100}]; for (const [i, s] of shots.entries()) ff('-ss', (s.f / 30).toFixed(2), '-i', fin, '-frames:v', '1', '-q:v', '3', path.join(out, `board_${String(i).padStart(2, '0')}_${s.name}.jpg`));
-const report = {id, type: F.type, level: F.level, tier: F.tier, seconds: +(end / 30).toFixed(1), scenes: F.scenes.map((s) => s.id), ...T, total_s: +((Date.now() - T0) / 1000).toFixed(1), peak_memory_mb: Math.round(peak), size_mb: +(fs.statSync(fin).size / 1e6).toFixed(1), check: inspect(fin, {seconds: end / 30}), notes: r.notes};
+const report = {id, type: F.type, level: F.level, tier: F.tier, seconds: +(end / 30).toFixed(1), scenes: F.scenes.map((s) => s.id), voice: {mode: voice.mode, engine: voice.engine}, ...T, total_s: +((Date.now() - T0) / 1000).toFixed(1), peak_memory_mb: Math.round(peak), size_mb: +(fs.statSync(fin).size / 1e6).toFixed(1), check: inspect(fin, {seconds: end / 30}), notes: r.notes};
 fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1)); console.log(JSON.stringify(report)); if (!process.argv.includes('--keep')) { fs.rmSync(bundle, {recursive: true, force: true}); for (let i = 0; i < procs; i++) fs.rmSync(path.join(out, `part${i}.mp4`)); fs.rmSync(rawV); }

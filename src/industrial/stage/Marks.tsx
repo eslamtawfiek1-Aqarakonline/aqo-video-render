@@ -7,7 +7,7 @@ import {PLOT_PTS, ROUTE} from '../../auto/mapAuto';
 import {FILM, SC, sceneAt} from '../film';
 import {C, num} from '../identity';
 import {CORNERS, LAND, world, V3} from '../frame';
-import {camera, MAIN, seg, HOME} from './camera';
+import {camera, MAIN, seg, HOME, onWay, rideAt} from './camera';
 import {roofY} from '../assets/hall';
 import type {Metric} from '../film';
 export type Dim={k:string;a:V3;b:V3;text:string;segs:Seg[];scene:number;order:number};
@@ -28,11 +28,17 @@ const gone=(d:Dim)=>{const s=SC[d.scene],n=SC[d.scene+1];return s.at+s.len-(n&&n
 export const dimAt=(d:Dim,f:number)=>{const s=SC[d.scene];return seg(f,s.at+16+d.order*13,s.at+42+d.order*13)*(1-seg(f,gone(d),gone(d)+14));};
 const edgeY=FILM.fence?FILM.fence.h+0.16:0.30, // on top of the wall when the land has one
   EDGE:Seg[]=PLOT_PTS.map((a:number[],i:number)=>{const b=PLOT_PTS[(i+1)%PLOT_PTS.length];return [a[0],edgeY,a[1],b[0],edgeY,b[1]] as Seg;});
+// the way in is drawn from the main road to the land in the scene that follows it
+const way1=(R:number[][])=>R.slice(1).map((q,i)=>[R[i][0],0.5,R[i][1],q[0],0.5,q[1]] as Seg);
+const WAY_IN:Seg[]=ROUTE.length>2&&SC.some(s=>s.id==='route')?way1([...ROUTE].reverse() as number[][]):[];
 const WAY:Seg[]=ROUTE.length>1?ROUTE.slice(1).map((q:number[],i:number)=>[ROUTE[i][0],0.5,ROUTE[i][1],q[0],0.5,q[1]] as Seg):[];
 // how much of the boundary is there: drawn in the first scene, redrawn round the land in the boundary scene, quiet or gone elsewhere
-export function edgeAt(f:number){const i=sceneAt(f),s=SC[i],k=f-s.at;const on={site:1,street:1,around:1,boundary:1,access:1,dimensions:0,structure:0,facade:0,specs:FILM.volumes.length?0:1,hero:1,interior:0,photo:0,details:0}[s.id] as number;
+export function edgeAt(f:number){const i=sceneAt(f),s=SC[i],k=f-s.at;const on={site:1,street:1,around:1,boundary:1,access:1,route:1,dimensions:0,structure:0,facade:0,specs:FILM.volumes.length?0:1,hero:1,interior:0,photo:0,details:0}[s.id] as number;
   const first=SC.findIndex(q=>q.id==='site')===i;const p=first?seg(f,s.at+4,s.at+44):s.id==='boundary'||s.id==='hero'?seg(k,0,42):1;const prev=SC[i-1];void prev;
-  return {p,o:on*(1-(SC[i+1]&&!['site','street','around','boundary','access','hero'].includes(SC[i+1].id)?seg(f,s.at+s.len-14,s.at+s.len):0))*(s.id==='boundary'||s.id==='hero'||first?1:seg(k,0,14))};}
+  return {p,o:on*(1-(SC[i+1]&&!['site','street','around','boundary','access','route','hero'].includes(SC[i+1].id)?seg(f,s.at+s.len-14,s.at+s.len):0))*(s.id==='boundary'||s.id==='hero'||first?1:seg(k,0,14))};}
+// a small soft light, drawn once
+function light(){const n=64,D=new Uint8Array(n*n*4);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const r=Math.hypot(x-31.5,y-31.5)/31.5,i=(y*n+x)*4,core=Math.max(0,1-r/0.34),glow=Math.max(0,1-r);D[i]=255;D[i+1]=Math.round(190+65*Math.min(1,core*3));D[i+2]=Math.round(96+159*Math.min(1,core*3));D[i+3]=Math.round(255*Math.min(1,Math.min(1,core*4)+0.55*glow*glow));}
+  const t=new THREE.DataTexture(D,n,n);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));s.renderOrder=45;s.frustumCulled=false;return s;}
 export const Marks:React.FC<{f:number}>=({f})=>{
   const o=useMemo(()=>{const mk=(segs:Seg[],px:number,m:number,color=C.amber)=>{const l=fatLines(segs,{color,px,m});const t=new THREE.Mesh(l.g,l.m);t.frustumCulled=false;t.renderOrder=40;return {t,m:l.m};};
     // a low curtain of light over the line, so the boundary is read from the air as well as from the street
@@ -43,10 +49,13 @@ export const Marks:React.FC<{f:number}>=({f})=>{
     // a light wash over the land itself, so its size is read at once among its neighbours; only while the land is the subject
     const fg=new THREE.BufferGeometry(),fp:number[]=[];for(const [i,j,k] of THREE.ShapeUtils.triangulateShape(PLOT_PTS.map((p:number[])=>new THREE.Vector2(p[0],p[1])),[]))for(const n of [i,j,k])fp.push(PLOT_PTS[n][0],0.24,PLOT_PTS[n][1]);fg.setAttribute('position',new THREE.Float32BufferAttribute(fp,3));
     const fm=new THREE.MeshBasicMaterial({color:C.amber,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}),fill=new THREE.Mesh(fg,fm);fill.frustumCulled=false;fill.renderOrder=38;
-    return {edge:mk(EDGE,6.5,0.22),curtain,cm,fill,fm,way:WAY.length?mk(WAY,7,1.6):null,dims:DIMS.map(d=>{const q=mk(d.segs,5,0.10);q.m.depthTest=d.k==='land_front'||d.k==='land_depth';return q;})};},[]);
+    return {edge:mk(EDGE,6.5,0.22),curtain,cm,fill,fm,way:WAY.length?mk(WAY,7,1.6):null,road:WAY_IN.length?mk(WAY_IN,5,2.2,C.sand):null,ride:WAY_IN.length?mk(WAY_IN,9,3.0):null,head:WAY_IN.length?light():null,dims:DIMS.map(d=>{const q=mk(d.segs,5,0.10);q.m.depthTest=d.k==='land_front'||d.k==='land_depth';return q;})};},[]);
   const e=edgeAt(f);o.edge.m.uniforms.p.value=e.p;o.edge.m.uniforms.o.value=e.o;o.edge.t.visible=e.o>0.01;o.cm.uniforms.p.value=e.p;o.cm.uniforms.o.value=e.o;o.curtain.visible=e.o>0.01;
-  const wash=FILM.volumes.length?0:e.o*({site:0.20,around:0.24,access:0.16,boundary:0.13,street:0.05,hero:0.10} as any)[SC[sceneAt(f)].id]*(e.p>=1?1:e.p*e.p);o.fm.opacity=wash||0;o.fill.visible=wash>0.005;
+  const wash=FILM.volumes.length?0:e.o*({site:0.20,around:0.24,access:0.16,route:0.16,boundary:0.13,street:0.05,hero:0.10} as any)[SC[sceneAt(f)].id]*(e.p>=1?1:e.p*e.p);o.fm.opacity=wash||0;o.fill.visible=wash>0.005;
   const s=SC[sceneAt(f)],way=s.id==='access'?seg(f,s.at+14,s.at+s.len*0.62):0;if(o.way){o.way.t.visible=way>0;o.way.m.uniforms.p.value=way;o.way.m.uniforms.o.value=0.95*(1-seg(f,s.at+s.len-12,s.at+s.len));}
+  // the whole way lies there quietly, the part already travelled is lit, a point of light leads
+  if(o.road&&o.ride&&o.head){const on=s.id==='route',k=on?(f-s.at)/s.len:0,u=rideAt(k),a=on?seg(f,s.at,s.at+14)*(1-seg(f,s.at+s.len-16,s.at+s.len-2)):0;o.road.t.visible=o.ride.t.visible=o.head.visible=a>0.01;o.road.m.uniforms.p.value=1;o.road.m.uniforms.o.value=a*0.55;o.ride.m.uniforms.p.value=u;o.ride.m.uniforms.o.value=a;
+    if(on){const h=onWay(u),c=camera(f).pos,d=Math.hypot(c[0]-h[0],c[1],c[2]-h[2]);o.head.position.set(h[0],1.2,h[2]);o.head.scale.setScalar(d*0.036);(o.head.material as THREE.SpriteMaterial).opacity=a*(1-seg(u,0.985,1));}}
   o.dims.forEach((m,i)=>{const t=dimAt(DIMS[i],f),on=sceneAt(f)===DIMS[i].scene;m.t.visible=on&&t>0;m.m.uniforms.p.value=seg(f,SC[DIMS[i].scene].at+16+DIMS[i].order*13,SC[DIMS[i].scene].at+42+DIMS[i].order*13);m.m.uniforms.o.value=1-seg(f,gone(DIMS[i]),gone(DIMS[i])+14);});
-  return <><primitive object={o.fill}/><primitive object={o.curtain}/><primitive object={o.edge.t}/>{o.way&&<primitive object={o.way.t}/>}{o.dims.map((d,i)=><primitive key={i} object={d.t}/>)}</>;
+  return <><primitive object={o.fill}/><primitive object={o.curtain}/><primitive object={o.edge.t}/>{o.way&&<primitive object={o.way.t}/>}{o.road&&<primitive object={o.road.t}/>}{o.ride&&<primitive object={o.ride.t}/>}{o.head&&<primitive object={o.head}/>}{o.dims.map((d,i)=><primitive key={i} object={d.t}/>)}</>;
 };

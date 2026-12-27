@@ -1,8 +1,10 @@
 {
   "demo": true, "id": "demo-warehouse", "type": "warehouse", "tier": "premium",
   "name": "مخزن جمالون بأرصفة تحميل", "place": "المنطقة الصناعية، مدينة السادات",
+  "number": "14", "show": [], "hide": [],
   "location": {"pin": [7158, -3205]},
-  "facts": {"land_area": "3149", "built_area": "1140", "width": "30", "depth": "38", "eave": "9", "ridge": "11.2", "structure": "حديد (جمالون)", "clad": "صاج معزول", "columns": "من غير أعمدة", "floor": "خرسانة هليكوبتر", "skylight": "نعم", "floor_load": "5", "docks": "3", "power": "150", "fire": "موجودة ومعتمدة", "truck": "نعم"},
+  "voice": {"mode": "auto", "gender": "female"},
+  "facts": {"land_area": "3149", "built_area": "1140", "width": "30", "depth": "38", "eave": "9", "ridge": "11.2", "structure": "حديد (جمالون)", "clad": "صاج معزول", "columns": "من غير أعمدة", "floor": "خرسانة هليكوبتر", "skylight": "نعم", "floor_load": "5", "docks": "3", "power": "150", "fire": "موجودة ومعتمدة", "truck": "نعم", "water": "متوصلة", "yard": "موجودة", "state": "جديد", "deal": "للبيع", "ready": "فوري", "price": "9 مليون جنيه", "note": "سقف 11 متر من غير ولا عمود"},
   "building": {"source": "مخطط معماري (بيانات تجريبية)", "interior": true, "yard": true, "fence": {"h": 2.0}, "gates": [{"u": -8, "w": 7}],
     "volumes": [
       {"preset": "warehouse", "x": -8, "z": -4.8, "w": 30, "d": 38, "eave": 9, "ridge": 11.2, "bay": 9.5, "color": 2, "plinth": 1.6, "skylights": true, "inside": {"floor": "concrete"},
