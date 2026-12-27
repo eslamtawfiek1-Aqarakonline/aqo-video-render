@@ -2,10 +2,11 @@
 
 A separate line for industrial property: land, factories, hangars, warehouses, small units, workshops, offices in industrial areas, mixed
 use. It uses the factory's own engine (Remotion + Three.js + the city map) and nothing from outside: no video service, no paid API, no
-Blender at render time. Status: **trial branch, not connected to run-job, the bot or the form.** The land line does not import a file from here.
+Blender at render time. The only request to the network is the voice, the same free Google AI Studio voice as the land line. Status: **trial branch, not connected to run-job, the bot or the form.** The land line does not import a file from here.
 
 ```
 node scripts/industrial/make.mjs scripts/industrial/samples/factory.json --out out/industrial   # one film: map → photos → director → picture → sound → master → storyboard
+node scripts/industrial/make.mjs request.txt …                                                 # the same from the text the form page copies
 node scripts/industrial/make.mjs … --stills 60,300,900                                          # only pictures
 python3 scripts/industrial/check_sites.py out/sites 15 && node scripts/industrial/check.mjs out/sites   # quality gate, about a minute
 node scripts/industrial/form.mjs out/form.html                                                  # the request form, made from fields.mjs
@@ -17,6 +18,10 @@ node scripts/industrial/form.mjs out/form.html                                  
 | Kinds of property, questions, «فيديو صناعي» words | `scripts/industrial/fields.mjs` |
 | Industrial Scene Director: levels 1–4, tiers, choice and order of scenes | `scripts/industrial/director.mjs` |
 | Site from the city map (plot number, pin or outline) | `scripts/industrial/site.py` |
+| The real way from the main road: `ROUTE` from the map's own streets, or from `location.route_from` | `scripts/industrial/site.py` |
+| The words said in every scene, and scenes that stretch to them (pure) | `scripts/industrial/words.mjs` |
+| Voice: Google AI Studio through `scripts/voice.mjs`, or a cleaned recording laid on the scenes | `scripts/industrial/voice.mjs` |
+| Request form page | `scripts/industrial/form.html`, `form.mjs` |
 | Client photos: upright, sRGB, gentle levels, refuses small or blurred ones | `scripts/industrial/photos.py` |
 | Buildings: one builder, presets, district, yard | `src/industrial/assets/` |
 | Materials at true scale, one shader | `src/industrial/materials/surface.ts` |
@@ -34,3 +39,14 @@ What may be shown:
 - `"demo": true` writes DEMO on every frame and never calls a stand-in a real photo. The pictures in `samples/photos` were made in Blender for the trial.
 
 To add: a property type = a line in `TYPES` and an order in `PLAN`; a building = a preset in `assets/presets.ts`; a scene = a camera case in `camera.ts` and its words in `director.mjs`.
+
+Show and hide: `hide: ["plot", "place", "power"]` takes an answer out of the picture and out of the voice; it still helps to build the scene.
+`price` and `pay` are hidden until they are in `show`. In a text request a hidden answer ends with «(مخفي)».
+
+Voice (`voice` in the property file):
+- `{"mode": "auto", "gender": "female"}`: the factory writes a line per scene from what the scene shows. `{"mode": "script", "script": "…"}`: the
+  person's text, a line per scene, «-» for none, `12: …` for a second, or one paragraph that is shared out.
+- `{"mode": "file", "file": "note.ogg", "from": 0, "script": "…"}`: a recording. Silence at both ends goes, noise and level are treated, long
+  pauses are shortened, scenes change on the pauses; with the text, each sentence goes to its scene. `{"mode": "music"}`: no voice.
+- `music: {"file": "…"}` in the property file replaces the score. The music goes down under the words and comes back.
+- It needs `GEMINI_API_KEY` (or edge-tts as the spare). Without them the film comes out with music and a note.

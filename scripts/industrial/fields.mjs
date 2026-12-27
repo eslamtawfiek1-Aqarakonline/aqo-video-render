@@ -106,12 +106,13 @@ const SCRIPT_MODES = [[/تلقاي|تلقائي|جوجل|auto/, 'auto'], [/نص/
 export function readRequest(text) {
   const rows = String(text || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(':').slice(1).join(':') || rows[0]);
   const type = Object.entries(TYPES).find(([, t]) => fold(t.ar) === head)?.[0] || askedIndustrial(rows[0] || '')?.type || Object.entries(TYPES).flatMap(([k, t]) => t.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || 'factory';
-  const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
+  let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
   for (const row of rows.slice(1)) {
+    if (/^المرفقات:/.test(row)) continue; if (/^مثال تجريبي/.test(row)) { demo = true; continue; }
     const m = row.match(/^([^:]+):\s*(.+)$/); const f = m && names.find(([n]) => n === fold(m[1]))?.[1]; if (!f) { unknown.push(row); continue; }
     const hidden = /\(\s*مخفي\s*\)\s*$/.test(m[2]), v = m[2].replace(/\s*\(\s*مخفي\s*\)\s*$/, '').trim(); facts[f.k] = f.k === 'script' ? v.replace(/ \/ /g, '\n') : v; if (hidden) hide.push(f.k); else if (f.off) show.push(f.k);
   }
-  return {...propertyOf(type, facts, hide, show), unknown};
+  return {...(demo ? {demo} : {}), ...propertyOf(type, facts, hide, show), unknown};
 }
 // form answers -> property file (samples/*.json): the one place that knows which answer steers what
 export function propertyOf(type, facts, hide = [], show = []) {

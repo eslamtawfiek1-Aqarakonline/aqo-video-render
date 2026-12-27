@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
-import {words, autoScript, ownScript, fitScenes, fitRecording, sayNumber, ENDING} from './voice.mjs';
+import {words, autoScript, ownScript, fitScenes, fitRecording, sayNumber, ENDING} from './words.mjs';
 import {spokenSeconds} from '../voice-fit.mjs';
 import {TYPES, FIELDS, fieldsOf, readFacts, askedIndustrial, requestText, readRequest} from './fields.mjs';
 import {direct, TIERS} from './director.mjs';
