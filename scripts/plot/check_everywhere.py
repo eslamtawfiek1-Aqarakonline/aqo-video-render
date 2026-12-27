@@ -83,13 +83,15 @@ def facts(D):
 
 def run(c):
     d = tempfile.mkdtemp(); os.makedirs(f'{d}/public/auto'); os.makedirs(f'{d}/src/auto'); args = c[0]
-    r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--tex', '64', '--visual', 'v2', '--out', d], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, 'scripts/plot/gen_plot.py', *args, '--size', '19999', '--tex', '64', '--visual', 'v2', '--out', d], capture_output=True, text=True)
     if r.returncode == 3 and '--choice' not in args: return run((args + ['--choice', '1'], *c[1:]))
     try: D = json.load(open(f'{d}/src/auto/plot.json'))
     except Exception: return c, r, None, ['no result ' + (r.stdout.strip().split('\n')[-1][:160] or r.stderr[-300:])]
     m, L, bad = D['meta'], D['landmarks'], facts(D)
     if any(re.match(r'شارع \d+ = ', t) for t in m['edits_done']): bad.append('a district number was read as a street number')
     if m.get('qa'): bad.append(m['qa'])
+    # the real map is the default: every case is asked for with an area that is not its own
+    if abs(m['area'] - m['area_map']) > max(1, .021 * m['area_map']) or not any('19999' in t for t in m['mark_notes']): bad.append(f"typed area taken instead of the map: {m['area']}, map {m['area_map']}")
     if 'جنينة' in ' '.join(args) and not m['detached']: bad.append('«غير ملتصقة» was not taken')
     if 'جنينة' in ' '.join(args) and not m['garden'] and not any('الجنينة' in t for t in m['dossier_done']): bad.append('the garden is neither drawn nor explained')
     if KEEP: os.makedirs(KEEP, exist_ok=True); json.dump(D, open(f"{KEEP}/{'-'.join(args[:5:2])}-{zlib.crc32(repr(args).encode())}.json", 'w'), ensure_ascii=False)

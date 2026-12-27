@@ -280,6 +280,7 @@ try {
       // «فهمت كده»: where each of his photos / notes went in the video
       const dz = [...dossier.notes, ...(m.dossier_done || [])];
       if (dz.length) editsNote = [editsNote, '📎 ملف القطعة:\n' + dz.map((x) => '• ' + x).join('\n')].filter(Boolean).join('\n');
+      const off = (m.mark_notes || []).filter((x) => x.startsWith('المساحة المكتوبة')); if (off.length) editsNote = [editsNote, ...off.map((x) => '⚠️ ' + x)].filter(Boolean).join('\n'); // the map's area was used, not the typed one
     } catch (e) {}
     // how long the video is and which places the camera visits: his wish, or what this plot's facts need
     try {

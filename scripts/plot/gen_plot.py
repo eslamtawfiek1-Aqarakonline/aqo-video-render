@@ -15,7 +15,7 @@ ap.add_argument('--tex', type=int, default=4096); ap.add_argument('--choice', ty
 ap.add_argument('--photos', default='', help='"name|image path; ..." photos of requested places')
 ap.add_argument('--show-plot', default='yes', help='no = never write the plot number in the video')
 ap.add_argument('--show-area', default='yes', help='no = never write the area/district name in the video')
-ap.add_argument('--size', default='', help='plot area typed in the form (m²). Used as the area shown in the video when it is exact; ignored when it says approx (تقريبا / ~ / حوالي)')
+ap.add_argument('--size', default='', help='plot area typed in the form (m²). Picks between plots of the same number; the video shows the area of the map. Ignored when it says approx (تقريبا / ~ / حوالي)')
 ap.add_argument('--intro', default='', help='clouds | globe | night (default: picked from the plot number)')
 ap.add_argument('--detached', default='', help='yes = corner plot «غير ملتصق»: the extra land beside it is shown as a private garden')
 ap.add_argument('--look', default='classic', help='classic | model | blueprint | flat: visual style of the video (scripts/look.mjs)')
@@ -189,7 +189,7 @@ if _has: pool = [p for p in pool if len(p) < 8 or (_unit(p) and _unit(p) not in 
 # same-number labels that are not house plots (road-island scraps, whole green/service blocks) go last-resort only
 normal = [p for p in pool if 60 <= p[3] <= 6000]
 if normal: pool = normal
-# area typed in the form: «209» = exact (the person's word beats the map's figure), «209 تقريبا» = only a hint, ignored here
+# area typed in the form: «209» picks between plots of one number, «209 تقريبا» = only a hint, ignored here; the area shown is the map's
 SIZE = 0
 _sz = re.search(r'\d+(?:[.,]\d+)?', (A.size or '').translate(str.maketrans('٠١٢٣٤٥٦٧٨٩', '0123456789')))
 if _sz and not re.search(r'تقريب|حوال|~|حوالى|approx', A.size or '', re.I):
@@ -254,7 +254,9 @@ for p in plots:
     if len(p) < 8 and abs(p[1] - LX) < 250 and abs(p[2] - LY) < 250: _near[round(p[3])] = _near.get(round(p[3]), 0) + 1
 _std = max(_near, key=_near.get, default=0)
 if DI != Z17 and _near.get(_std, 0) >= 20 and abs(AREA - _std) <= 0.02 * _std: AREA = _std
-if SIZE and abs(AREA - SIZE) > 0.05 * SIZE: AREA = SIZE  # the typed (exact) area is what the video shows
+# the real map is the default for every property (Islam, Dec 28 2026): a typed area that is not the map's is told to him, never shown.
+# It still picks between plots of the same number (above), and stands where the map has no outline of the plot (below)
+AREA_NOTE = f'المساحة المكتوبة {SIZE:g} م² والقطعة على الخريطة {round(AREA)} م²، فالفيديو طالع بمساحة الخريطة' if SIZE and abs(AREA - SIZE) > 0.05 * SIZE else ''
 if di is not None: DI = di
 if MUJ_POLYS and not MUJ: MUJ = muj_of(P0) or ''
 loc = lambda x, y: (round(x - LX, 2), round(y - LY, 2))
@@ -270,6 +272,7 @@ if math.hypot(cx, cy) > 60 and all(abs(x) > 100000 for x, _ in PLOT[:2]):
 if math.hypot(cx, cy) > 60:
     print(f'warning: plot polygon {round(math.hypot(cx, cy))} m from its number -> box around the number', file=sys.stderr)
     h_ = max(6.0, math.sqrt(max(AREA_MAP, 100)) / 2); PLOT = [(-h_, -h_), (h_, -h_), (h_, h_), (-h_, h_)]; cx = cy = 0.0
+    if AREA_NOTE: AREA, AREA_NOTE = SIZE, ''
 def resolve_place(t):
     t = t.strip()
     if 'goo.gl' in t or 'maps.app' in t:  # short link: follow the redirect (works on the render machine)
@@ -673,7 +676,7 @@ STREETS = OVM.find_streets(cblocks, oroads, cx, cy)
 EPSG0 = (LX + OX, LY + OY)
 OV = {'zone': None, 'green': None, 'main': None, 'route': None}
 NOTZONE = []
-MARK_NOTES = []
+MARK_NOTES = [AREA_NOTE] if AREA_NOTE else []
 def named_in(P): return [s_ for s_ in svc if s_.get('src') != 'map-block' and pip(s_['x'] - LX, s_['y'] - LY, P)]
 for kind, c in OVM.parse_text(A.edits, CANDS, STREETS, EPSG0):
     if kind == 'notzone':
