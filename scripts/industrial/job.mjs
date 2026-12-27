@@ -16,7 +16,7 @@ export function propertyFrom({id, text, files = []}) {
 }
 export function caption(property, report, notes) {
   const v = report.voice || {}, said = v.engine ? `🎙️ الصوت: ${v.engine}` : '🎙️ موسيقى بس';
-  return [`🏭 صناعي ${property.id.split('-').pop()} – ${property.name || property.place || ''}`.replace(/ – $/, ''), `⏱️ ${Math.round(report.seconds)} ثانية`, said, ...[...notes, ...(report.notes || []), ...(report.check || [])].map((n) => '⚠️ ' + n)].join('\n').slice(0, 1000);
+  return [`🏭 صناعي ${property.id.split('-').pop()} – ${property.name || property.place || ''}`.replace(/ – $/, ''), `⏱️ ${Math.round(report.seconds)} ثانية`, said, ...[...notes, ...(report.notes || []), ...(report.check || [])].map((n) => '⚠️ ' + String(n).replace(/^⚠️\s*/, ''))].join('\n').slice(0, 1000);
 }
 async function done(fields, file) {
   const fd = new FormData(); for (const [k, v] of Object.entries({id, ...fields})) fd.append(k, String(v)); if (file) fd.append('video', new Blob([fs.readFileSync(file)], {type: 'video/mp4'}), `AQO_industrial_${id}.mp4`);
