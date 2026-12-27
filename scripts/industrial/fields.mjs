@@ -107,10 +107,14 @@ export function readRequest(text) {
   const rows = String(text || '').replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(':').slice(1).join(':') || rows[0]);
   const type = Object.entries(TYPES).find(([, t]) => fold(t.ar) === head)?.[0] || askedIndustrial(rows[0] || '')?.type || Object.entries(TYPES).flatMap(([k, t]) => t.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || 'factory';
   let demo; const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
+  // a later line about the same box replaces the earlier one, so an edit is simply added under the request. «السعر», «رقم الوحدة» are enough as names; a short name that fits two boxes is not guessed
+  const bare = (s) => s.replace(/(^|\s)ال/g, '$1'), named = (x) => { const s = fold(x).replace(/^خانه\s+/, ''), b = bare(s); const only = (a) => (a.length === 1 ? a[0] : null); return (names.find(([n]) => n === s) || (b.length > 2 && (only(names.filter(([n]) => bare(n).startsWith(b))) || only(names.filter(([n]) => bare(n).includes(b))))) || [])[1]; };
   for (const row of rows.slice(1)) {
     if (/^المرفقات:/.test(row)) continue; if (/^مثال تجريبي/.test(row)) { demo = true; continue; }
-    const m = row.match(/^([^:]+):\s*(.+)$/); const f = m && names.find(([n]) => n === fold(m[1]))?.[1]; if (!f) { unknown.push(row); continue; }
-    const hidden = /\(\s*مخفي\s*\)\s*$/.test(m[2]), v = m[2].replace(/\s*\(\s*مخفي\s*\)\s*$/, '').trim(); facts[f.k] = f.k === 'script' ? v.replace(/ \/ /g, '\n') : v; if (hidden) hide.push(f.k); else if (f.off) show.push(f.k);
+    const drop = (a, k) => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); }, put = (f, hidden) => { drop(hide, f.k); drop(show, f.k); if (hidden) hide.push(f.k); else if (f.off) show.push(f.k); };
+    const e = fold(row).match(/^(اخفاء|اخفي|خبي|شيل|اظهار|اظهر|ظهر)\s+(.+)$/); if (e) { const f = named(e[2]); if (f) put(f, !/ظه/.test(e[1])); else unknown.push(row); continue; }
+    const m = row.match(/^([^:：]+)[:：]\s*(.+)$/), f = m && named(m[1]); if (!f) { unknown.push(row); continue; }
+    const hidden = /\(\s*مخفي\s*\)\s*$/.test(m[2]), v = m[2].replace(/\s*\(\s*مخفي\s*\)\s*$/, '').trim(); facts[f.k] = f.k === 'script' ? v.replace(/ \/ /g, '\n') : v; put(f, hidden);
   }
   return {...(demo ? {demo} : {}), ...propertyOf(type, facts, hide, show), unknown};
 }

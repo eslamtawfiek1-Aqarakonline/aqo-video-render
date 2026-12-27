@@ -1,0 +1,724 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>نموذج الوحدات الصناعية</title>
+<meta name="claude:search" content="نموذج طلب فيديو لوحدة صناعية: أرض أو مصنع أو هنجر أو مخزن أو ورشة أو وحدة إدارية. كل خانة ليها زرار إظهار وإخفاء، وجنبها المشاهد والكلام اللي هيتقال واللي ناقص. Industrial property video request form with show/hide per answer, live scene list and commentary.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700&family=Changa:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efeae1,#161d23);--card:light-dark(#fff,#202a32);--ink:light-dark(#1b242b,#f1ede5);--soft:light-dark(#54626b,#a8b2b8);--line:light-dark(#cfc7b8,#3b4953);--amber:#d49a43;--field:light-dark(#f7f4ee,#18212a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.6 Cairo,Tahoma,sans-serif;overflow-x:clip}
+h1,h2,.scene b,output{font-family:Changa,Cairo,sans-serif}
+header{background:#202a32;color:#f4f1eb;padding:28px max(5vw,16px) 0}header h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 4px}header p{margin:0 0 20px;color:#c3cacd;max-width:60ch}
+#types{display:flex;gap:8px;overflow-x:auto;padding-bottom:18px;scrollbar-width:thin}
+#types button{flex:none;width:118px;background:#2c3942;border:2px solid transparent;border-radius:12px;color:#f4f1eb;font:700 14px/1.3 Cairo,sans-serif;padding:10px 6px;cursor:pointer}#types svg{display:block;margin:0 auto 6px;width:70px;height:44px}
+#types button[aria-pressed=true]{background:#d49a43;color:#141b21}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:28px;padding:26px max(5vw,16px) 60px;max-width:1240px;margin:auto;align-items:start}
+h2{font-size:22px;line-height:1.3;margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}details{border-bottom:2px solid var(--line);margin-bottom:6px}summary{cursor:pointer;display:flex;align-items:baseline;gap:10px;padding:12px 2px;font:700 22px/1.3 Changa,Cairo,sans-serif;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:'';width:9px;height:9px;border:solid var(--amber);border-width:0 0 3px 3px;transform:rotate(45deg);flex:none;align-self:center;transition:transform .15s}details[open]>summary::before{transform:rotate(-45deg)}summary small{font:500 14px/1.3 Cairo,sans-serif;color:var(--soft);margin-inline-start:auto}summary:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:8px}details .grid{padding:4px 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px 16px}label{display:block;font-weight:700;font-size:15px}label small{font-weight:500;color:var(--soft);font-size:13px;display:block;line-height:1.4}
+.in{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:10px;background:var(--field);margin-top:4px}.in:focus-within{border-color:var(--amber);outline:2px solid var(--amber)}
+input,select,textarea{width:100%;min-height:44px;border:0;background:none;color:inherit;font:500 16px/1.4 Cairo,sans-serif;padding:8px 12px;outline:0}select option{background:var(--card);color:var(--ink)}.in i{font-style:normal;padding-inline-end:12px;color:var(--soft);white-space:nowrap;font-size:14px}
+input[type=file]{font-size:14px;padding:10px}.must{color:light-dark(#9a4f10,#e8a85a)}.f{display:flex;flex-direction:column}.f .in{margin-top:auto}.f .top{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;margin-bottom:4px}.f.long{grid-column:1/-1}.f.long textarea{min-height:120px;resize:vertical}.eye{flex:none;border:1.5px solid var(--line);background:none;color:var(--soft);border-radius:999px;font:700 13px/1 Cairo,sans-serif;padding:7px 11px;cursor:pointer}.eye[aria-pressed=true]{background:#2f6b4f;border-color:#2f6b4f;color:#fff}.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.btn{border:0;border-radius:10px;background:var(--amber);color:#141b21;font:700 16px/1.3 Cairo,sans-serif;padding:12px 18px;cursor:pointer;min-height:44px}.btn.q{background:none;border:1.5px solid var(--line);color:inherit}
+aside{position:sticky;top:16px;background:#202a32;color:#f4f1eb;border-radius:16px;padding:18px}aside h2{border-color:#46545d}output{display:block;font-size:19px;line-height:1.4;margin-bottom:10px}
+.scene{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;border-bottom:1px solid #35434d}.scene b{font-size:17px;line-height:1.35}.scene span{color:#d4c8b5;font-size:14px}.scene em{grid-column:1/-1;font-style:normal;font-size:13px;color:#a8adb0;line-height:1.45}
+#bad{color:light-dark(#a3261c,#ff9d92);font-weight:700;margin:8px 0 0}.btn:disabled{opacity:.6}#say{margin:12px 0 0;padding:0 18px 0 0;font-size:14.5px;line-height:1.6;color:#f1ede5}#say li{padding:2px 0}#say:empty{display:none}aside h3{font:700 17px/1.4 Changa,Cairo,sans-serif;margin:16px 0 0;color:#e8c78f}#need{margin:4px 0 0;padding:0;list-style:none;font-size:15px}#need li{padding:3px 0;display:flex;gap:8px}#need li::before{content:'○';color:#d49a43}#need li.ok{color:#a8adb0}#need li.ok::before{content:'✓';color:#7fc7a0}#why{margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:#e8c78f}#why li{padding:3px 0}
+.bot{background:var(--card);border-radius:14px;padding:16px;margin-top:18px}.bot textarea{border:1.5px solid var(--line);border-radius:10px;background:var(--field);min-height:150px;font-size:14px}.bot .btn{width:100%;margin:10px 0 0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+</style></head><body>
+<header><h1>نموذج الوحدات الصناعية</h1><p>اختار النوع واملا اللي تعرفه بس. الخانة الفاضية أو «مش متأكد» مش بتظهر. زرار «ظاهر» جنب كل خانة بيخفيها من الفيديو ومن التعليق الصوتي.</p><div id="types" role="group" aria-label="نوع الوحدة"></div></header>
+<main><div><div class="tools"><button type="button" class="btn q" id="ex">املا بمثال تجريبي</button><button type="button" class="btn q" id="clr">فضّي الخانات</button></div><form id="f" autocomplete="off"></form></div>
+<div><aside><h2>الفيديو اللي هيطلع</h2><output id="sum"></output><h3 id="needt">ناقص عشان يطلع احترافي</h3><ul id="need"></ul><h3>المشاهد</h3><div id="list"></div><h3 id="sayt">الكلام اللي هيتقال</h3><ol id="say"></ol><ul id="why"></ul></aside>
+<div class="bot"><label for="req">الطلب جاهز للإرسال<small id="how">انسخه وابعته لبوت الفيديو على تليجرام. الأسهل: اكتب للبوت «فيديو صناعي» وهيبعتلك النموذج بزرار إرسال وبالصور</small></label><textarea id="req" readonly></textarea><button type="button" class="btn" id="send" hidden>ابعت الطلب للبوت</button><p id="bad" role="alert" hidden></p><button type="button" class="btn" id="copy">انسخ الطلب</button></div></div></main>
+<script>var AQO = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // <stdin>
+  var stdin_exports = {};
+  __export(stdin_exports, {
+    ENDING: () => ENDING,
+    FIELDS: () => FIELDS,
+    GROUPS: () => GROUPS,
+    TYPES: () => TYPES,
+    askedIndustrial: () => askedIndustrial,
+    autoScript: () => autoScript,
+    direct: () => direct,
+    fieldsOf: () => fieldsOf,
+    fitScenes: () => fitScenes,
+    fold: () => fold,
+    ownScript: () => ownScript,
+    propertyOf: () => propertyOf,
+    readFacts: () => readFacts,
+    readRequest: () => readRequest,
+    requestText: () => requestText,
+    spokenSeconds: () => spokenSeconds
+  });
+
+  // scripts/industrial/fields.mjs
+  var TYPES = {
+    land: { ar: "أرض صناعية", words: ["ارض صناعيه", "قطعه صناعيه", "اراضي صناعيه", "ارض مصنع"] },
+    factory: { ar: "مصنع", words: ["مصنع", "مصانع", "عنبر انتاج"] },
+    hangar: { ar: "هنجر", words: ["هنجر", "هناجر", "جمالون"] },
+    warehouse: { ar: "مخزن", words: ["مخزن", "مخازن", "مستودع", "مستودعات"] },
+    unit: { ar: "وحدة صناعية", words: ["وحده صناعيه", "وحدات صناعيه"] },
+    workshop: { ar: "ورشة", words: ["ورشه", "ورش"] },
+    office: { ar: "وحدة إدارية / تجارية", words: ["وحده اداريه", "مكتب اداري", "وحده تجاريه", "مبني اداري", "محل"] },
+    mixed: { ar: "منشأة متعددة الاستخدام", words: ["متعدد الاستخدام", "متعدده الاستخدام", "مجمع صناعي"] }
+  };
+  var BUILT = ["factory", "hangar", "warehouse", "unit", "workshop", "office", "mixed"];
+  var ALL = ["land", ...BUILT];
+  var HALL = ["factory", "hangar", "warehouse", "mixed"];
+  var n = (k, ar, unit, types, group, o = {}) => ({ k, ar, unit, types, group, kind: "number", ...o });
+  var t = (k, ar, types, group, o = {}) => ({ k, ar, types, group, kind: "text", ...o });
+  var c = (k, ar, options, types, group, o = {}) => ({ k, ar, options, types, group, kind: "choice", ...o });
+  var GROUPS = { place: "المكان", land: "الأرض", building: "المبنى", inside: "من الداخل", services: "المرافق", move: "الدخول والتحميل", legal: "النشاط والأوراق والعرض", media: "الصور والمخططات", film: "الفيديو", voice: "الصوت" };
+  var FIELDS = [
+    t("place", "اسم المنطقة الصناعية", ALL, "place", { must: true, hint: "مثال: المنطقة الصناعية السادسة، مدينة السادات" }),
+    t("plot", "رقم الوحدة / القطعة", ALL, "place", { hint: "زي ما هو في العقد. لو مرسوم على خريطة المدينة هنجيب حدوده بيه" }),
+    t("block", "البلوك / المرحلة", ALL, "place"),
+    t("pin", "لوكيشن العقار", ALL, "place", { must: true, plan: true, hint: "لينك خرائط جوجل من جوه حدود العقار نفسه" }),
+    t("front_side", "الواجهة", ALL, "place", { plan: true, hint: "بحري، قبلي، شرقي، غربي" }),
+    t("main_road", "اسم الطريق الرئيسي", ALL, "place", { hint: "هيتكتب على مسار الطريق" }),
+    t("route_from", "لوكيشن بداية المسار", ALL, "place", { plan: true, hint: "اختياري: بوابة المنطقة أو أول الطريق. من غيره بنبدأ من أقرب طريق رئيسي" }),
+    t("near", "قريبة من", ALL, "place", { show: 16, hint: "حاجة معروفة ومتأكد منها" }),
+    n("land_area", "مساحة الأرض", "م²", ["land", "factory", "hangar", "warehouse", "mixed"], "land", { show: 1 }),
+    n("land_front", "عرض الأرض على الشارع", "م", ["land", "factory", "mixed"], "land", { d: 1 }),
+    n("land_depth", "عمق الأرض", "م", ["land", "factory", "mixed"], "land", { d: 1 }),
+    n("street", "عرض الشارع", "م", ALL, "land", { show: 5 }),
+    c("corner", "ناصية", ["نعم", "لا"], ["land", "factory", "mixed", "unit", "workshop"], "land", { show: 4 }),
+    c("fenced", "سور", ["موجود", "لا"], ["land", ...HALL], "land", { show: 15 }),
+    n("built_area", "المساحة المبنية", "م²", BUILT, "building", { show: 2 }),
+    n("open_area", "المساحة المكشوفة", "م²", HALL, "building", { show: 6 }),
+    n("width", "عرض المبنى (الواجهة)", "م", BUILT, "building", { d: 1 }),
+    n("depth", "عمق المبنى", "م", BUILT, "building", { d: 1 }),
+    n("eave", "ارتفاع الجوانب", "م", BUILT, "building", { d: 1, show: 4 }),
+    n("ridge", "أعلى ارتفاع للسقف", "م", HALL, "building", { d: 1, show: 3 }),
+    n("floors", "عدد الأدوار", "", ["factory", "office", "mixed"], "building", { show: 7 }),
+    n("admin_area", "مساحة المكاتب الإدارية", "م²", [...HALL, "unit", "workshop"], "building", { show: 9 }),
+    n("mezz", "ميزانين", "م²", BUILT, "building", { show: 13 }),
+    c("state", "حالة المبنى", ["جديد", "مستعمل بحالة ممتازة", "مستعمل", "تحت الإنشاء"], BUILT, "building", { show: 6 }),
+    n("year", "سنة البناء", "", BUILT, "building", { show: 17, plain: true }),
+    c("structure", "الهيكل", ["حديد (جمالون)", "خرساني"], BUILT, "building", { show: 12 }),
+    c("clad", "الحوائط", ["صاج معزول", "صاج", "بلوك / طوب", "خرسانة / محارة"], BUILT, "building", { show: 14 }),
+    t("model", "مخطط أو مقاسات الفتحات والأبواب", BUILT, "building", { plan: true, hint: "ارفع المخطط، أو اكتب: باب صاج 4.5×5 في نص الواجهة…" }),
+    c("floor", "الأرضية", ["إيبوكسي", "خرسانة هليكوبتر", "بلاط", "خرسانة عادية"], BUILT, "inside", { show: 9 }),
+    c("skylight", "إضاءة طبيعية من السقف", ["نعم", "لا"], HALL, "inside", { show: 12 }),
+    c("vent", "التهوية", ["طبيعية", "شفاطات", "تكييف"], BUILT, "inside", { show: 13 }),
+    n("crane", "حمولة الونش", "طن", ["factory", "hangar", "warehouse", "mixed"], "inside", { show: 8 }),
+    c("columns", "أعمدة في النص", ["من غير أعمدة", "فيه أعمدة"], HALL, "inside", { show: 10 }),
+    t("machines", "معدات موجودة ضمن العرض", ["factory", "workshop", "mixed"], "inside", { show: 11, hint: "باختصار، وبس اللي ليه صور" }),
+    n("floor_load", "تحمّل الأرضية", "طن/م²", ["warehouse", "hangar", "factory"], "inside", { d: 1, show: 12 }),
+    n("power", "القدرة الكهربائية", "كيلو وات", ALL, "services", { show: 5 }),
+    c("transformer", "محول كهرباء خاص", ["موجود", "لا"], ALL, "services", { show: 9 }),
+    c("water", "مياه", ["متوصلة", "لا"], ALL, "services", { show: 13 }),
+    c("gas", "غاز طبيعي", ["متوصل", "لا"], ALL, "services", { show: 11 }),
+    c("sewage", "صرف", ["متوصل", "لا"], ALL, "services", { show: 14 }),
+    c("fire", "منظومة إطفاء", ["موجودة ومعتمدة", "موجودة", "لا"], BUILT, "services", { show: 10 }),
+    n("tank", "خزان مياه", "م³", ALL, "services", { show: 14 }),
+    c("staff", "حمامات وغرف عمال", ["موجودة", "لا"], BUILT, "services", { show: 15 }),
+    c("cameras", "كاميرات وأمن", ["موجودة", "لا"], BUILT, "services", { show: 15 }),
+    n("gates", "عدد البوابات", "", HALL, "move", { show: 12 }),
+    n("docks", "أرصفة التحميل", "", ["factory", "warehouse", "mixed"], "move", { show: 8 }),
+    c("truck", "دخول تريلات", ["نعم", "لا"], ["land", ...HALL], "move", { show: 9 }),
+    c("yard", "ساحة مناورة وتحميل", ["موجودة", "لا"], HALL, "move", { show: 11 }),
+    c("ramp", "رامب تحميل", ["موجود", "لا"], [...HALL, "unit", "workshop"], "move", { show: 13 }),
+    n("parking", "أماكن انتظار", "سيارة", BUILT, "move", { show: 15 }),
+    n("door_w", "عرض الباب الرئيسي", "م", BUILT, "move", { d: 1 }),
+    n("door_h", "ارتفاع الباب الرئيسي", "م", BUILT, "move", { d: 1 }),
+    t("use", "النشاط المسموح", ALL, "legal", { show: 7 }),
+    t("license", "الرخصة / السجل الصناعي", ALL, "legal", { show: 6 }),
+    t("papers", "الملكية والأوراق", ALL, "legal", { show: 8, hint: "مثال: عقد مسجل، تخصيص من الجهاز" }),
+    c("deal", "نوع العرض", ["للبيع", "للإيجار", "للبيع أو الإيجار"], ALL, "legal", { show: 2 }),
+    c("ready", "التسليم", ["فوري", "بعد الاتفاق"], ALL, "legal", { show: 8 }),
+    t("price", "السعر", ALL, "legal", { show: 3, off: true, hint: "مخفي لحد ما تختار تظهره" }),
+    t("pay", "نظام الدفع", ALL, "legal", { show: 4, off: true }),
+    { k: "photos_out", ar: "صور من بره", types: BUILT, group: "media", kind: "photos" },
+    { k: "photos_in", ar: "صور من جوه", types: BUILT, group: "media", kind: "photos" },
+    { k: "photos_detail", ar: "صور تفاصيل (أبواب، أرضيات، سقف، معدات)", types: BUILT, group: "media", kind: "photos" },
+    { k: "photos_land", ar: "صور الأرض والشارع", types: ["land"], group: "media", kind: "photos" },
+    { k: "plan", ar: "مخطط أو كروكي", types: ALL, group: "media", kind: "photos" },
+    c("tier", "مستوى الإخراج", ["Essential (حوالي 25 ثانية)", "Premium (حوالي 40 ثانية)", "Cinema (حوالي 55 ثانية)"], ALL, "film", { plan: true }),
+    c("concept", "تصور معماري فوق الأرض", ["لا", "نعم (هيتكتب إنه توضيحي)"], ["land"], "film", { plan: true }),
+    t("name", "عنوان الفيديو", ALL, "film", { hint: "مثال: مصنع قائم بالكامل. لو فاضي هنكتب نوع الوحدة" }),
+    t("note", "أهم ميزة عايز الفيديو يبدأ بيها", ALL, "film", { hint: "جملة قصيرة، هتتقال في الأول وتتكتب في الآخر" }),
+    t("phones", "أرقام التواصل", ALL, "film", { plan: true, hint: "لو فاضي: 01095092519 و 01042447989" }),
+    c("voice_mode", "التعليق الصوتي", ["تلقائي من جوجل", "النص اللي هكتبه", "تسجيل صوتي عندي", "موسيقى بس"], ALL, "voice", { plan: true }),
+    c("voice_gender", "صوت المعلق", ["ست", "راجل"], ALL, "voice", { plan: true }),
+    { k: "script", ar: "نص التعليق", types: ALL, group: "voice", kind: "long", plan: true, hint: "سطر لكل مشهد بالترتيب اللي في القايمة. سطر فيه «-» يعدّي المشهد. أو اكتب فقرة واحدة وهنوزعها" },
+    { k: "voice_file", ar: "ملف صوت خارجي", types: ALL, group: "voice", kind: "audio", plan: true, hint: "فويس أو mp3. بنقص السكوت من أوله وآخره، وننضف الصوت، ونظبط تغيير المشاهد على وقفات الكلام" },
+    n("voice_from", "الصوت يبدأ من الثانية", "ث", ALL, "voice", { plan: true, d: 1 }),
+    { k: "music_file", ar: "موسيقى بديلة", types: ALL, group: "voice", kind: "audio", plan: true, hint: "لازم يكون ليك حق استخدامها" }
+  ];
+  var fieldsOf = (type) => FIELDS.filter((f) => f.types.includes(type));
+  var fold = (s) => String(s ?? "").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g, ".").replace(/٬/g, ",").replace(/\s+/g, " ").trim().toLowerCase();
+  function askedIndustrial(text) {
+    const s = fold(text);
+    if (!/(فيديو|ريلز?|نمط|شكل|خط)\s+(ال)?(صناعي|مصنع|مخزن|هنجر|ورشه)|industrial/.test(s) || /(مش|بلاش|من غير)\s+(فيديو\s+)?صناعي/.test(s)) return null;
+    const hit = Object.entries(TYPES).flatMap(([k, v]) => v.words.map((w) => [k, s.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0];
+    return { industrial: true, type: hit ? hit[0] : null };
+  }
+  var NO = /^(لا|no|مش موجود|لا يوجد|0|-)$/;
+  var UNSURE = /(مش متاكد|غير متاكد|مش عارف|تقدير|\?|؟)/;
+  var ABOUT = /(حوالي|تقريبا|تقريبي|~)/;
+  function readFacts(type, answers, hide = [], show = []) {
+    const facts = {}, left = [];
+    for (const f of fieldsOf(type)) {
+      const raw = answers?.[f.k];
+      if (raw === void 0 || raw === null || raw === "" || ["photos", "audio", "long"].includes(f.kind) || f.plan) continue;
+      const s = fold(raw);
+      if (UNSURE.test(s)) {
+        left.push(`${f.ar}: مش مؤكد، فمش هيظهر`);
+        continue;
+      }
+      if (f.kind === "number") {
+        const m = s.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(\.\d+)?/);
+        const v = m && Number(m[0]);
+        if (!v || v < 0 || v > 5e6) {
+          if (!NO.test(s)) left.push(`${f.ar}: «${raw}» مش رقم واضح`);
+          continue;
+        }
+        facts[f.k] = { v, approx: ABOUT.test(s), unit: f.unit, ar: f.ar, d: f.d || 0, show: f.show || 0, plain: f.plain };
+      } else {
+        if (NO.test(s)) {
+          facts[f.k] = { v: null, no: true, ar: f.ar };
+          continue;
+        }
+        facts[f.k] = { v: String(raw).trim(), ar: f.ar, show: f.show || 0 };
+      }
+    }
+    for (const [k, f] of Object.entries(facts)) if (hide.includes(k) || FIELDS.find((x) => x.k === k).off && !show.includes(k)) f.hidden = true;
+    const F = (k) => facts[k]?.v, off = (a, b, tol) => Math.abs(a - b) / b > tol, drop = (ks, why) => {
+      for (const k of ks) delete facts[k];
+      left.push(why);
+    };
+    if (F("land_front") && F("land_depth") && F("land_area") && off(F("land_front") * F("land_depth"), F("land_area"), 0.12)) drop(["land_front", "land_depth"], "أبعاد الأرض مش راكبة على المساحة، فالأبعاد مش هتظهر");
+    if (F("width") && F("depth") && F("built_area") && !F("floors") && F("width") * F("depth") < F("built_area") * 0.5) left.push("المساحة المبنية أكبر من عرض × عمق المبنى: راجعها");
+    if (F("built_area") && F("land_area") && !(F("floors") > 1) && F("built_area") > F("land_area") * 1.02) drop(["built_area"], "المساحة المبنية أكبر من الأرض، فمش هتظهر");
+    if (F("ridge") && F("eave") && F("ridge") < F("eave")) drop(["ridge"], "أعلى ارتفاع أقل من ارتفاع الجوانب، فمش هيظهر");
+    return { facts, left };
+  }
+  var LINE = (f, v, hidden) => `${f.ar}: ${String(v).trim().replace(/\n+/g, " / ")}${hidden ? " (مخفي)" : ""}`;
+  function requestText(type, answers, hide = [], show = []) {
+    const F = fieldsOf(type).filter((f) => f.kind !== "photos" && f.kind !== "audio" && String(answers?.[f.k] ?? "").trim());
+    return [`فيديو صناعي: ${TYPES[type].ar}`, ...F.map((f) => LINE(f, answers[f.k], !f.plan && (hide.includes(f.k) || f.off && !show.includes(f.k))))].join("\n");
+  }
+  var SCRIPT_MODES = [[/تلقاي|تلقائي|جوجل|auto/, "auto"], [/نص/, "script"], [/تسجيل|فويس|صوتي عندي/, "file"], [/موسيق|بدون|من غير/, "music"]];
+  function readRequest(text) {
+    const rows = String(text || "").replace(/\r/g, "").split("\n").map((x) => x.trim()).filter(Boolean), head = fold(rows[0]?.split(":").slice(1).join(":") || rows[0]);
+    const type = Object.entries(TYPES).find(([, t2]) => fold(t2.ar) === head)?.[0] || askedIndustrial(rows[0] || "")?.type || Object.entries(TYPES).flatMap(([k, t2]) => t2.words.map((w) => [k, head.indexOf(w), w.length])).filter((x) => x[1] >= 0).sort((a, b) => b[2] - a[2])[0]?.[0] || "factory";
+    let demo;
+    const facts = {}, hide = [], show = [], unknown = [], names = fieldsOf(type).map((f) => [fold(f.ar), f]).sort((a, b) => b[0].length - a[0].length);
+    const bare = (s) => s.replace(/(^|\s)ال/g, "$1"), named = (x) => {
+      const s = fold(x).replace(/^خانه\s+/, ""), b = bare(s);
+      const only = (a) => a.length === 1 ? a[0] : null;
+      return (names.find(([n2]) => n2 === s) || b.length > 2 && (only(names.filter(([n2]) => bare(n2).startsWith(b))) || only(names.filter(([n2]) => bare(n2).includes(b)))) || [])[1];
+    };
+    for (const row of rows.slice(1)) {
+      if (/^المرفقات:/.test(row)) continue;
+      if (/^مثال تجريبي/.test(row)) {
+        demo = true;
+        continue;
+      }
+      const drop = (a, k) => {
+        const i = a.indexOf(k);
+        if (i >= 0) a.splice(i, 1);
+      }, put = (f2, hidden2) => {
+        drop(hide, f2.k);
+        drop(show, f2.k);
+        if (hidden2) hide.push(f2.k);
+        else if (f2.off) show.push(f2.k);
+      };
+      const e = fold(row).match(/^(اخفاء|اخفي|خبي|شيل|اظهار|اظهر|ظهر)\s+(.+)$/);
+      if (e) {
+        const f2 = named(e[2]);
+        if (f2) put(f2, !/ظه/.test(e[1]));
+        else unknown.push(row);
+        continue;
+      }
+      const m = row.match(/^([^:：]+)[:：]\s*(.+)$/), f = m && named(m[1]);
+      if (!f) {
+        unknown.push(row);
+        continue;
+      }
+      const hidden = /\(\s*مخفي\s*\)\s*$/.test(m[2]), v = m[2].replace(/\s*\(\s*مخفي\s*\)\s*$/, "").trim();
+      facts[f.k] = f.k === "script" ? v.replace(/ \/ /g, "\n") : v;
+      put(f, hidden);
+    }
+    return { ...demo ? { demo } : {}, ...propertyOf(type, facts, hide, show), unknown };
+  }
+  function propertyOf(type, facts, hide = [], show = []) {
+    const a = { ...facts }, digits = (s) => fold(s).match(/\d+/)?.[0], phones = (fold(a.phones || "").match(/01\d{9}/g) || []).slice(0, 2), vm = fold(a.voice_mode || "");
+    return {
+      type,
+      name: a.name || void 0,
+      place: a.place || "",
+      number: a.plot || void 0,
+      tier: /^\s*(essential|premium|cinema)/i.exec(a.tier || "")?.[1]?.toLowerCase(),
+      phones: phones.length ? phones : void 0,
+      hide,
+      show,
+      facts: a,
+      location: { ...a.pin ? { pin: a.pin } : digits(a.plot || "") ? { plot: digits(a.plot) } : {}, ...a.front_side ? { front: a.front_side } : {}, ...a.route_from ? { route_from: a.route_from } : {} },
+      voice: { mode: SCRIPT_MODES.find(([re]) => re.test(vm))?.[1] || "auto", gender: /راجل|رجل|ذكر/.test(fold(a.voice_gender || "")) ? "male" : "female", script: a.script || "", from: Number(fold(a.voice_from || "").match(/\d+(\.\d+)?/)?.[0] || 0) }
+    };
+  }
+
+  // scripts/industrial/director.mjs
+  var TIERS = { essential: { sec: 25, max: 5, cap: 32 }, premium: { sec: 43, max: 9, cap: 50 }, cinema: { sec: 54, max: 11, cap: 62 } };
+  var FPS = 30;
+  var OUTRO = 150;
+  var PLAN = {
+    land: [["site", 10], ["boundary", 10], ["street", 8], ["access", 8], ["photo:land", 7], ["around", 6], ["specs", 6], ["hero", 9]],
+    factory: [["site", 9], ["structure", 7], ["facade", 9], ["photo:exterior", 9], ["photo:interior", 10], ["interior", 8], ["dimensions", 9], ["details", 7], ["access", 6], ["specs", 8], ["boundary", 4], ["hero", 9]],
+    hangar: [["site", 8], ["facade", 10], ["dimensions", 10], ["structure", 7], ["interior", 10], ["photo:interior", 8], ["photo:exterior", 7], ["details", 6], ["specs", 7], ["access", 5], ["hero", 9]],
+    warehouse: [["site", 8], ["facade", 9], ["photo:exterior", 7], ["dimensions", 10], ["interior", 10], ["photo:interior", 9], ["details", 6], ["access", 7], ["specs", 7], ["boundary", 3], ["hero", 9]],
+    unit: [["site", 7], ["facade", 10], ["photo:exterior", 9], ["interior", 8], ["photo:interior", 9], ["dimensions", 9], ["details", 6], ["specs", 6], ["hero", 9]],
+    office: [["site", 8], ["photo:exterior", 9], ["facade", 9], ["photo:interior", 10], ["dimensions", 7], ["details", 6], ["specs", 7], ["access", 5], ["hero", 9]]
+  };
+  PLAN.workshop = PLAN.unit;
+  PLAN.mixed = PLAN.factory;
+  var LEN = { site: 150, street: 150, around: 125, boundary: 150, structure: 110, facade: 135, dimensions: 150, interior: 190, photo: 105, details: 120, access: 135, route: 180, specs: 135, hero: 120 };
+  var hash = (s) => [...String(s)].reduce((h, c2) => Math.imul(h ^ c2.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  var M = (f, k, label) => f && f.v && !f.hidden ? { k, label: label || f.ar, v: f.plain ? String(f.v) : f.v, unit: f.unit, approx: f.approx || void 0, d: f.d || void 0 } : null;
+  var LONG = 19;
+  var TOO_LONG = 44;
+  function direct(P, SITE, photos = []) {
+    const type = TYPES[P.type] ? P.type : "factory", hide = P.hide || [], { facts: F, left } = readFacts(type, P.facts, hide, P.show);
+    const val = (k) => F[k]?.v || 0, seen = (k) => F[k]?.hidden ? 0 : val(k), notes = [...left];
+    const map = SITE.meta.industrial, kinds = (k) => photos.filter((p) => p.kind === k && p.ok !== false);
+    let volumes = [], detail = null;
+    if (type !== "land" && P.building?.volumes?.length && P.building.source) {
+      volumes = P.building.volumes;
+      detail = "documented";
+    } else if (type !== "land" && val("width") && val("depth") && val("eave")) {
+      volumes = [{ x: 0, z: 0, w: val("width"), d: val("depth"), eave: val("eave"), ridge: val("ridge") || void 0 }];
+      detail = "mass";
+      notes.push("مفيش مخطط للمبنى: هيظهر ككتلة توضيحية من غير تفاصيل واجهة");
+    } else if (type === "land" && /^نعم/.test(fold(P.facts?.concept || ""))) {
+      const w = Math.min(map.front * 0.62, 70), d = Math.min(map.depth * 0.58, 90);
+      volumes = [{ x: 0, z: -map.depth * 0.04, w: +w.toFixed(1), d: +d.toFixed(1), eave: 8, ridge: 10.2 }];
+      detail = "concept";
+    }
+    const fits = volumes.every((v) => Math.abs(v.x) + v.w / 2 <= map.front / 2 + 0.6 && Math.abs(v.z) + v.d / 2 <= map.depth / 2 + 0.6);
+    if (!fits) {
+      notes.push("مقاسات المبنى أكبر من حدود الأرض على الخريطة: راجع الأبعاد أو اللوكيشن");
+      if (detail !== "documented") {
+        volumes = [];
+        detail = null;
+      }
+    }
+    const main = Math.max(0, volumes.findIndex((v) => (v.openings || []).some((o) => o.main))), V = volumes[main], doc = detail === "documented", steel = doc && (V.structure || (["concrete", "workshop", "office"].includes(V.preset) ? "concrete" : "steel")) === "steel" && !/خرسان/.test(fold(F.structure?.v || ""));
+    const indoors = doc && !!P.building.interior && (V.openings || []).some((o) => o.main && o.side === "front");
+    const photoOut = kinds("exterior"), photoIn = kinds("interior"), photoDet = kinds("detail"), photoLand = kinds("land"), nPhotos = photoOut.length + photoIn.length;
+    const level = doc && photoOut.length && photoIn.length && val("eave") ? 4 : nPhotos ? 3 : detail && detail !== "concept" ? 2 : 1;
+    const area = hide.includes("land_area") ? null : val("land_area") ? M(F.land_area, "land_area") : { k: "land_area", label: "مساحة الأرض", v: map.area_map, unit: "م²", approx: false };
+    if (val("land_area") && Math.abs(val("land_area") - map.area_map) / map.area_map > 0.15) notes.push(`المساحة المكتوبة ${val("land_area")} م² والمرسومة على الخريطة ${map.area_map} م²: راجع اللوكيشن`);
+    const front = hide.includes("land_front") ? null : M(F.land_front, "land_front") || { k: "land_front", label: "الواجهة", v: map.front, unit: "م", d: 1 }, depth = hide.includes("land_depth") ? null : M(F.land_depth, "land_depth") || (map.rect > 0.93 && map.rect < 1.03 ? { k: "land_depth", label: "العمق", v: map.depth, unit: "م", d: 1 } : null);
+    const street = hide.includes("street") ? null : M(F.street, "street") || (map.street && map.street >= 5 && map.street <= 45 ? { k: "street", label: "عرض الشارع", v: Math.round(map.street), unit: "م", approx: true } : null);
+    const wide = [M(F.built_area, "built_area"), M(F.open_area, "open_area"), M(F.ridge, "ridge"), M(F.eave, "eave")].filter(Boolean);
+    const SHOWN = /* @__PURE__ */ new Set(["land_area", "built_area", "open_area", "ridge", "eave", "street", "deal", "price"]);
+    const YES = { water: "مياه", gas: "غاز طبيعي", sewage: "صرف", truck: "دخول تريلات", skylight: "إضاءة طبيعية", corner: "ناصية" };
+    for (const [k, f2] of Object.entries(F)) if (typeof f2.v === "string" && f2.show && !f2.hidden && f2.v.length > TOO_LONG) {
+      notes.push(`${f2.ar}: الكلام طويل فمش هيتكتب، خليه أقل من ${TOO_LONG} حرف`);
+      f2.hidden = true;
+    }
+    const specs = FIELDS.filter((f2) => F[f2.k]?.v && !F[f2.k].hidden && F[f2.k].show && !SHOWN.has(f2.k) && !(f2.k === "columns" && /فيه/.test(F[f2.k].v))).sort((a, b) => F[a.k].show - F[b.k].show).map((f2) => typeof F[f2.k].v === "number" ? M(F[f2.k], f2.k) : { k: f2.k, label: YES[f2.k] || f2.ar, v: f2.k === "corner" ? "أيوه" : YES[f2.k] ? "متاح" : F[f2.k].v, wide: !YES[f2.k] && F[f2.k].v.length > LONG || void 0 });
+    const door = M(F.door_w, "door_w") && M(F.door_h, "door_h") ? { k: "door", label: "الباب الرئيسي", v: `${val("door_w")} × ${val("door_h")} م` } : null;
+    if (door) specs.splice(Math.min(4, specs.length), 0, door);
+    const onMain = !!map.way?.on, way = map.way && !onMain && map.way.m > 60 ? map.way : null;
+    const place = hide.includes("place") ? "" : P.place || "", number = hide.includes("plot") ? "" : String(P.number || val("plot") || "").trim(), block = seen("block") ? /^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v : "";
+    const base0 = P.name || TYPES[type].ar, tag = number ? /[\u0621-\u064A]{3}/.test(number) ? number : `رقم ${number}` : "", name = base0, id2 = [tag && `${type === "land" ? "قطعة" : "وحدة"} ${tag}`.replace(/(قطعة|وحدة) (?=.*(قطعة|وحدة))/, ""), block].filter(Boolean).join("، ");
+    const road = seen("main_road") ? String(F.main_road.v) : "", deal = seen("deal") ? F.deal.v : "", price = seen("price") ? { k: "price", label: "السعر", v: String(F.price.v), wide: String(F.price.v).length > LONG || void 0 } : null, note = seen("note") ? String(F.note.v) : "";
+    if (map.route_note) notes.push(map.route_note);
+    if (!map.way) notes.push("الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر");
+    const open = (map.open_sides || []).filter((o) => o === +o || o.street >= 5), facing = open.length ? `واجهة ${map.side}` : "";
+    const can = {
+      site: true,
+      street: type === "land" && !!map.street && open.length > 0,
+      around: map.big_near >= 8,
+      boundary: true,
+      structure: steel,
+      facade: detail === "documented" || detail === "mass",
+      dimensions: !!V && detail !== "concept" && !!val("width") && !!val("eave"),
+      interior: indoors,
+      "photo:exterior": photoOut.length > 0,
+      "photo:interior": photoIn.length > 0,
+      "photo:land": photoLand.length > 0,
+      details: photoDet.length > 1,
+      route: !!way && way.m >= 150 && (SITE.route || []).length > 2,
+      access: !!way || onMain || doc && !!P.building.gates?.length && !!street,
+      specs: specs.length > 1,
+      hero: true
+    };
+    const T = TIERS[P.tier] || TIERS.premium, seed = hash(`${name}|${map.area_map}|${P.id || ""}`);
+    const len = { ...LEN, route: Math.round(Math.min(225, Math.max(165, 145 + (way?.m || 0) * 0.06))) };
+    let list = PLAN[type].map(([k, w]) => k === "access" && can.route ? ["route", w + 2.5] : [k, w]).filter(([k]) => can[k]).map(([k, w], i) => ({ k, w, i }));
+    if (level >= 3) {
+      for (const s of list) if (s.k.startsWith("photo")) s.w += 2;
+    }
+    if (level >= 3 && can["photo:interior"] && can.interior) {
+      for (const s of list) if (s.k === "structure") s.w -= 1;
+    }
+    while (list.length > T.max || list.reduce((s, x) => s + len[x.k.split(":")[0]], 0) + OUTRO > T.cap * FPS) {
+      const m = list.filter((s) => s.k !== "hero" && s.k !== "site").sort((a, b) => a.w - b.w || b.i - a.i)[0];
+      if (!m || list.length < 4) break;
+      list = list.filter((s) => s !== m);
+    }
+    const at = (k) => list.findIndex((s) => s.k === k), move = (k, to) => {
+      const i = at(k);
+      if (i < 0) return;
+      const [s] = list.splice(i, 1);
+      list.splice(Math.max(1, Math.min(list.length - 1, to)), 0, s);
+    };
+    if (seed % 3 === 1 && at("dimensions") > 0 && at("facade") > 0) move("dimensions", at("facade") + 1);
+    if (seed % 3 !== 0 && at("route") > 0) move("route", 1);
+    else if (seed % 3 === 2 && at("access") > 0) move("access", 1);
+    if (at("structure") > 0 && at("facade") > 0) {
+      move("structure", at("facade"));
+      if (at("structure") > at("facade")) move("structure", at("facade"));
+    }
+    if (at("interior") > 0 && at("photo:interior") > 0) move("photo:interior", at("interior") + (at("photo:interior") > at("interior") ? 1 : 0));
+    if (at("photo:exterior") > 0 && at("facade") > 0) move("photo:exterior", at("facade") + (at("photo:exterior") > at("facade") ? 1 : 0));
+    if (at("photo:interior") > 0 && at("photo:exterior") > at("photo:interior")) move("photo:exterior", at("photo:interior"));
+    const room = T.sec * FPS - OUTRO, base = list.reduce((s, x) => s + len[x.k.split(":")[0]], 0), sc = Math.min(1.18, Math.max(0.8, room / base));
+    const real = P.demo ? "مكان صور العميل" : "صور حقيقية";
+    const TXT = {
+      site: () => ({ kicker: [id2, place].filter(Boolean).join(" • "), title: name, sub: area ? `${area.approx ? "حوالي " : ""}${area.v.toLocaleString("en")} م²` : "" }),
+      street: () => ({ kicker: "من الشارع", title: facing || "الأرض من الشارع", metrics: [street, seen("truck") && { k: "truck", label: "دخول تريلات", v: "متاح" }].filter(Boolean) }),
+      around: () => ({ kicker: "المحيط", title: "وسط منطقة صناعية", metrics: [{ k: "near", label: "مبنى كبير في محيط 500 م", v: map.big_near, unit: "" }], note: "من بيانات الخريطة" }),
+      boundary: () => ({ kicker: "حدود الأرض", title: open.length > 1 ? open.length > 2 ? "مفتوحة على 3 شوارع" : "مفتوحة على شارعين" : facing || "الحدود على الخريطة", metrics: [area, front, depth].filter(Boolean) }),
+      structure: () => ({ kicker: "الهيكل", title: "جمالون حديد", metrics: [V.w && !(V.w > 34) && val("columns") && /غير/.test(fold(F.columns.v)) ? { k: "span", label: "بحر من غير أعمدة", v: V.w, unit: "م", d: 1 } : null].filter(Boolean) }),
+      facade: () => ({ kicker: "من الخارج", title: detail === "mass" ? "كتلة المبنى" : facing || "واجهة المبنى", metrics: [M(F.built_area, "built_area")].filter(Boolean) }),
+      dimensions: () => ({ kicker: "الأبعاد", title: "المقاسات على الطبيعة", metrics: wide.slice(0, 3) }),
+      interior: () => ({ kicker: "من الداخل", title: val("ridge") || val("eave") ? "الارتفاع والعمق" : "الفراغ الداخلي", metrics: [M(F.ridge, "ridge") || M(F.eave, "eave")].filter(Boolean) }),
+      "photo:exterior": () => ({ kicker: real, title: "المبنى من بره", photos: photoOut.slice(0, 2) }),
+      "photo:interior": () => ({ kicker: real, title: "المبنى من جوه", photos: photoIn.slice(0, 2) }),
+      "photo:land": () => ({ kicker: real, title: "الأرض على الطبيعة", photos: photoLand.slice(0, 2) }),
+      details: () => ({ kicker: "التفاصيل", title: "عن قرب", photos: photoDet.slice(0, 3) }),
+      route: () => ({
+        kicker: "الوصول",
+        title: road ? `من ${road} لحد الموقع` : way.named ? "الطريق لحد الموقع" : "من الطريق الرئيسي لحد الموقع",
+        from: road || (way.named ? "بداية المسار" : "الطريق الرئيسي"),
+        note: "المسار على شوارع الخريطة الفعلية",
+        metrics: [{ k: "way", label: "طول الطريق", v: Math.round(way.m / 10) * 10, unit: "م", approx: true }, list.some((s) => s.k === "street") ? null : street, seen("truck") && !list.some((s) => s.k === "street") && { k: "truck", label: "دخول تريلات", v: "متاح" }].filter(Boolean)
+      }),
+      access: () => ({ kicker: "الوصول", from: road || "الطريق الرئيسي", title: onMain ? road ? `على ${road} مباشرة` : "على طريق رئيسي مباشرة" : way ? "الطريق للشارع الرئيسي" : "الدخول والخروج", metrics: [onMain && M(F.gates, "gates"), onMain && seen("truck") && { k: "truck", label: "دخول تريلات", v: "متاح" }, way && { k: "way", label: "لأقرب طريق رئيسي", v: Math.round(way.m / 10) * 10, unit: "م", approx: true }, list.some((s) => s.k === "street") ? null : street].filter(Boolean) }),
+      specs: () => ({ kicker: "المرافق والتجهيز", title: "جاهزة للتشغيل", metrics: specs }),
+      hero: () => ({ kicker: [deal, place].filter(Boolean).join(" • "), title: name, sub: note.length <= 46 ? note : "", metrics: [price, area, M(F.built_area, "built_area"), M(F.ridge, "ridge") || M(F.eave, "eave"), M(F.power, "power")].filter(Boolean).slice(0, 3) })
+    };
+    TXT.specs = /* @__PURE__ */ ((old) => () => ({ ...old(), title: type === "land" ? "بيانات الأرض" : "بيانات المنشأة" }))(TXT.specs);
+    const dims = Object.fromEntries([["land_front", front], ["land_depth", depth], ...["width", "depth", "eave", "ridge"].map((k) => [k, M(F[k], k)])].filter((x) => x[1]));
+    const said = new Set(list.filter((s) => ["access", "street", "route"].includes(s.k)).flatMap((s) => (TXT[s.k]().metrics || []).map((m) => m.k)));
+    const all = specs.filter((m) => !said.has(m.k)), PAGE = 6;
+    let more = [];
+    {
+      const take = (L) => {
+        const out = [];
+        let cells = 0;
+        while (L.length && cells + (L[0].wide ? 2 : 1) <= PAGE + (cells % 2 && L[0].wide ? -1 : 0)) {
+          const m = L.shift();
+          cells += m.wide ? 2 : 1;
+          out.push(m);
+        }
+        return out.sort((a, b) => (a.wide ? 1 : 0) - (b.wide ? 1 : 0));
+      };
+      specs.splice(0, 99, ...take(all));
+      if (all.length >= 2) more = take(all);
+      if (all.length) notes.push(`بيانات كتير على مدة الفيديو، ومش هتتكتب: ${all.map((m) => m.label).join("، ")}`);
+    }
+    if (specs.length < 2) list = list.filter((s) => s.k !== "specs");
+    if (more.length < 2) more = [];
+    const golden = ["hero"];
+    let f = 0;
+    const scenes = list.map((s, i) => {
+      const [id, kind] = s.k.split(":"), n2 = Math.round(len[id] * sc * (id === "photo" && TXT[s.k]().photos.length > 1 ? 1.35 : 1));
+      const o = { id, at: f, len: n2, light: id === "interior" ? "interior" : golden.includes(id) ? "golden" : "daylight", ...TXT[s.k](), side: 1, seed: seed >> i & 7 };
+      void kind;
+      f += n2;
+      return o;
+    });
+    const si = scenes.findIndex((s) => s.id === "specs");
+    if (si > 0 && more.length) {
+      const a = scenes[si], add = Math.round(len.specs * sc * 0.9);
+      if (f + add + OUTRO <= T.cap * FPS) {
+        scenes.splice(si + 1, 0, { ...a, at: a.at + a.len, len: add, title: "وكمان", metrics: more, page: 2 });
+        for (const s of scenes.slice(si + 2)) s.at += add;
+        f += add;
+      } else notes.push(`بيانات كتير على مدة الفيديو، ومش هتتكتب: ${more.map((m) => m.label).join("، ")}`);
+    }
+    const sg = seed & 1 ? 1 : -1;
+    for (const s of scenes) s.side = sg;
+    return { film: {
+      end: f + OUTRO,
+      outro: f,
+      demo: !!P.demo,
+      type,
+      typeName: TYPES[type].ar,
+      level,
+      tier: P.tier || "premium",
+      name,
+      place: [id2, place].filter(Boolean).join(" • "),
+      zone: place,
+      unitName: id2,
+      deal,
+      note: note.length <= 90 ? note : "",
+      detail,
+      volumes,
+      main,
+      fence: doc ? P.building.fence || null : null,
+      gates: doc ? P.building.gates || [] : [],
+      yard: doc && !!P.building.yard,
+      scenes,
+      key: [price && !price.wide ? price : null, area, M(F.built_area, "built_area"), M(F.ridge, "ridge") || M(F.eave, "eave"), M(F.power, "power")].filter(Boolean).slice(0, 3),
+      dims,
+      phones: P.phones || ["01095092519", "01042447989"],
+      opening: "plan"
+    }, notes, level };
+  }
+
+  // scripts/voice-fit.mjs
+  var words = (n2) => n2 < 11 ? 1 : n2 < 100 ? n2 % 10 && n2 > 20 ? 2.3 : 1.3 : n2 < 1e3 ? 1.5 + (n2 % 100 ? words(n2 % 100) + 0.3 : 0) : 2 + (n2 % 1e3 ? words(n2 % 1e3) : 0);
+  function spokenSeconds(text) {
+    let s = 0;
+    for (const m of String(text).matchAll(/\d+|[\u0621-\u064A]+/g)) s += /\d/.test(m[0]) ? words(Number(m[0])) * 0.42 : 0.12 + m[0].length * 0.062;
+    return s + (String(text).match(/[،,.؛…]/g) || []).length * 0.22 + 0.15;
+  }
+
+  // scripts/industrial/words.mjs
+  var FPS2 = 30;
+  var MOST = { essential: 38, premium: 58, cinema: 70 };
+  var LEAD = 0.35;
+  var TAIL = 0.35;
+  var OUT_LEAD = 0.55;
+  var OUT_TAIL = 1.3;
+  var ENDING = "لو عجبك الفيديو، لايك وشير وتابعنا… وللمعاينة كلمنا";
+  var UNIT = { "م²": "متر", "م": "متر", "م³": "متر مكعب", "طن/م²": "طن على المتر" };
+  function sayNumber(m) {
+    if (typeof m.v !== "number") return String(m.v);
+    const about = m.approx ? "حوالي " : "", u = UNIT[m.unit] || m.unit || "", whole = Math.floor(m.v + 1e-6), cm = Math.round((m.v - whole) * 100);
+    if (!cm) return `${about}${whole} ${u}`.trim();
+    return `${about}${whole} ${u}${cm === 50 ? " ونص" : m.unit === "م" ? ` و${cm} سنتي` : ""}`.trim() || `${m.v} ${u}`;
+  }
+  var SAY = {
+    water: () => "المياه متوصلة",
+    gas: () => "غاز طبيعي",
+    sewage: () => "صرف متوصل",
+    truck: () => "دخول التريلات متاح",
+    skylight: () => "إضاءة طبيعية من السقف",
+    corner: () => "ناصية",
+    fenced: () => "متسورة",
+    power: (m) => `كهربا ${sayNumber(m)}`,
+    floor: (m) => `أرضية ${m.v}`,
+    fire: (m) => `منظومة إطفاء ${m.v}`,
+    docks: (m) => m.v === 1 ? "رصيف تحميل" : m.v === 2 ? "رصيفين تحميل" : `${m.v} أرصفة تحميل`,
+    gates: (m) => m.v === 1 ? "بوابة واحدة" : m.v === 2 ? "بوابتين" : `${m.v} بوابات`,
+    ready: (m) => `تسليم ${m.v}`,
+    crane: (m) => `ونش ${sayNumber(m)}`,
+    floors: (m) => m.v === 1 ? "دور واحد" : m.v === 2 ? "دورين" : `${m.v} أدوار`,
+    columns: (m) => String(m.v),
+    yard: () => "ساحة مناورة وتحميل",
+    ramp: () => "رامب تحميل",
+    transformer: () => "محول كهرباء خاص",
+    staff: () => "حمامات وغرف عمال",
+    cameras: () => "كاميرات وأمن",
+    near: (m) => `قريبة من ${m.v}`,
+    use: (m) => `النشاط ${m.v}`,
+    floor_load: (m) => `الأرضية بتتحمل ${sayNumber(m)}`,
+    structure: (m) => `الهيكل ${m.v}`,
+    land_area: (m) => `الأرض ${sayNumber(m)}`,
+    built_area: (m) => `المساحة المبنية ${sayNumber(m)}`,
+    open_area: (m) => `المساحة المكشوفة ${sayNumber(m)}`,
+    eave: (m) => `ارتفاع الجوانب ${sayNumber(m)}`,
+    ridge: (m) => `أعلى السقف ${sayNumber(m)}`,
+    street: (m) => `الشارع ${sayNumber(m)}`,
+    door: (m) => `الباب ${String(m.v).replace("×", "في").replace(/ م$/, " متر")}`,
+    year: (m) => `بناء سنة ${m.v}`
+  };
+  var phrase = (m) => (SAY[m.k] ? SAY[m.k](m) : `${m.label} ${sayNumber(m)}`).replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+  var join = (a) => a.map((x, i) => i ? "، و" + x : x).join("");
+  function words2(film) {
+    const said = /* @__PURE__ */ new Set(), fresh = (s) => (s.metrics || []).filter((m) => !said.has(m.k));
+    return film.scenes.map((s, i) => {
+      const M2 = fresh(s), P = M2.map(phrase), get = (k) => (s.metrics || []).find((m) => m.k === k), use = (n2) => join(P.slice(0, n2));
+      let L = [];
+      if (s.id === "site") {
+        const where = film.zone ? ` في ${film.zone}` : "";
+        const id = film.unitName ? `${film.unitName}… ` : "";
+        L = [film.note ? `${film.name}${where}… ${film.note}` : "", film.note ? `${film.name}… ${film.note}` : "", `${id}${film.name}${where}`, `${film.name}${where}`, film.name];
+      } else if (s.id === "street") L = [`${s.title}، ${use(2)}`, s.title];
+      else if (s.id === "around") L = [`وحواليها ${s.metrics[0].v} مبنى كبير في محيط 500 متر`, "وسط منطقة صناعية"];
+      else if (s.id === "boundary") {
+        const f = get("land_front"), d = get("land_depth"), a = M2.find((m) => m.k === "land_area"), size = f && d ? `، ${sayNumber(f).replace(/ متر.*$/, "")} في ${sayNumber(d).replace(/ متر.*$/, "")}` : "";
+        L = [a ? `الأرض ${sayNumber(a)}${size}${/مفتوحة/.test(s.title) ? "، و" + s.title : ""}` : s.title, a ? `الأرض ${sayNumber(a)}` : "", s.title];
+      } else if (s.id === "structure") L = [get("span") ? "الهيكل جمالون حديد، من غير أعمدة في النص" : "الهيكل جمالون حديد", "جمالون حديد"];
+      else if (s.id === "facade") L = [P.length ? `وده المبنى من بره، مساحته ${sayNumber(M2[0])}` : "وده المبنى من بره", P.length ? `مساحة المباني ${sayNumber(M2[0])}` : "المبنى من بره"];
+      else if (s.id === "dimensions") L = [use(3), use(2), use(1)];
+      else if (s.id === "interior") L = [P.length ? `ندخل من الباب الرئيسي… ${use(1)}` : "ندخل من الباب الرئيسي، ونشوف المساحة من جوه", "ندخل من الباب الرئيسي"];
+      else if (s.id === "photo") {
+        const inn = s.photos?.[0]?.kind === "interior", land = s.photos?.[0]?.kind === "land", w = land ? "الأرض على الطبيعة" : inn ? "المكان من جوه" : "المكان من بره";
+        L = film.demo ? [`وهنا بتتحط الصور الحقيقية ${land ? "للأرض" : inn ? "من جوه" : "من بره"}`] : [`ودي صور حقيقية… ${w}`, w];
+      } else if (s.id === "details") {
+        const t2 = (s.photos || []).map((p) => p.label).filter(Boolean);
+        L = [t2.length ? `ومن قريب… ${join(t2)}` : "ونبص على التفاصيل من قريب", t2.length ? `ومن قريب… ${join(t2.slice(0, 2))}` : "", "ومن قريب"];
+      } else if (s.id === "route") {
+        const w = get("way");
+        L = [`ومن ${s.from} لحد الموقع ${sayNumber(w)}${get("truck") ? "، ودخول التريلات متاح" : ""}`, `من ${s.from} لحد الموقع، ${sayNumber(w)}`, `الطريق ${sayNumber(w)}`];
+        if (s.from === "بداية المسار") L = [`ومن بداية المسار لحد الموقع، ${sayNumber(w)}`, `الطريق ${sayNumber(w)}`];
+      } else if (s.id === "access") {
+        const w = get("way");
+        L = [w ? `وأقرب طريق رئيسي على بعد ${sayNumber(w)}` : `${s.title}${P.length ? "، و" + use(1) : ""}`, w ? `الطريق الرئيسي على ${sayNumber(w)}` : s.title];
+      } else if (s.id === "specs") L = [4, 3, 2, 1].map((n2) => (s.page === 2 ? "وكمان " : "") + use(n2));
+      else if (s.id === "hero") {
+        const p = get("price");
+        L = [`${film.name}${film.deal ? `، ${film.deal}` : ""}${p ? `… والسعر ${p.v}` : ""}`, film.deal ? `${film.name}، ${film.deal}` : film.name];
+      }
+      L = L.map((x) => x.replace(/\s+/g, " ").replace(/[،…\s]+$/, "").trim()).filter((x, k, a) => x && a.indexOf(x) === k);
+      for (const m of s.metrics || []) said.add(m.k);
+      if (s.id === "structure") said.add("structure").add("columns");
+      return { i, L };
+    });
+  }
+  var estimate = (t2) => spokenSeconds(t2) * 1.12;
+  function autoScript(film) {
+    const W = words2(film), most = MOST[film.tier] || MOST.premium, pick = W.map(({ i, L }) => {
+      const room = film.scenes[i].len / FPS2 * 1.45 - LEAD - TAIL;
+      const k = L.findIndex((t2) => estimate(t2) <= room);
+      return k < 0 ? L.length - 1 : k;
+    });
+    const len = () => W.reduce((a, { i, L }, n2) => a + Math.max(film.scenes[i].len / FPS2 * 0.85, estimate(L[pick[n2]] || "") + LEAD + TAIL), 0) + estimate(ENDING) + OUT_LEAD + OUT_TAIL;
+    while (len() > most) {
+      const n2 = W.map((w, k) => k).filter((k) => pick[k] < W[k].L.length - 1).sort((a, b) => estimate(W[b].L[pick[b]]) - estimate(W[a].L[pick[a]]))[0];
+      if (n2 === void 0) break;
+      pick[n2]++;
+    }
+    return W.map(({ L }, n2) => L[pick[n2]] || "");
+  }
+  function ownScript(film, text) {
+    const n2 = film.scenes.length, out = Array(n2 + 1).fill(""), notes = [], add = (i, t2) => {
+      out[i] = out[i] ? `${out[i]}، ${t2}` : t2;
+    };
+    const rows = String(text || "").replace(/\r/g, "").split("\n").map((x) => x.split("||")[0].replace(/\|/g, " ").trim());
+    while (rows.length && !rows.at(-1)) rows.pop();
+    while (rows.length && !rows[0]) rows.shift();
+    const full = rows.filter(Boolean);
+    if (full.length === 1 && !/^[\d٠-٩]+(\.\d+)?\s*[:\-–]/.test(full[0])) {
+      const S = full[0].split(/(?<=[.!؟?…])\s+/).map((x) => x.trim()).filter(Boolean), total = S.reduce((a, x) => a + estimate(x), 0);
+      let t2 = 0;
+      if (S.length > n2) {
+        S.forEach((x) => {
+          const at = (t2 + estimate(x) / 2) / total * film.end;
+          const i = film.scenes.findLastIndex((s) => at >= s.at);
+          add(at >= film.outro ? n2 : Math.max(0, i), x);
+          t2 += estimate(x);
+        });
+      } else S.forEach((x, k) => {
+        let i = Math.min(n2 - 1, Math.floor((k + 0.02) * n2 / S.length));
+        while (out[i] && i < n2 - 1) i++;
+        add(i, x);
+      });
+    } else rows.forEach((r, k) => {
+      const m = r.match(/^([\d٠-٩]+(?:\.\d+)?)\s*[:\-–]\s*(.+)$/);
+      if (m) {
+        const f = Number(fold(m[1])) * FPS2, i = f >= film.outro ? n2 : Math.max(0, film.scenes.findLastIndex((s) => f >= s.at));
+        add(i, m[2]);
+      } else if (!r || /^[-–—]+$/.test(r)) return;
+      else if (k <= n2) add(k, r);
+      else {
+        add(n2, r);
+        if (k === n2 + 1) notes.push(`السطور أكتر من المشاهد (${n2} + الختام)، فالزيادة اتقالت في الآخر`);
+      }
+    });
+    if (!out[n2]) {
+      const i = out.findLastIndex(Boolean);
+      if (i > 0 && /كلمنا|كلمونا|اتصل|لايك|تابعن|للتواصل|للمعاين/.test(fold(out[i]))) {
+        out[n2] = out[i];
+        out[i] = "";
+      } else out[n2] = ENDING;
+    }
+    return { lines: out, notes };
+  }
+  function fitScenes(film, secs, most, faster = 1.12) {
+    const S = film.scenes, was = S.map((s) => s.len), need = (r) => S.map((s, i) => secs[i] ? Math.ceil((LEAD + secs[i] / r + TAIL) * FPS2) : 0), out = (r) => Math.max(film.end - film.outro, Math.ceil((OUT_LEAD + secs[S.length] / r + OUT_TAIL) * FPS2));
+    let rate = 1, len, close;
+    const total = () => len.reduce((a, b) => a + b, 0) + close;
+    for (const [r, slack] of [[1, 1], [1, 0.85], [1.06, 0.85], [faster, 0.85]]) {
+      rate = r;
+      const N = need(r);
+      len = was.map((w, i) => Math.max(N[i], Math.round(w * slack)));
+      close = out(r);
+      if (total() <= most * FPS2) break;
+    }
+    let f = 0;
+    S.forEach((s, i) => {
+      s.at = f;
+      s.len = len[i];
+      f += len[i];
+    });
+    film.outro = f;
+    film.end = f + close;
+    return { rate, at: [...S.map((s) => s.at + Math.round(LEAD * FPS2)), f + Math.round(OUT_LEAD * FPS2)], over: total() > most * FPS2 };
+  }
+  return __toCommonJS(stdin_exports);
+})();
+</script>
+<script>{
+const $=(i)=>document.getElementById(i),esc=(s)=>String(s??'').replace(/[&<>"']/g,(c)=>'&#'+c.charCodeAt(0)+';');
+const P={land:'<path d="M8 30 34 16 62 28 36 42z" stroke-dasharray="4 3"/>',factory:'<path d="M6 40V20l14-8v8l14-8v8l14-8v28z"/><path d="M52 40V8h7v32M4 40h62"/>',hangar:'<path d="M8 40V22L35 10l27 12v18z"/><path d="M26 40V26h18v14M4 40h62"/>',warehouse:'<path d="M5 40V18l30-7 30 7v22z"/><path d="M12 40V27h11v13M29 40V27h11v13M46 40V27h11v13"/>',unit:'<path d="M14 40V16h42v24zM22 40V25h15v15M43 24h8v6h-8z"/>',workshop:'<path d="M16 40V18h38v22zM16 18l4-6h30l4 6M24 40V25h22v15M24 30h22M24 35h22"/>',office:'<path d="M18 40V8h34v32zM24 14h22M24 21h22M24 28h22M31 40v-7h8v7"/>',mixed:'<path d="M5 40V22l15-7 15 7v18M35 40V10h28v30zM41 17h16M41 24h16M41 31h16M14 40V29h12v11"/>'};
+const SAMPLE={place:'المنطقة الصناعية، مدينة السادات',plot:'14',pin:'https://maps.google.com/?q=30.36,30.50',land_area:'5000',land_front:'50',land_depth:'100',street:'20',built_area:'2200',width:'36',depth:'60',eave:'8',ridge:'10.5',state:'جديد',structure:'حديد (جمالون)',floor:'إيبوكسي',columns:'من غير أعمدة',power:'400',truck:'نعم',gates:'2',use:'صناعات غذائية',deal:'للبيع',price:'12 مليون جنيه',note:'واجهة على شارع عرضه 20 متر'};
+const NAME={site:'المكان من فوق',around:'المحيط',street:'من الشارع',route:'الكاميرا على الطريق لحد الموقع',boundary:'حدود الأرض بالأبعاد',structure:'الهيكل المعدني',facade:'الواجهة',dimensions:'المقاسات على المبنى',interior:'الدخول من الباب للعنبر',photo:'صور حقيقية',details:'تفاصيل عن قرب',access:'الوصول والتحميل',specs:'المرافق والتجهيز',hero:'اللقطة الختامية'};
+const VIEW={photos_out:'exterior',photos_in:'interior',photos_detail:'detail',photos_land:'land'},OPEN=new Set(['place','land','building']);
+let type='factory',A={},N={},H=new Set(),S=new Set(),demo=false;
+const has=(k)=>!!String(A[k]??'').trim(),shown=(f)=>f.off?S.has(f.k):!H.has(f.k),num=(k)=>parseFloat(AQO.fold(A[k]))||0;
+// the map is only read when the film is made: here a plain rectangle of the written size stands for the land
+const site=()=>({route:[[0,0],[0,40],[360,40]],meta:{industrial:{area_map:num('land_area')||2000,front:num('land_front')||40,depth:num('land_depth')||50,rect:1,side:A.front_side||'بحرية',street:20,open_sides:/نعم/.test(A.corner||'')?[1,2]:[1],big_near:0,way:{m:400,on:false}}}});
+const mode=()=>AQO.propertyOf(type,A).voice.mode;
+function need(){const L=[],p=(ok,t)=>L.push([ok,t]),built=type!=='land';p(has('pin')||(has('plot')&&has('place')),'لوكيشن من جوه العقار نفسه');p(has('place'),'اسم المنطقة الصناعية');p(has('land_area')||has('built_area'),'المساحة');
+  if(built){p((N.photos_out||0)>=2,'صورتين أو 3 من بره');p((N.photos_in||0)>=2,'صورتين أو 3 من جوه');p((N.photos_detail||0)>=2,'3 صور تفاصيل: باب، أرضية، سقف');p(has('width')&&has('depth')&&has('eave'),'عرض وعمق وارتفاع المبنى');p(!!N.plan||has('model'),'مخطط أو كروكي (بيه المبنى بيتبني بشكله الحقيقي)');}else{p((N.photos_land||0)>=2,'صورتين للأرض والشارع');p(has('street'),'عرض الشارع');}
+  p(has('power')||has('use'),'الكهربا أو النشاط المسموح');p(has('note'),'أهم ميزة في جملة قصيرة');return L;}
+function show(){const photos=Object.entries(N).flatMap(([k,n])=>VIEW[k]?Array.from({length:n},()=>({kind:VIEW[k],ok:true})):[]),planned=(N.plan||has('model'))&&type!=='land',w=num('width'),d=num('depth'),e=num('eave');
+  const building=planned&&w&&d&&e?{source:'مخطط',interior:true,gates:[],volumes:[{x:0,z:0,w,d,eave:e,structure:/خرسان/.test(A.structure||'')?'concrete':'steel',openings:[{side:'front',kind:'roller',main:true}]}]}:null;
+  const P=AQO.propertyOf(type,A,[...H],[...S]),big=w&&d?{...site()}:site();if(w&&d){const I=big.meta.industrial;I.front=Math.max(I.front,w+4);I.depth=Math.max(I.depth,d+4);}
+  const r=AQO.direct({...P,building},big,photos),F=r.film,LV=['','المكان والحدود بس','المكان + المبنى','فيه صور حقيقية','بيانات كاملة'],m=mode();
+  const own=m==='script'&&has('script')?AQO.ownScript(F,A.script).lines:null,lines=m==='music'||m==='file'?[]:own||[...AQO.autoScript(F),AQO.ENDING];if(lines.length)AQO.fitScenes(F,lines.map((t)=>t?AQO.spokenSeconds(t)*1.08:0),own?100:58);
+  $('sum').textContent='حوالي '+Math.round(F.end/30)+' ثانية، '+F.scenes.length+' مشاهد. المستوى '+r.level+' من 4: '+LV[r.level];
+  const L=need(),left=L.filter((x)=>!x[0]).length;$('needt').textContent=left?'ناقص '+left+' عشان يطلع احترافي':'كل المطلوب موجود';$('need').innerHTML=L.sort((a,b)=>a[0]-b[0]).map(([ok,t])=>'<li'+(ok?' class="ok"':'')+'>'+esc(t)+'</li>').join('');
+  $('list').innerHTML=F.scenes.map((s)=>'<div class="scene"><b>'+esc(s.page===2?'باقي البيانات':NAME[s.id])+'</b><span>'+(s.len/30).toFixed(1)+' ث</span>'+(s.metrics?.length?'<em>'+esc(s.metrics.map((x)=>x.label+' '+(typeof x.v==='number'?x.v.toLocaleString('en'):x.v)+(x.unit?' '+x.unit:'')).join('، '))+'</em>':'')+'</div>').join('');
+  $('sayt').textContent=m==='music'?'موسيقى بس، من غير تعليق':m==='file'?'التسجيل بتاعك، والمشاهد بتتظبط على وقفات الكلام':'الكلام اللي هيتقال';$('say').innerHTML=lines.filter(Boolean).map((t)=>'<li>'+esc(t)+'</li>').join('');
+  $('why').innerHTML=r.notes.map((n)=>'<li>'+esc(n)+'</li>').join('');
+  const files=AQO.fieldsOf(type).filter((f)=>N[f.k]).map((f)=>f.ar+': '+N[f.k]);$('req').value=AQO.requestText(type,A,[...H],[...S])+(demo?'\nمثال تجريبي: نعم':'')+(files.length?'\nالمرفقات: '+files.join('، '):'');count();save();}
+function count(){for(const el of document.querySelectorAll('[data-g]')){const F=AQO.fieldsOf(type).filter((f)=>f.group===el.dataset.g);el.textContent=F.filter((f)=>has(f.k)||N[f.k]).length+' من '+F.length;}
+  const m=mode();for(const [k,on] of [['script',m==='script'||m==='file'],['voice_gender',m==='auto'||m==='script'],['voice_file',m==='file'],['voice_from',m==='file']]){const e=$('w-'+k);if(e)e.hidden=!on;}}
+const save=()=>{try{localStorage.setItem('aqo-ind',JSON.stringify(state()));}catch{}},state=()=>({type,A,H:[...H],S:[...S],demo});
+const control=(f,id)=>f.kind==='choice'?'<select id="'+id+'" data-k="'+f.k+'"><option value="">'+(f.plan?'اختار':'مش متأكد')+'</option>'+f.options.map((o)=>'<option'+(A[f.k]===o?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select>'
+  :f.kind==='photos'||f.kind==='audio'?'<input type="file" accept="'+(f.kind==='audio'?'audio/*':f.k==='plan'?'image/*,.pdf':'image/*')+'"'+(f.kind==='audio'?'':' multiple')+' id="'+id+'" name="'+f.k+'" data-k="'+f.k+'">':f.kind==='long'?'<textarea id="'+id+'" data-k="'+f.k+'">'+esc(A[f.k])+'</textarea>':'<input id="'+id+'" data-k="'+f.k+'" value="'+esc(A[f.k])+'"'+(f.kind==='number'?' inputmode="decimal"':'')+'>';
+const eye=(f)=>f.plan||['photos','audio','long'].includes(f.kind)?'':'<button type="button" class="eye" data-eye="'+f.k+'" aria-pressed="'+shown(f)+'" aria-label="إظهار '+esc(f.ar)+' في الفيديو">'+(shown(f)?'ظاهر':'مخفي')+'</button>';
+function draw(){$('types').innerHTML=Object.entries(AQO.TYPES).map(([k,v])=>'<button type="button" data-t="'+k+'" aria-pressed="'+(k===type)+'"><svg viewBox="0 0 70 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round">'+P[k]+'</svg>'+esc(v.ar)+'</button>').join('');const F=AQO.fieldsOf(type);
+  $('f').innerHTML=Object.entries(AQO.GROUPS).map(([g,t])=>{const L=F.filter((f)=>f.group===g);return L.length?'<details data-d="'+g+'"'+(OPEN.has(g)?' open':'')+'><summary>'+esc(t)+'<small data-g="'+g+'"></small></summary><div class="grid">'+L.map((f)=>{const id='a-'+f.k;return '<div class="f'+(f.kind==='long'?' long':'')+'" id="w-'+f.k+'"><div class="top"><label for="'+id+'">'+esc(f.ar)+(f.must?' <span class="must">مطلوب</span>':'')+(f.hint?'<small>'+esc(f.hint)+'</small>':'')+'</label>'+eye(f)+'</div><span class="in">'+control(f,id)+(f.unit?'<i>'+esc(f.unit)+'</i>':'')+'</span></div>';}).join('')+'</div></details>':'';}).join('');
+  for(const d of document.querySelectorAll('details'))d.addEventListener('toggle',()=>d.open?OPEN.add(d.dataset.d):OPEN.delete(d.dataset.d));show();}
+$('types').addEventListener('click',(e)=>{const b=e.target.closest('button');if(b){type=b.dataset.t;N={};draw();}});
+$('f').addEventListener('input',(e)=>{const k=e.target.dataset.k;if(!k)return;if(e.target.type==='file')N[k]=e.target.files.length;else A[k]=e.target.value;show();});$('f').addEventListener('submit',(e)=>e.preventDefault());
+$('f').addEventListener('click',(e)=>{const b=e.target.closest('[data-eye]');if(!b)return;const f=AQO.FIELDS.find((x)=>x.k===b.dataset.eye),set=f.off?S:H;set.has(f.k)?set.delete(f.k):set.add(f.k);b.setAttribute('aria-pressed',shown(f));b.textContent=shown(f)?'ظاهر':'مخفي';show();});
+$('ex').addEventListener('click',()=>{A={...SAMPLE};N={};H.clear();S.clear();demo=true;draw();});$('clr').addEventListener('click',()=>{A={};N={};H.clear();S.clear();demo=false;draw();});
+$('copy').addEventListener('click',async()=>{const t=$('req');let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true;}catch{t.focus();t.select();try{ok=document.execCommand('copy');}catch{}}$('copy').textContent=ok?'اتنسخ':'حدد الكلام وانسخه بإيدك';setTimeout(()=>{$('copy').textContent='انسخ الطلب';},2500);});
+// on the factory's own address the page sends itself: the text and the files go to the bot (big photos are made smaller first)
+const SEND="https://n8n.srv1958282.hstgr.cloud/webhook/aqo-industrial";if(SEND){$('send').hidden=false;$('how').textContent='هيوصلك ملخصه على البوت وتحته زرار التصنيع';$('copy').classList.add('q');}
+const small=async(f)=>{if(!/^image\//.test(f.type)||f.size<1.5e6)return f;try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,2560/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);const o=await new Promise((r)=>c.toBlob(r,'image/jpeg',.9));return o&&o.size<f.size?new File([o],f.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):f;}catch{return f;}};
+$('send').addEventListener('click',async()=>{const say=(t)=>{$('bad').hidden=!t;$('bad').textContent=t;};if(!has('pin')&&!has('plot'))return say('حط لوكيشن العقار أو رقم القطعة الأول.');if(!has('place'))return say('اكتب اسم المنطقة الصناعية الأول.');say('');const B=$('send');B.disabled=true;B.textContent='بيتبعت، استنى شوية…';let big='';
+  for(const i of $('f').querySelectorAll('input[type=file]')){if(!i.files.length)continue;const d=new DataTransfer();for(const x of i.files){const y=await small(x);if(y.size>19e6)big=x.name;d.items.add(y);}i.files=d.files;}
+  if(big){B.disabled=false;B.textContent='ابعت الطلب للبوت';return say('الملف «'+big+'» أكبر من 19 ميجا. اختار ملف أصغر.');}
+  const h=document.createElement('input');h.type='hidden';h.name='text';h.value=$('req').value;$('f').append(h);for(const i of $('f').querySelectorAll('input[type=file]'))if(!i.files.length)i.disabled=true;Object.assign($('f'),{method:'post',enctype:'multipart/form-data',action:SEND});HTMLFormElement.prototype.submit.call($('f'));});
+const load=(d)=>{if(d?.type){type=d.type;A=d.A||{};H=new Set(d.H);S=new Set(d.S);demo=!!d.demo;}else if(AQO.TYPES[new URLSearchParams(location.search).get('type')])type=new URLSearchParams(location.search).get('type');else try{const o=JSON.parse(localStorage.getItem('aqo-ind'));if(o?.type)return load(o);}catch{}draw();};
+window.claude?.hot?.snapshot(state);window.claude?.hot?.ready?window.claude.hot.ready(load):load();
+}</script></body></html>

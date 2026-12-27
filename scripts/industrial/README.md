@@ -50,3 +50,7 @@ Voice (`voice` in the property file):
   pauses are shortened, scenes change on the pauses; with the text, each sentence goes to its scene. `{"mode": "music"}`: no voice.
 - `music: {"file": "…"}` in the property file replaces the score. The music goes down under the words and comes back.
 - It needs `GEMINI_API_KEY` (or edge-tts as the spare). Without them the film comes out with music and a note.
+
+## From Telegram (trial wiring, on this branch only)
+
+`form.built.html` (made by `node scripts/industrial/form.mjs scripts/industrial/form.built.html <n8n address>`; rebuild it after any change of `form.html` or `fields.mjs`) is served by the n8n workflow «AQO · فيديو · 4 · الخط الصناعي». The request text is kept in the bot's table with its number; the files stay on Telegram. The bot starts CircleCI on this branch with `industrial: <number>` only, and `job.mjs` fetches the request, makes the film and sends it back. An edit («تعديل صناعي 3: السعر: …», «إخفاء السعر») is a line added under the request: the last line about a box wins. `industrial` is 0 for the land line, which runs exactly as before.

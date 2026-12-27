@@ -11,14 +11,14 @@ import {readRequest} from './fields.mjs';
 import {master, inspect} from '../master.mjs';
 const arg = (k, d = '') => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 let file = process.argv[2]; const given = fs.readFileSync(file, 'utf8'), P = /^\s*\{/.test(given) ? JSON.parse(given) : readRequest(given), id = P.id || path.basename(file).replace(/\.\w+$/, ''), root = path.dirname(file), out = path.resolve(arg('out', 'out/industrial'), id), procs = Number(arg('procs', 4)), py = process.env.PYTHON || 'python3';
-const chrome = ['--gl=' + (process.env.REMOTION_GL || 'swangle'), ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : [])];
+const chrome = ['--gl=' + (process.env.REMOTION_GL || 'swangle'), ...(process.env.CHROME_BIN ? ['--browser-executable=' + process.env.CHROME_BIN] : process.env.CI ? ['--chrome-mode=chrome-for-testing'] : [])];
 fs.mkdirSync(out, {recursive: true}); if (!/^\s*\{/.test(given)) { file = path.join(out, 'property.json'); fs.writeFileSync(file, JSON.stringify(P, null, 1)); }
 const T0 = Date.now(), T = {}, lap = (k, t) => { T[k] = +((Date.now() - t) / 1000).toFixed(1); };
 const run = (args) => new Promise((ok, no) => { const c = spawn('npx', args); let o = ''; c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (k) => (k ? no(new Error(o.slice(-1800))) : ok(o))); });
 const memory = () => { const ps = execFileSync('ps', ['-eo', 'pid,ppid,rss'], {encoding: 'utf8'}).trim().split('\n').slice(1).map((l) => l.trim().split(/\s+/).map(Number)); const kids = new Set([process.pid]); for (let g = 0; g < 8; g++) for (const [p, q] of ps) if (kids.has(q)) kids.add(p); return ps.filter(([p]) => kids.has(p) && p !== process.pid).reduce((a, [, , r]) => a + r / 1024, 0); };
 const plot = 'src/auto/plot.json', saved = [plot, 'src/industrial/film.json'].map((f) => [f, fs.readFileSync(f)]), bundle = path.join(out, 'bundle'); let r, voice;
 try {
-  let t = Date.now(); execFileSync(py, ['scripts/industrial/site.py', file], {encoding: 'utf8', maxBuffer: 64 << 20}); lap('map_s', t);
+  let t = Date.now(); try { execFileSync(py, ['scripts/industrial/site.py', file], {encoding: 'utf8', maxBuffer: 64 << 20}); } catch (e) { let why = ''; try { why = JSON.parse(String(e.stdout).trim().split('\n').pop()).error; } catch {} throw new Error(why || String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | ')); } lap('map_s', t);
   t = Date.now(); const photos = JSON.parse(execFileSync(py, ['scripts/industrial/photos.py', file, '--root', root], {encoding: 'utf8'})); lap('photos_s', t);
   r = direct(P, JSON.parse(fs.readFileSync(plot, 'utf8')), photos); for (const p of photos) if (!p.ok) r.notes.push(`صورة «${p.label || p.src}» مش مستخدمة: ${p.why}`);
   t = Date.now(); const V = {...(P.voice || {}), ...(process.argv.includes('--no-voice') || arg('stills') ? {mode: 'music'} : {}), ...(P.music?.file ? {music: P.music.file} : {})};
