@@ -19,19 +19,33 @@ const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h ^ c.charCodeAt(
 const M = (f, k, label) => f && f.v && !f.hidden ? {k, label: label || f.ar, v: f.plain ? String(f.v) : f.v, unit: f.unit, approx: f.approx || undefined, d: f.d || undefined} : null;
 const LONG = 19, TOO_LONG = 44; // letters: longer than the first takes a whole row of the panel, longer than the second is not written
 
+// the building the factory puts up when nobody gave one that fits: 70 % of the width and of the depth, smaller until its four corners stand inside the land
+function standIn(type, F, map, SITE) {
+  const low = ['unit', 'workshop', 'office'].includes(type), of = (k) => F[k]?.v || 0, eave = of('eave') || (type === 'office' ? 7.2 : low ? 4.5 : 8), P = SITE.plot, n = SITE.face, txt = (k) => fold(F[k]?.v || '');
+  const inside = (x, z) => { if (!P?.length || !n) return true; const fx = (P[0][0] + P[1][0]) / 2 - n[0] * (map.depth / 2 - z), fy = (P[0][1] + P[1][1]) / 2 - n[1] * (map.depth / 2 - z), X = fx - n[1] * x, Y = fy + n[0] * x; let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > Y) !== (P[j][1] > Y) && X < (P[j][0] - P[i][0]) * (Y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  let w = Math.min(map.front * .7, 60), d = Math.min(map.depth * .7, 90); const ok = () => [-1, 1].every((a) => [-1, 1].every((b) => inside(a * (w / 2 + .8), b * (d / 2 + .8)))); while (!ok() && w > 6 && d > 6) { w *= .93; d *= .93; }
+  if (w < 6 || d < 6) return null; w = +w.toFixed(1); d = +d.toFixed(1);
+  const concrete = /خرسان/.test(txt('structure')) || (!F.structure && low), ridge = concrete ? undefined : Math.max(of('ridge'), eave + Math.min(w, d) * .06), door = Math.min(5, w * .3), high = Math.min(eave - 1, 5);
+  const row = (side, L, u = 0) => ({side, kind: 'window', u: +u.toFixed(1), w: 2.6, h: 1.1, repeat: Math.max(1, Math.floor(L / 6.5)), gap: 3, y: Math.max(2.2, eave - 2.2)});
+  const volume = type === 'office' ? {preset: 'office', openings: [{side: 'front', kind: 'glass', u: 0, w: Math.min(4, w * .4), h: 2.8, canopy: true, main: true}, ...[-1, 1].map((a) => row('front', w * .3, a * w * .35)), row('left', d), row('right', d)]} : {preset: concrete ? (low ? 'workshop' : 'concrete') : type === 'hangar' ? 'hangar' : type === 'warehouse' ? 'warehouse' : 'factory', openings: [{side: 'front', kind: 'roller', u: 0, w: +door.toFixed(1), h: +high.toFixed(1), main: true, canopy: true}, ...(eave > 5.5 ? [row('left', d), row('right', d), row('back', w)] : []), ...(w > 18 ? [-1, 1].map((a) => row('front', (w - door) / 2 - 2, a * (w + door) / 4)) : [])]};
+  return {x: 0, z: 0, w, d, eave, ridge: ridge && +ridge.toFixed(1), ...(w > d ? {ridgeAlong: 'front'} : {}), ...(/بلوك|طوب/.test(txt('clad')) ? {clad: 'masonry'} : {}), ...volume};
+}
+
 export function direct(P, SITE, photos = []) {
   const type = TYPES[P.type] ? P.type : 'factory', hide = P.hide || [], {facts: F, left} = readFacts(type, P.facts, hide, P.show); const val = (k) => F[k]?.v || 0, seen = (k) => (F[k]?.hidden ? 0 : val(k)), notes = [...left];
   const map = SITE.meta.industrial, kinds = (k) => photos.filter((p) => p.kind === k && p.ok !== false);
   // the real map is the default for every property (Islam, Dec 28 2026): written sizes of the land that are not the map's give way to it, and so does a building the land cannot hold
   const own = ['plot', 'pin'].includes(map.found_by) && !map.shared, off = (v, ...real) => v && real.every((r) => Math.abs(v - r) / r > .05), gone = (...K) => K.forEach((k) => delete F[k]);
   if (own) { const bad = off(val('land_area'), map.area_map) ? ['land_area', 'land_front', 'land_depth'] : ['land_front', 'land_depth'].filter((k) => off(val(k), map.front, map.depth)), said = bad.filter((k) => val(k)); if (said.length) notes.push(`${said.map((k) => F[k].ar).join(' و')} من الخريطة مش من المكتوب: القطعة على الخريطة ${map.area_map} م² (${map.front} × ${map.depth} م)`); gone(...bad); }
-  if (own && (val('built_area') > map.area_map * 1.02 && !val('floors') || val('width') * val('depth') > map.area_map * 1.02)) { gone('built_area', 'open_area', 'width', 'depth'); notes.push('المبنى المكتوب أكبر من الأرض نفسها، فالفيديو طالع بالأرض من غير مبنى: ابعت عرض وعمق المبنى الصح لو عايزه يظهر'); }
+  if (own && (val('built_area') > map.area_map * 1.02 && !val('floors') || val('width') * val('depth') > map.area_map * 1.02)) { gone('built_area', 'open_area', 'width', 'depth'); notes.push('المبنى المكتوب أكبر من الأرض نفسها، فمقاساته مش في الفيديو'); }
   if (F.mezz && typeof F.mezz.v === 'number' && F.mezz.v < 10) F.mezz.unit = ''; // «ميزانين: 2» is how many, not 2 square metres
   // ---------- the building: shown as architecture only from a drawing; from sizes alone it is a plain volume; otherwise it is absent ----------
   let volumes = [], detail = null;
   if (type !== 'land' && P.building?.volumes?.length && P.building.source) { volumes = P.building.volumes; detail = 'documented'; }
   else if (type !== 'land' && val('width') && val('depth') && val('eave')) { volumes = [{x: 0, z: 0, w: val('width'), d: val('depth'), eave: val('eave'), ridge: val('ridge') || undefined}]; detail = 'mass'; notes.push('مفيش مخطط للمبنى: هيظهر ككتلة توضيحية من غير تفاصيل واجهة'); }
   else if (type === 'land' && /^نعم/.test(fold(P.facts?.concept || '')) ) { const w = Math.min(map.front * .62, 70), d = Math.min(map.depth * .58, 90); volumes = [{x: 0, z: -map.depth * .04, w: +w.toFixed(1), d: +d.toFixed(1), eave: 8, ridge: 10.2}]; detail = 'concept'; }
+  // no usable size of the building: a stand-in one on part of the land, under «تصور معماري توضيحي» (Islam, Dec 28 2026). Its sizes are never written or spoken
+  if (type !== 'land' && !detail && !kinds('exterior').length) { const v = standIn(type, F, map, SITE); if (v) { volumes = [v]; detail = 'concept'; notes.push('شكل المبنى ومقاساته افتراضية (تصور توضيحي)، ومقاسات المبنى مش مكتوبة في الفيديو'); } }
   const fits = volumes.every((v) => Math.abs(v.x) + v.w / 2 <= map.front / 2 + .6 && Math.abs(v.z) + v.d / 2 <= map.depth / 2 + .6);
   if (!fits) { notes.push('مقاسات المبنى أكبر من حدود الأرض على الخريطة: راجع الأبعاد أو اللوكيشن'); if (detail !== 'documented') { volumes = []; detail = null; } }
   const main = Math.max(0, volumes.findIndex((v) => (v.openings || []).some((o) => o.main))), V = volumes[main], doc = detail === 'documented', steel = doc && (V.structure || (['concrete', 'workshop', 'office'].includes(V.preset) ? 'concrete' : 'steel')) === 'steel' && !/خرسان/.test(fold(F.structure?.v || ''));
@@ -53,7 +67,7 @@ export function direct(P, SITE, photos = []) {
   const door = M(F.door_w, 'door_w') && M(F.door_h, 'door_h') ? {k: 'door', label: 'الباب الرئيسي', v: `${val('door_w')} × ${val('door_h')} م`} : null; if (door) specs.splice(Math.min(4, specs.length), 0, door);
   const onMain = !!map.way?.on, way = map.way && !onMain && map.way.m > 60 ? map.way : null;
   // the number and the zone are written only when the person leaves them on
-  const place = hide.includes('place') ? '' : P.place || '', number = hide.includes('plot') ? '' : String(P.number || val('plot') || '').trim(), block = seen('block') ? (/^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v) : '';
+  const place = hide.includes('place') ? '' : (map.zone && !/صناع|مخازن/.test(fold(P.place || '')) ? map.zone : P.place || ''), number = hide.includes('plot') ? '' : String(P.number || val('plot') || '').trim(), block = seen('block') ? (/^\d+$/.test(fold(F.block.v)) ? `بلوك ${F.block.v}` : F.block.v) : '';
   const base0 = P.name || TYPES[type].ar, tag = number ? (/[\u0621-\u064A]{3}/.test(number) ? number : `رقم ${number}`) : '', name = base0, id2 = [tag && `${type === 'land' ? 'قطعة' : 'وحدة'} ${tag}`.replace(/(قطعة|وحدة) (?=.*(قطعة|وحدة))/, ''), block].filter(Boolean).join('، ');
   const road = seen('main_road') ? String(F.main_road.v) : '', deal = seen('deal') ? F.deal.v : '', price = seen('price') ? {k: 'price', label: 'السعر', v: String(F.price.v), wide: String(F.price.v).length > LONG || undefined} : null, note = seen('note') ? String(F.note.v) : '';
   notes.push(...(map.place_notes || [])); if (map.route_note) notes.push(map.route_note); if (!map.way) notes.push('الخريطة مفيهاش طريق رئيسي قريب متوصل بالعقار: ابعت لوكيشن بداية المسار لو عايز الطريق يظهر');
@@ -61,7 +75,7 @@ export function direct(P, SITE, photos = []) {
   const open = (map.open_sides || []).filter((o) => o === +o || o.street >= 5), facing = open.length ? `واجهة ${map.side}` : '';
   // ---------- which scenes the data allows ----------
   const can = {
-    site: true, street: type === 'land' && !!map.street && open.length > 0, around: map.big_near >= 8, boundary: true, structure: steel, facade: detail === 'documented' || detail === 'mass', dimensions: !!V && detail !== 'concept' && !!val('width') && !!val('eave'),
+    site: true, street: type === 'land' && !!map.street && open.length > 0, around: map.big_near >= 8, boundary: true, structure: steel, facade: detail === 'documented' || detail === 'mass' || (detail === 'concept' && type !== 'land'), dimensions: !!V && detail !== 'concept' && !!val('width') && !!val('eave'),
     interior: indoors, 'photo:exterior': photoOut.length > 0, 'photo:interior': photoIn.length > 0, 'photo:land': photoLand.length > 0, details: photoDet.length > 1, route: !!way && way.m >= 150 && (SITE.route || []).length > 2, access: !!way || onMain || (doc && !!P.building.gates?.length && !!street), specs: specs.length > 1, hero: true};
   const T = TIERS[P.tier] || TIERS.premium, seed = hash(`${name}|${map.area_map}|${P.id || ''}`);
   // a real way along the streets is worth a scene of its own: the camera follows it from the main road to the property
@@ -87,7 +101,7 @@ export function direct(P, SITE, photos = []) {
     around: () => ({kicker: 'المحيط', title: 'وسط منطقة صناعية', metrics: [{k: 'near', label: 'مبنى كبير في محيط 500 م', v: map.big_near, unit: ''}], note: 'من بيانات الخريطة'}),
     boundary: () => ({kicker: 'حدود الأرض', title: open.length > 1 ? (open.length > 2 ? 'مفتوحة على 3 شوارع' : 'مفتوحة على شارعين') : facing || 'الحدود على الخريطة', metrics: [area, front, depth].filter(Boolean)}),
     structure: () => ({kicker: 'الهيكل', title: 'جمالون حديد', metrics: [V.w && !(V.w > 34) && val('columns') && /غير/.test(fold(F.columns.v)) ? {k: 'span', label: 'بحر من غير أعمدة', v: V.w, unit: 'م', d: 1} : null].filter(Boolean)}),
-    facade: () => ({kicker: 'من الخارج', title: detail === 'mass' ? 'كتلة المبنى' : facing || 'واجهة المبنى', metrics: [M(F.built_area, 'built_area')].filter(Boolean)}),
+    facade: () => ({kicker: 'من الخارج', title: detail === 'mass' ? 'كتلة المبنى' : detail === 'concept' ? 'شكل مقترح للمبنى' : facing || 'واجهة المبنى', metrics: [M(F.built_area, 'built_area')].filter(Boolean)}),
     dimensions: () => ({kicker: 'الأبعاد', title: 'المقاسات على الطبيعة', metrics: wide.slice(0, 3)}),
     interior: () => ({kicker: 'من الداخل', title: val('ridge') || val('eave') ? 'الارتفاع والعمق' : 'الفراغ الداخلي', metrics: [M(F.ridge, 'ridge') || M(F.eave, 'eave')].filter(Boolean)}),
     'photo:exterior': () => ({kicker: real, title: 'المبنى من بره', photos: photoOut.slice(0, 2)}),

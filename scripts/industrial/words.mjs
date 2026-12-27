@@ -26,8 +26,9 @@ export function words(film) {
     if (s.id === 'site') { const where = film.zone ? ` في ${film.zone}` : ''; const id = film.unitName ? `${film.unitName}… ` : ''; L = [film.note ? `${film.name}${where}… ${film.note}` : '', film.note ? `${film.name}… ${film.note}` : '', `${id}${film.name}${where}`, `${film.name}${where}`, film.name]; }
     else if (s.id === 'street') L = [`${s.title}، ${use(2)}`, s.title];
     else if (s.id === 'around') L = [`وحواليها ${s.metrics[0].v} مبنى كبير في محيط 500 متر`, 'وسط منطقة صناعية'];
-    else if (s.id === 'boundary') { const f = get('land_front'), d = get('land_depth'), a = M.find((m) => m.k === 'land_area'), size = f && d ? `، ${sayNumber(f).replace(/ متر.*$/, '')} في ${sayNumber(d).replace(/ متر.*$/, '')}` : ''; L = [a ? `الأرض ${sayNumber(a)}${size}${/مفتوحة/.test(s.title) ? '، و' + s.title : ''}` : s.title, a ? `الأرض ${sayNumber(a)}` : '', s.title]; }
+    else if (s.id === 'boundary') { const f = get('land_front'), d = get('land_depth'), a = M.find((m) => m.k === 'land_area'), size = f && d ? `، ${Math.round(f.v)} في ${Math.round(d.v)}` : ''; L = [a ? `الأرض ${sayNumber(a)}${size}${/مفتوحة/.test(s.title) ? '، و' + s.title : ''}` : s.title, a ? `الأرض ${sayNumber(a)}` : '', s.title]; }
     else if (s.id === 'structure') L = [get('span') ? 'الهيكل جمالون حديد، من غير أعمدة في النص' : 'الهيكل جمالون حديد', 'جمالون حديد'];
+    else if (s.id === 'facade' && film.detail === 'concept') L = ['وده شكل مقترح للمبنى، للتوضيح', 'شكل مقترح للمبنى'];
     else if (s.id === 'facade') L = [P.length ? `وده المبنى من بره، مساحته ${sayNumber(M[0])}` : 'وده المبنى من بره', P.length ? `مساحة المباني ${sayNumber(M[0])}` : 'المبنى من بره'];
     else if (s.id === 'dimensions') L = [use(3), use(2), use(1)];
     else if (s.id === 'interior') L = [P.length ? `ندخل من الباب الرئيسي… ${use(1)}` : 'ندخل من الباب الرئيسي، ونشوف المساحة من جوه', 'ندخل من الباب الرئيسي'];
@@ -36,7 +37,7 @@ export function words(film) {
     else if (s.id === 'route') { const w = get('way'); L = [`ومن ${s.from} لحد الموقع ${sayNumber(w)}${get('truck') ? '، ودخول التريلات متاح' : ''}`, `من ${s.from} لحد الموقع، ${sayNumber(w)}`, `الطريق ${sayNumber(w)}`]; if (s.from === 'بداية المسار') L = [`ومن بداية المسار لحد الموقع، ${sayNumber(w)}`, `الطريق ${sayNumber(w)}`]; }
     else if (s.id === 'access') { const w = get('way'); L = [w ? `وأقرب طريق رئيسي على بعد ${sayNumber(w)}` : `${s.title}${P.length ? '، و' + use(1) : ''}`, w ? `الطريق الرئيسي على ${sayNumber(w)}` : s.title]; }
     else if (s.id === 'specs') L = [4, 3, 2, 1].map((n) => (s.page === 2 ? 'وكمان ' : '') + use(n));
-    else if (s.id === 'hero') { const p = get('price'); L = [`${film.name}${film.deal ? `، ${film.deal}` : ''}${p ? `… والسعر ${p.v}` : ''}`, film.deal ? `${film.name}، ${film.deal}` : film.name]; }
+    else if (s.id === 'hero') { const p = get('price'); L = [`${film.name}${film.deal ? `، ${film.deal}` : ''}${p ? `… والسعر ${p.v}` : ''}`, film.deal ? `${film.name}، ${film.deal}` : film.name]; if (!film.deal && !p) L = [film.zone ? `${film.name} في ${film.zone}` : film.name, film.name]; }
     L = L.map((x) => x.replace(/\s+/g, ' ').replace(/[،…\s]+$/, '').trim()).filter((x, k, a) => x && a.indexOf(x) === k);
     for (const m of s.metrics || []) said.add(m.k); if (s.id === 'structure') said.add('structure').add('columns'); return {i, L};
   });

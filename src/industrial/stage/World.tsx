@@ -35,7 +35,7 @@ export const World:React.FC<{f:number;s:Stage}>=({f,s})=>{
     const own=new THREE.Group();own.position.set(MID[0],0.16,MID[1]);own.rotation.y=FACE_ROT;const sm=surface('solid'),lm=surface('light',{side:THREE.FrontSide}),dp=depth();
     const add=(g:Geo,x:number,z:number,m:THREE.Material,shade=true)=>{if(g.empty)return null;const q=g.geometry();q.translate(x,0,z);const t=new THREE.Mesh(q,m);t.castShadow=shade;t.receiveShadow=true;t.customDepthMaterial=dp;t.frustumCulled=false;t.renderOrder=-30;own.add(t);return t;};
     let door:THREE.Mesh|null=null;let hall={w:20,d:40,eave:7,ridge:9,x:0,z:0,bay:6,odd:0,along:0,sky:0,dx:0,dw:4,dh:4};
-    VOLUMES.forEach((v,i)=>{if(FILM.detail!=='documented'){const g=new Geo();const p={m:MAT.MASS,s:0.5};const t=(v.ridge??v.eave);g.box(-v.w/2,0,-v.d/2,v.w/2,v.eave+(v.parapet||0),v.d/2,p,true);
+    VOLUMES.forEach((v,i)=>{if(FILM.detail!=='documented'&&!(FILM.detail==='concept'&&v.openings.length)){const g=new Geo();const p={m:MAT.MASS,s:0.5};const t=(v.ridge??v.eave);g.box(-v.w/2,0,-v.d/2,v.w/2,v.eave+(v.parapet||0),v.d/2,p,true);
         if(t>v.eave){const al=v.ridgeAlong==='front';const P=(a:number,b:number,y:number):[number,number,number]=>al?[b,y,a]:[a,y,b];const hs=(al?v.d:v.w)/2,hr=(al?v.w:v.d)/2;for(const e of [1,-1]){const q=[P(e*hs,-hr,v.eave),P(e*hs,hr,v.eave),P(0,hr,t),P(0,-hr,t)];if((e>0)===al)q.reverse();g.quad(q[3],q[2],q[1],q[0],p,[[0,0],[2*hr,0],[2*hr,hs],[0,hs]]);const r=[P(-hs,e*hr,v.eave),P(hs,e*hr,v.eave),P(0,e*hr,t),P(0,e*hr,t)];if((e>0)===al)r.splice(0,2,r[1],r[0]);g.quad(r[0],r[1],r[2],r[3],p,[[-hs,v.eave],[hs,v.eave],[0,t],[0,t]]);}}
         add(g,v.x,v.z,sm);return;}
       const b=buildVolume(v);add(b.shell,v.x,v.z,sm);add(b.roofLight,v.x,v.z,lm,false);

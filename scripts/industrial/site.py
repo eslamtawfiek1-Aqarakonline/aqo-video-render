@@ -288,7 +288,7 @@ OPEN = []
 for e in sorted((e for e in edges if e['open'] and e['len'] >= max(8, .3 * min(F['len'], depth))), key=lambda e: -e['len']):
     if all(e['n'][0] * o['n'][0] + e['n'][1] * o['n'][1] < .5 for o in OPEN): OPEN.append({'side': side(e['n']), 'len': e['len'], 'street': e['street'], 'n': e['n']})
 facts = {'area_map': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'side': side(face), 'street': ENV['report']['front_width'], 'open_sides': OPEN,
-         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'place_notes': NOTES, 'shared': bool(row and row[4]), 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
+         'rect': round(A0 / max(1, F['len'] * depth), 3), 'big_near': len(big), 'way': W and {**{k: W[k] for k in ('m', 'w', 'on')}, 'named': bool(START)}, 'route_note': START_NOTE, 'place_notes': NOTES, 'shared': bool(row and row[4]), 'zone': next((v['name'] for v in ZONES.values() if row and any(r is row for r in v['plots'])), ''), 'number': number, 'found_by': how, 'air_shift': [SDX, SDY]}
 data = {'meta': {'plot': number or 0, 'area': round(A0), 'front': F['len'], 'depth': round(depth, 1), 'look': 'classic', 'visual': 'cinema', 'intro': 'clouds', 'near_center': [0, 0], 'near_half': NEAR, 'epsg22992': [round(LX + OX, 1), round(LY + OY, 1)], 'edges': edges, 'main_roads': [], 'industrial': facts},
         'plot': [list(p) for p in PLOT], 'face': face, 'district_poly': [], 'landmarks': [], 'road_lines': [], 'route': W['line'] if W else [], 'buildings': buildings, 'trees': trees, 'R': R, 'env': ENV}
 json.dump(data, open(f'{A.out}/src/auto/plot.json', 'w'), ensure_ascii=False, separators=(',', ':'))
